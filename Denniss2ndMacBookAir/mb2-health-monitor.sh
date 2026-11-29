@@ -48,7 +48,32 @@ for svc in METRICS_SERVER HEARTBEAT_WRITER TRAVEL_HTTP; do
     eval "DOWN_${svc}_LAST_ALERT=0;    DOWN_${svc}_ACTIVE=0;    DOWN_${svc}_STREAK=0"
 done
 
+EVIDENCE_LAST_ALERT=0; EVIDENCE_ACTIVE=0
 [ -f "$STATE_FILE" ] && source "$STATE_FILE"
+
+# --- Check: daily usage-evidence snapshot (com.dennis.mb2-usage-evidence, added 2026-11-24) ---
+# The power log keeps physical keyboard/trackpad input for only ~1 week, so a silently failing
+# snapshot job loses evidence permanently. Triggers if the newest snapshot is >26h old, logged
+# errors, or is missing knowledgeC/Biome (usually means /bin/bash lost Full Disk Access).
+EVIDENCE_ROOT="$HOME/Documents/usage-evidence"
+EVIDENCE_MAX_AGE=$((26 * 3600))
+EVIDENCE_REALERT=$((12 * 3600))
+EVIDENCE_TRIGGERED=0; EVIDENCE_DETAIL=""
+EV_LATEST=$(ls -d "$EVIDENCE_ROOT"/20[0-9][0-9]-*_* 2>/dev/null | sort | tail -1)
+if [ -z "$EV_LATEST" ]; then
+    EVIDENCE_TRIGGERED=1; EVIDENCE_DETAIL="No snapshots found under ${EVIDENCE_ROOT}.\n"
+else
+    EV_AGE=$(( NOW - $(stat -f %m "$EV_LATEST") ))
+    if [ "$EV_AGE" -gt "$EVIDENCE_MAX_AGE" ]; then
+        EVIDENCE_TRIGGERED=1; EVIDENCE_DETAIL+="Newest snapshot is $((EV_AGE / 3600))h old: ${EV_LATEST}\n"
+    fi
+    if [ -s "$EV_LATEST/errors.txt" ]; then
+        EVIDENCE_TRIGGERED=1; EVIDENCE_DETAIL+="Newest snapshot logged errors:\n$(head -5 "$EV_LATEST/errors.txt")\n"
+    fi
+    if [ ! -s "$EV_LATEST/knowledgeC.db.gz" ] || [ "$(stat -f %z "$EV_LATEST/biome-local.tgz" 2>/dev/null || echo 0)" -lt 10000 ]; then
+        EVIDENCE_TRIGGERED=1; EVIDENCE_DETAIL+="Newest snapshot is missing Screen Time (knowledgeC) or Biome data — Full Disk Access for /bin/bash may have been revoked.\n"
+    fi
+fi
 
 # --- Check: all services (process presence, then HTTP health if present) ---
 declare -A MISSING_TRIGGERED DOWN_TRIGGERED
@@ -173,6 +198,18 @@ for svc in METRICS_SERVER HEARTBEAT_WRITER TRAVEL_HTTP; do
     fi
 done
 
+# Usage-evidence snapshot: alert on first detection, re-alert every 12h, all-clear when fixed.
+if [ "$EVIDENCE_TRIGGERED" -eq 1 ]; then
+    if [ "$EVIDENCE_ACTIVE" -eq 0 ] || [ $(( NOW - EVIDENCE_LAST_ALERT )) -ge $EVIDENCE_REALERT ]; then
+        EVIDENCE_LAST_ALERT=$NOW
+        ALERT_BODY+="=== USAGE EVIDENCE SNAPSHOT ===\n${EVIDENCE_DETAIL}\n"
+    fi
+    EVIDENCE_ACTIVE=1
+elif [ "$EVIDENCE_ACTIVE" -eq 1 ]; then
+    EVIDENCE_ACTIVE=0
+    CLEAR_BODY+="  - usage-evidence snapshot is current and complete again\n"
+fi
+
 # --- Educational footer ---
 FOOTER="------------------------------------------------------------------------
 WHAT THESE ALERTS MEAN AND WHAT TO DO
@@ -224,6 +261,17 @@ dashboard can't see this box, even if HEARTBEAT_WRITER itself is fine.
 What to do:
   1. curl http://127.0.0.1:9100/heartbeat_${HOST}.txt
   2. launchctl kickstart -k gui/\$(id -u)/com.dennis.fleet-metrics-server
+
+USAGE EVIDENCE SNAPSHOT:
+The daily snapshot (com.dennis.mb2-usage-evidence, noon) is late, logged errors,
+or couldn't read Screen Time/Biome. The power log keeps physical keyboard/mouse
+input for only ~1 week — fix within a few days or those evenings are lost.
+
+What to do:
+  1. tail ~/Library/Logs/mb2_usage_evidence.log
+  2. If 'authorization denied' / 'Operation not permitted': System Settings >
+     Privacy & Security > Full Disk Access — make sure /bin/bash is listed and on.
+  3. launchctl kickstart gui/\$(id -u)/com.dennis.mb2-usage-evidence
 ------------------------------------------------------------------------"
 
 # --- Save state ---
@@ -234,6 +282,8 @@ What to do:
             echo "$k=$(eval echo \$$k)"
         done
     done
+    echo "EVIDENCE_LAST_ALERT=$EVIDENCE_LAST_ALERT"
+    echo "EVIDENCE_ACTIVE=$EVIDENCE_ACTIVE"
 } > "$STATE_FILE"
 
 # --- Send alert email ---
