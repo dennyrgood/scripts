@@ -10,4 +10,8 @@ if [ ! -x "$VENV/bin/pip" ]; then
   python3 -m venv "$VENV"
   "$VENV/bin/pip" install --quiet uptime-kuma-api-v2
 fi
-exec "$VENV/bin/python" "$(dirname "$0")/kuma_sync.py" "$@"
+"$VENV/bin/python" "$(dirname "$0")/kuma_sync.py" "$@"
+case " $* " in
+  *" --dry-run "*) ;;
+  *) printf '\nNOTE: once both Kumas are synced (and cwh/amsdt have pulled), run:\n  Status/restart-checkers.sh\n' ;;
+esac
