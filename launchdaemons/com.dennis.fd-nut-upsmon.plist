@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.dennis.fd-nut-upsmon</string>
+
+    <!-- Same stale-PID-file wrapper as mmm (see its header for the incident).
+         Nothing in it is specific to mmm despite the file name. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/dennishmathes/repos/scripts/launchdaemons/mmm-nut-upsmon-start.sh</string>
+    </array>
+
+    <!-- Root for the whole run: SHUTDOWNCMD needs it. -->
+    <key>UserName</key>
+    <string>root</string>
+
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/Library/Logs/fd_nut_upsmon.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Library/Logs/fd_nut_upsmon.log</string>
+</dict>
+</plist>

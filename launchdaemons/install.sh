@@ -26,7 +26,12 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 DEST="/Library/LaunchDaemons"
 DOMAIN="system"
 
-LABELS="com.dennis.mmm-nut-upsmon"
+# Per-host: LocalHostName rather than `hostname`, which DHCP can change.
+case "$(scutil --get LocalHostName)" in
+    Mathes-Mac-mini) LABELS="com.dennis.mmm-nut-upsmon" ;;
+    FleetDev)        LABELS="com.dennis.fd-nut-driver com.dennis.fd-nut-upsd com.dennis.fd-nut-upsmon" ;;
+    *) echo "error: no daemons defined for host $(scutil --get LocalHostName)" >&2; exit 1 ;;
+esac
 
 mkdir -p "$DEST"
 
@@ -56,4 +61,7 @@ done
 [[ "${1:-}" == "--uninstall" ]] && exit 0
 
 echo
-launchctl print "$DOMAIN" | grep -B2 -A15 'com.dennis.mmm-nut-upsmon' || true
+for label in $LABELS; do
+    echo "== $label"
+    launchctl print "$DOMAIN/$label" | grep -E '^\s*(state|pid|last exit code) =' || true
+done

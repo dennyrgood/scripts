@@ -492,13 +492,23 @@ FLEET = [
     },
     {
         # New box added 2026-09-18 (per user: same as mb/denniss-macbook-air, except
-        # this one does not run Ollama, so no "services" entries below).
+        # this one does not run Ollama).
         "display_name": "FleetDev",
         "tailscale_name": "fleetdev",
         "tailscale_ip": "100.76.238.48",
         "primary_role": "Dev",
         "probe_port": 22,
-        "services": [],
+        "services": [
+            {
+                # upsd for UPS #3 (ups3), added 2026-11-30. If it dies, ljm-play and
+                # ljm-work silently lose shutdown coverage (see FleetDev/nut/).
+                "name": "NUT (ups3)",
+                "port": 3493,
+                "priority": "S",
+                "check_type": "tcp",
+                "public_url": None,
+            },
+        ],
     },
     {
         "display_name": "WorkBenchUnix",

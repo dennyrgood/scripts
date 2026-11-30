@@ -1,8 +1,9 @@
 #!/opt/homebrew/bin/bash
 # Created: 2026-08-30 UTC (cloned to FleetDev 2026-09-18) — FleetDev service health
 # monitor, modeled on MathesMacMini/mathes-mac-mini-health-monitor.sh but scoped to
-# what actually runs on THIS box: the local web services in `launchmgr status`. Does
-# NOT port mmm's Plex/Syncthing/NUT-UPS checks — none of those run here. `comfy-fleet-
+# what actually runs on THIS box: the local web services in `launchmgr status`, plus
+# (2026-11-30) the NUT server for UPS 3. Does NOT port mmm's Plex/Syncthing checks —
+# neither runs here. `comfy-fleet-
 # scan` is deliberately excluded too: it's a once-daily StartCalendarInterval job, not
 # a KeepAlive service, so "process missing" is its normal state 23:55 hours a day —
 # its freshness is checked in fleetdev-nightly-summary.sh instead, the same way mmm's
@@ -16,6 +17,7 @@
 #   search-shows-web    (5020)
 #   tmdb-explorer       (5035, this box's own instance — mmm runs an independent copy)
 #   travel-http         (5030, static file server for the travel site)
+# Plus the three NUT LaunchDaemons for ups3 (see FleetDev/nut/README.md).
 #
 # Run via launchd every 5 min (see com.dennis.mb-health-monitor.plist). Alerts on
 # first detection and every 30 min while a condition persists; sends all-clear when
@@ -90,8 +92,17 @@ WALL_PHOTO_FILE="$HOME/repos/scripts/wall-image/inbox/photos/current.rgb565"
 WALL_PHOTO_CONTROL="$HOME/repos/scripts/wall-image/inbox/photos/control.json"
 WALL_PHOTO_STALE_SECS=600
 
+# 2026-11-30: NUT server for UPS 3. Unlike mmm, a live `upsc` query is used rather
+# than the upsmon log: it goes to localhost, and was tested under launchd here
+# before being relied on (mmm's upsc failure was against the NAS over the LAN).
+UPSC="/opt/homebrew/bin/upsc"
+UPS="ups3@127.0.0.1"
+NUT_DRIVER_PROC_PATTERN="/opt/homebrew/opt/nut/bin/nutdrv_qx"
+NUT_UPSD_PROC_PATTERN="/opt/homebrew/opt/nut/sbin/upsd -u"
+NUT_UPSMON_PROC_PATTERN="/opt/homebrew/sbin/upsmon"
+
 # --- Load state (defaults to zero/inactive if file absent) ---
-for svc in COMFY_HTTP COMFY_SCAN WALL_PHOTO METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP; do
+for svc in COMFY_HTTP COMFY_SCAN WALL_PHOTO METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
     eval "MISSING_${svc}_LAST_ALERT=0; MISSING_${svc}_ACTIVE=0; MISSING_${svc}_STREAK=0"
     eval "DOWN_${svc}_LAST_ALERT=0;    DOWN_${svc}_ACTIVE=0;    DOWN_${svc}_STREAK=0"
 done
@@ -165,6 +176,27 @@ check_service SEARCH_SHOWS "$SEARCH_SHOWS_PROC_PATTERN" "$SEARCH_SHOWS_URL"
 check_service TMDB "$TMDB_PROC_PATTERN" "$TMDB_URL"
 check_service TRAVEL_HTTP "$TRAVEL_HTTP_PROC_PATTERN" "$TRAVEL_HTTP_URL"
 check_service WALL_PHOTO "$WALL_PHOTO_PROC_PATTERN" ""
+check_service NUT_DRIVER "$NUT_DRIVER_PROC_PATTERN" ""
+check_service NUT_UPSD "$NUT_UPSD_PROC_PATTERN" ""
+check_service NUT_UPSMON "$NUT_UPSMON_PROC_PATTERN" ""
+
+# --- Check: UPS readable through upsd, and replace-battery flag ---
+# UPS_RB is a status-only pseudo-service. While the UPS is unreadable it keeps its
+# previous state, so a dropped link does not send a false all-clear.
+MISSING_TRIGGERED[UPS_RB]=0
+DOWN_DETAIL_NUT_UPSD=""
+if UPS_STATUS=$("$UPSC" "$UPS" ups.status 2>/dev/null); then
+    case " $UPS_STATUS " in
+        *" RB "*) DOWN_TRIGGERED[UPS_RB]=1 ;;
+        *)        DOWN_TRIGGERED[UPS_RB]=0 ;;
+    esac
+else
+    DOWN_TRIGGERED[UPS_RB]=${DOWN_UPS_RB_ACTIVE}
+    if [ "${MISSING_TRIGGERED[NUT_UPSD]}" -eq 0 ]; then
+        DOWN_TRIGGERED[NUT_UPSD]=1
+        DOWN_DETAIL_NUT_UPSD="$("$UPSC" "$UPS" ups.status 2>&1 | tail -1)"
+    fi
+fi
 
 # --- Check: wall-photo-producer output freshness (same shape as HEARTBEAT_WRITER) ---
 DOWN_DETAIL_WALL_PHOTO=""
@@ -289,7 +321,7 @@ check_condition_streak() {
 ALERT_BODY=""
 CLEAR_BODY=""
 
-for svc in COMFY_HTTP COMFY_SCAN WALL_PHOTO METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP; do
+for svc in COMFY_HTTP COMFY_SCAN WALL_PHOTO METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
     # Missing (process not found)
     trig=${MISSING_TRIGGERED[$svc]}
     last=$(eval echo \$MISSING_${svc}_LAST_ALERT)
@@ -333,6 +365,8 @@ for svc in COMFY_HTTP COMFY_SCAN WALL_PHOTO METRICS_SERVER HEARTBEAT_WRITER SEAR
                 eval "DOWN_${svc}_LAST_ALERT=$NOW; DOWN_${svc}_ACTIVE=1"
                 if [ "$svc" = "COMFY_SCAN" ]; then
                     ALERT_BODY+="=== COMFY FLEET SCAN STALE ===\n"
+                elif [ "$svc" = "UPS_RB" ]; then
+                    ALERT_BODY+="=== UPS REPLACE BATTERY ===\n"
                 else
                     ALERT_BODY+="=== ${svc} NOT RESPONDING ===\n"
                 fi
@@ -342,12 +376,16 @@ for svc in COMFY_HTTP COMFY_SCAN WALL_PHOTO METRICS_SERVER HEARTBEAT_WRITER SEAR
                     ALERT_BODY+="Present for ${new_streak} consecutive checks (~$((new_streak * 5)) min):\n$(echo -e "$DOWN_DETAIL_WALL_PHOTO")\n\n"
                 elif [ "$svc" = "HEARTBEAT_WRITER" ] && [ -n "$DOWN_DETAIL_HEARTBEAT_WRITER" ]; then
                     ALERT_BODY+="Present for ${new_streak} consecutive checks (~$((new_streak * 5)) min):\n$(echo -e "$DOWN_DETAIL_HEARTBEAT_WRITER")\n\n"
+                elif [ "$svc" = "NUT_UPSD" ]; then
+                    ALERT_BODY+="upsc ${UPS} failed for ${new_streak} consecutive checks: ${DOWN_DETAIL_NUT_UPSD}\n\n"
+                elif [ "$svc" = "UPS_RB" ]; then
+                    ALERT_BODY+="${UPS} reports status '${UPS_STATUS}'.\n\n"
                 else
                     ALERT_BODY+="Process is running but its HTTP endpoint did not return 200 for ${new_streak} consecutive checks.\n\n"
                 fi
                 ;;
             clear)   eval "DOWN_${svc}_ACTIVE=0"
-                     CLEAR_BODY+="  - ${svc} is responding again\n" ;;
+                     CLEAR_BODY+="  - ${svc} is healthy again\n" ;;
             suppress) eval "DOWN_${svc}_ACTIVE=1" ;;
             wait|ok) eval "DOWN_${svc}_ACTIVE=0" ;;
         esac
@@ -410,6 +448,20 @@ What to do:
      Access, allow the new python3.14 under /opt/homebrew/Cellar
   3. launchctl kickstart -k gui/\$(id -u)/com.dennis.wall-photo-producer
 
+NUT_DRIVER / NUT_UPSD / NUT_UPSMON MISSING, or NUT_UPSD NOT RESPONDING:
+UPS 3's NUT stack is broken. NUT_UPSMON missing means this box will not shut itself
+down; driver or upsd trouble also leaves ljm-play and ljm-work unable to learn of
+an outage.
+
+What to do:
+  1. upsc ${UPS}
+  2. tail -30 /Library/Logs/fd_nut_{driver,upsd,upsmon}.log
+  3. sudo launchctl kickstart -k system/com.dennis.fd-nut-driver   (or -upsd, -upsmon)
+  4. After a USB replug or macOS update: check the UPS is on USB (ioreg -p IOUSB)
+
+UPS REPLACE BATTERY:
+The UPS itself is flagging its battery. Check its front panel.
+
 METRICS_SERVER MISSING / NOT RESPONDING:
 No process matching '${METRICS_SERVER_PROC_PATTERN}', or it's running but not
 serving this box's own heartbeat file over HTTP (127.0.0.1:9100). The fleet
@@ -423,7 +475,7 @@ What to do:
 
 # --- Save state ---
 {
-    for svc in COMFY_HTTP COMFY_SCAN WALL_PHOTO METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP; do
+    for svc in COMFY_HTTP COMFY_SCAN WALL_PHOTO METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
         for k in MISSING_${svc}_LAST_ALERT MISSING_${svc}_ACTIVE MISSING_${svc}_STREAK \
                  DOWN_${svc}_LAST_ALERT DOWN_${svc}_ACTIVE DOWN_${svc}_STREAK; do
             echo "$k=$(eval echo \$$k)"

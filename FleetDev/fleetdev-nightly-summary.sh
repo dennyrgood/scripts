@@ -1,7 +1,8 @@
 #!/bin/bash
 # Created: 2026-08-30 UTC (cloned to FleetDev 2026-09-18) — daily health summary email
 # for FleetDev, modeled on MathesMacMini/nightly_summary.sh but scoped to what actually
-# runs on THIS box. No UPS/Plex/Syncthing sections — none of that runs here. The one
+# runs on THIS box. No Plex/Syncthing sections — neither runs here (UPS added
+# 2026-11-30). The one
 # scheduled (non-KeepAlive) job on this box, comfy-fleet-scan (daily 05:00), gets
 # its own freshness check here, the same role mmm's nightly script gives the Plex
 # sync log — fleetdev-health-monitor.sh deliberately excludes it since a once-daily
@@ -76,6 +77,32 @@ OK=1
 REASON="all healthy"
 BODY=""
 
+# --- UPS 3 / NUT (first, so a UPS fault wins the subject line) ---
+UPSC="/opt/homebrew/bin/upsc"
+UPS="ups3@127.0.0.1"
+UPS_VARS=$("$UPSC" "$UPS" 2>/dev/null)
+ups_var() { printf '%s\n' "$UPS_VARS" | sed -n "s/^$1: //p"; }
+UPS_STATUS=$(ups_var 'ups\.status')
+UPS_PROBLEM=""
+if [ -z "$UPS_STATUS" ]; then
+    UPS_PROBLEM="UPS unreadable"
+elif [[ " $UPS_STATUS " == *" RB "* ]]; then
+    UPS_PROBLEM="UPS replace battery"
+elif [[ " $UPS_STATUS " == *" OB "* ]]; then
+    UPS_PROBLEM="UPS on battery"
+fi
+if ! pgrep -f "/opt/homebrew/sbin/upsmon" >/dev/null 2>&1; then
+    UPS_PROBLEM="local upsmon daemon not running"
+fi
+UPS_TLDR="  ups3: status=${UPS_STATUS:-unknown} charge=$(ups_var 'battery\.charge')% input=$(ups_var 'input\.voltage')V"
+if [ -n "$UPS_PROBLEM" ]; then
+    UPS_TLDR="⚠️${UPS_TLDR} -- ${UPS_PROBLEM}"
+    OK=0; REASON="$UPS_PROBLEM"
+else
+    UPS_TLDR+=" ✓"
+fi
+BODY+="=== UPS (${UPS}) ===\n${UPS_VARS:-(upsc returned nothing)}\n\n"
+
 # --- comfy-fleet-scan freshness ---
 # 2026-08-30: scan log content is untrusted (it's Windows paths from remote SSH
 # output, e.g. "...MathesDropBox\0ComfyUI\Work...") and gets embedded into BODY,
@@ -108,6 +135,7 @@ fi
 
 # --- Health monitor watchdog (freshness + active alerts) in TLDR ---
 TLDR="============================= TLDR ===============================\n"
+TLDR+="${UPS_TLDR}\n"
 TLDR+="${SCAN_TLDR}\n"
 if [ -f "$MONITOR_STATE" ]; then
     MONITOR_AGE=$(( $(date +%s) - $(stat -f %m "$MONITOR_STATE") ))
@@ -131,6 +159,9 @@ if [ -f "$MONITOR_STATE" ]; then
     TLDR+="    search-shows-web:  $(svc_status SEARCH_SHOWS)\n"
     TLDR+="    tmdb-explorer:     $(svc_status TMDB)\n"
     TLDR+="    travel-http:       $(svc_status TRAVEL_HTTP)\n"
+    TLDR+="    nut-driver:        $(svc_status NUT_DRIVER)\n"
+    TLDR+="    nut-upsd:          $(svc_status NUT_UPSD)\n"
+    TLDR+="    nut-upsmon:        $(svc_status NUT_UPSMON)\n"
 else
     TLDR+="  fleetdev-health-monitor: ⚠️ state file missing ($MONITOR_STATE)\n"
     [ "$OK" -eq 1 ] && { OK=0; REASON="health monitor stale/missing"; }

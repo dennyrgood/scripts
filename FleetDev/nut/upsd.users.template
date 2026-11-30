@@ -1,0 +1,9 @@
+# upsd.users for FleetDev - installed to /opt/homebrew/etc/nut/upsd.users
+# __PASSWORD__ is generated and substituted by setup-nut-server.sh. No credential
+# is stored in this repo.
+#
+# One account only: FleetDev's own upsmon. The Windows clients use ups-watch.ps1,
+# which only reads variables and needs no account.
+[upsmon]
+    password = __PASSWORD__
+    upsmon primary

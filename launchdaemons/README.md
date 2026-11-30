@@ -12,6 +12,11 @@ just at launch.
 | Label | What it runs | Log |
 |---|---|---|
 | `com.dennis.mmm-nut-upsmon` | `mmm-nut-upsmon-start.sh` (this dir), which wraps `upsmon` (NUT) — netclient monitoring `ups0@192.168.178.123` on the NAS, root the whole time so its `SHUTDOWNCMD` (`/sbin/shutdown -h now`) can actually fire | `/Library/Logs/mmm_nut_upsmon.log` |
+| `com.dennis.fd-nut-driver` | FleetDev: `nutdrv_qx` USB driver for `ups3` (see `../FleetDev/nut/README.md`) | `/Library/Logs/fd_nut_driver.log` |
+| `com.dennis.fd-nut-upsd` | FleetDev: `upsd` serving `ups3` on port 3493 | `/Library/Logs/fd_nut_upsd.log` |
+| `com.dennis.fd-nut-upsmon` | FleetDev: `upsmon` primary for `ups3`, via the same wrapper as mmm | `/Library/Logs/fd_nut_upsmon.log` |
+
+`install.sh` installs only the daemons for the host it runs on.
 
 `mmm-nut-upsmon-start.sh` exists because of a real 2026-08-24 incident: after a
 reboot, `upsmon` failed to start for ~10 minutes (60 consecutive "already

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.dennis.fd-nut-upsd</string>
+
+    <!-- NUT network server (port 3493) for ups3. Starts as root and drops to
+         nobody (-u), since it listens on the LAN. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/opt/homebrew/opt/nut/sbin/upsd</string>
+        <string>-u</string>
+        <string>nobody</string>
+        <string>-F</string>
+    </array>
+
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/Library/Logs/fd_nut_upsd.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Library/Logs/fd_nut_upsd.log</string>
+</dict>
+</plist>

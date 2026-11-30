@@ -18,6 +18,19 @@ command -v brew >/dev/null 2>&1 && brew leaves > "$DEST/brew-leaves.txt" || true
 sw_vers                                        > "$DEST/sw_vers.txt"
 [ -f ~/.hammerspoon/init.lua ] && cp ~/.hammerspoon/init.lua "$DEST/init.lua" || true
 
+# 2026-11-30: NUT server for UPS 3. The repo copies in FleetDev/nut/ are templates;
+# these are the live files, two of them holding the password (fleet-configs is
+# private). Reading them needs sudo. A failed read leaves the previous copy alone.
+ls -1 /Library/LaunchDaemons/com.dennis.*.plist > "$DEST/installed-launchdaemons.txt" 2>/dev/null || true
+for f in ups.conf upsd.conf upsd.users upsmon.conf; do
+    if content="$(sudo cat "/opt/homebrew/etc/nut/$f")"; then
+        (umask 077; printf '%s\n' "$content" > "$DEST/nut-$f")
+        chmod 600 "$DEST/nut-$f"
+    else
+        echo "warning: could not read $f - $DEST/nut-$f not updated" >&2
+    fi
+done
+
 # README.md is hand-maintained in fleet-configs — this only seeds it on a new box.
 # Edit the README there, not this template (which is not kept in sync).
 [ -f "$DEST/README.md" ] || cat > "$DEST/README.md" <<'EOF'
@@ -51,6 +64,11 @@ Rebuild:
    `com.dennis.heartbeat-writer`. If a future clone/rename repeats this, check
    the live `heartbeat_*.txt` filename under `~/fleet_monitor/` rather than
    trusting `hostname`/`scutil` alone before wiring a new box's scripts to it.
+
+5. UPS 3 / NUT server: `brew install nut`, then
+   `sudo scripts/FleetDev/nut/setup-nut-server.sh install` (see
+   `scripts/FleetDev/nut/README.md`). It generates a new password, so the captured
+   `nut-*` files are a record rather than something that must be restored.
 
 Captured here: live `launchctl` state, installed agent list, `brew leaves`, `sw_vers`,
 and the Hammerspoon config (`init.lua` — restore to `~/.hammerspoon/init.lua`).
