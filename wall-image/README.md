@@ -51,8 +51,8 @@ wall_server.py  --HTTP-->  the physical ESP32 board(s)
   photos don't lose their top/bottom). Checks `inbox/photos/control.json`
   once a second for a prev/next/pause/resume command from a device tap
   (written by `wall_server.py`), otherwise auto-advances on its own timer.
-  State (shuffle order, current index) persists to a hidden
-  `.rotation_state` file inside the **source** folder, not here.
+  State (shuffle order, current index) persists to
+  `inbox/photos/rotation_state.json` here -- the **source** folder is only read.
 - **`wall_server.py`** — stdlib only, no Pillow, no venv needed. A small
   HTTP daemon (default port 8099) that:
   - Serves `/fleet/frame.hash` `/fleet/frame.rgb565`, `/photos/frame.hash`

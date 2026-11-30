@@ -8,10 +8,12 @@ not an opaque .photoslibrary package -- export from Photos first if needed).
 Usage:
   ./venv/bin/python3 photo_producer.py --source ~/some/folder [--seconds 300]
 
-Rotation order is shuffled once at startup and persisted to .rotation_state
-in the source folder (survives a restart; a source folder change starts a
-fresh shuffle). New files dropped into the source folder later are picked up
-and appended to the back of the current rotation on the next cycle.
+Rotation order is shuffled once and persisted to
+inbox/photos/rotation_state.json (survives a restart; a source folder change
+starts a fresh shuffle). The source folder is only ever read -- it may be a
+synced folder (OneDrive), so nothing gets written there. New files dropped into
+the source folder later are picked up and appended to the back of the current
+rotation on the next cycle.
 
 Checks inbox/photos/control.json once a second for a command from
 wall_server.py's prev/next/pause/resume gestures (see that file's docstring)
@@ -31,6 +33,7 @@ W, H = 800, 480
 EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff"}
 BASE = os.path.dirname(os.path.abspath(__file__))
 INBOX = os.path.join(BASE, "inbox", "photos")
+STATE_PATH = os.path.join(INBOX, "rotation_state.json")
 
 
 def to_rgb565_bytes(img: Image.Image) -> bytes:
@@ -69,22 +72,20 @@ def list_images(source):
     return files
 
 
-def load_rotation(source):
-    state_path = os.path.join(source, ".rotation_state")
-    if os.path.exists(state_path):
+def load_rotation():
+    if os.path.exists(STATE_PATH):
         try:
-            with open(state_path) as f:
+            with open(STATE_PATH) as f:
                 return json.load(f)
         except (json.JSONDecodeError, OSError):
             pass
     return {"order": [], "index": 0}
 
 
-def save_rotation(source, state):
-    state_path = os.path.join(source, ".rotation_state")
-    with open(state_path + ".tmp", "w") as f:
+def save_rotation(state):
+    with open(STATE_PATH + ".tmp", "w") as f:
         json.dump(state, f)
-    os.replace(state_path + ".tmp", state_path)
+    os.replace(STATE_PATH + ".tmp", STATE_PATH)
 
 
 def refresh_order(source, state):
@@ -143,7 +144,7 @@ def read_control(control_path, last_seq):
 def run(source, seconds):
     os.makedirs(INBOX, exist_ok=True)
     control_path = os.path.join(INBOX, "control.json")
-    state = load_rotation(source)
+    state = load_rotation()
     last_seq = 0
     paused = False
     last_advance = 0.0  # 0 forces an immediate first show below
@@ -175,7 +176,7 @@ def run(source, seconds):
         if advance:
             try:
                 show(source, state)
-                save_rotation(source, state)
+                save_rotation(state)
             except OSError as e:
                 print(f"[photo_producer] skipping current image: {e}", flush=True)
             last_advance = time.time()

@@ -18,10 +18,10 @@ itself (see `README.md`'s "Deployment" section).
    (or the manual `launchctl unload` / `load` pair on that plist path).
 
 3. After it reloads, `photo_producer.py` starts fresh against the new
-   folder. Its shuffle-order/current-index state (`.rotation_state`) lives
-   as a hidden file *inside the source folder*, not in this repo — so
-   pointing at a folder that's never been used before just starts a new
-   rotation; there's nothing to carry over from the old folder.
+   folder. Its shuffle-order/current-index state lives in
+   `inbox/photos/rotation_state.json` (the source folder is only read), and
+   entries from the old folder are dropped automatically — there's nothing
+   to carry over or clean up.
 
 4. Snapshot the change into `fleet-configs` so it doesn't go stale: run
    `FleetDev/fleetdev-snapshot-fleet-configs.sh`, then `sync-this`/push in
