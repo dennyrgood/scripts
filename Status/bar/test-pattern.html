@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<!-- test-pattern.html - finds out whether FleetDev's strip display squashes or
+     crops the 540-line image, and whether the fleet API is reachable from the
+     fleetbar web view. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Strip test pattern</title>
+<style>
+  * { margin: 0; padding: 0; }
+  body { background: #000; overflow: hidden; }
+  svg { display: block; font-family: Menlo, monospace; }
+</style>
+</head>
+<body>
+<svg id="s" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+  const NS = 'http://www.w3.org/2000/svg';
+  const W = window.innerWidth, H = window.innerHeight;
+  const svg = document.getElementById('s');
+  svg.setAttribute('width', W);
+  svg.setAttribute('height', H);
+
+  function add(tag, attrs, text) {
+    const el = document.createElementNS(NS, tag);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    if (text !== undefined) el.textContent = text;
+    svg.appendChild(el);
+    return el;
+  }
+  const text = (x, y, size, fill, str, extra = {}) =>
+    add('text', { x, y, 'font-size': size, fill, ...extra }, str);
+  const hline = (x, y, w, h, fill) => add('rect', { x, y, width: w, height: h, fill });
+
+  // Edge rulers: each number is the distance in rows from that edge. The label
+  // sits entirely on the inner side of its line, so a number is only fully
+  // visible if its row is.
+  for (const x0 of [0, W - 200]) {
+    for (let d = 0; d <= 120; d += 10) {
+      // Alternate between two columns so lines never cross another label.
+      const cx = x0 + ((d / 10) % 2 ? 100 : 0);
+      hline(cx, d, 90, 2, '#ffb84d');
+      text(cx + 25, d + 16, 16, '#ffb84d', `T${d}`);
+      hline(cx, H - d - 2, 90, 2, '#9b9eff');
+      text(cx + 25, H - d - 4, 16, '#9b9eff', `B${d}`);
+    }
+  }
+
+  // Shape A is a true circle in image rows. Shape B is stretched by 540/440, so
+  // it only looks round if the panel squashes the image.
+  const cy = H / 2, d = 260, tall = d * 540 / 440;
+  const ring = { fill: 'none', stroke: '#00e5c8', 'stroke-width': 3 };
+  add('circle', { cx: 400, cy, r: d / 2, ...ring });
+  add('ellipse', { cx: 720, cy, rx: d / 2, ry: tall / 2, ...ring });
+  for (const [x, label] of [[400, 'A'], [720, 'B']]) {
+    text(x, cy + 28, 80, '#fff', label, { 'text-anchor': 'middle' });
+  }
+
+  const X = 920;
+  text(X, 135, 30, '#fff', '1. Which looks ROUND: A or B?');
+  text(X, 175, 30, '#fff', '2. Lowest T number fully visible?');
+  text(X, 215, 30, '#fff', '3. Lowest B number fully visible?');
+
+  // Readability and line thickness samples for the real layout.
+  [12, 14, 16, 20].forEach((size, i) =>
+    text(X, 250 + i * 24, size, '#c8dce8', `${size}px  ImageBeast RAM 45% C: 91%`));
+  [1, 2, 3].forEach((h, i) => {
+    hline(X + 460, 244 + i * 28, 160, h, '#fff');
+    text(X + 630, 250 + i * 28, 16, '#c8dce8', `${h}px`);
+  });
+
+  text(X, 372, 18, '#c8dce8',
+       `page ${W} x ${H}, pixel ratio ${window.devicePixelRatio}`);
+
+  ['amsterdamdesktop', 'chatworkhorse'].forEach(async (host, i) => {
+    const line = text(X, 400 + i * 26, 18, '#f5a623', `API ${host}: checking`);
+    try {
+      const res = await fetch(`http://${host}:5010/api/status`,
+                              { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      line.textContent =
+        `API ${host}: OK, ${data.summary.machines_up}/${data.summary.machines_total} hosts`;
+      line.setAttribute('fill', '#00e5c8');
+    } catch (e) {
+      line.textContent = `API ${host}: FAILED - ${e.message}`;
+      line.setAttribute('fill', '#ff3b5c');
+    }
+  });
+</script>
+</body>
+</html>

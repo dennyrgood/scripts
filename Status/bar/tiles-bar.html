@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<!-- tiles-bar.html - fleet tiles for FleetDev's strip display, shown by
+     fleetbar. Display only: clicking anywhere opens the full tiles.html.
+
+     The panel is 1920x440 but is driven at 1920x540 and squashes the picture,
+     so everything is laid out at 1920x440 and stretched to fill the window.
+
+     Detail-string parsers, thresholds and the watchdog rules are copied from
+     Web/ST/tiles.html. If the checkers change a detail format, fix both. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Fleet strip</title>
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080a0f; --bg2: #0d1018; --track: #1a212c;
+    --up: #00e5c8; --warn: #f5a623; --down: #ff3b5c;
+    --text: #c8dce8; --dim: #6a8090;
+    --mono: Menlo, monospace;
+    --display: 'Antonio', 'Avenir Next Condensed', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); overflow: hidden; cursor: pointer; user-select: none; -webkit-user-select: none; }
+
+  #stage {
+    width: 1920px; height: 440px; display: flex;
+    transform-origin: 0 0; color: var(--text); font: 14px/17px var(--mono);
+  }
+
+  /* ── LEFT RAIL ─────────────────────────────── */
+  #rail { width: 112px; flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px 0 6px 6px; }
+  .block {
+    flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: flex-end;
+    padding: 0 8px; color: #000; background: #9b9eff; white-space: nowrap; overflow: hidden;
+  }
+  .block b { font: 700 24px/28px var(--display); }
+  .block span { font: 700 14px/17px var(--display); letter-spacing: 1px; }
+  .block:first-child { background: #ffb84d; border-radius: 22px 0 0 0; }
+  .block:nth-child(2), .block:nth-child(3) { background: #ffb84d; }
+  .block:nth-child(5) { background: #cc88ff; }
+  .block:last-child { background: #ff8c69; border-radius: 0 0 0 22px; }
+  .block.warn { background: var(--warn); color: #000; }
+  .block.down { background: var(--down); color: #000; }
+
+  /* ── MAIN ──────────────────────────────────── */
+  #main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px; }
+  #grid { flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  #stage.stale #grid { opacity: 0.35; filter: grayscale(0.8); }
+
+  #banner {
+    display: none; height: 28px; flex-shrink: 0; align-items: center; gap: 18px; padding: 0 12px;
+    background: var(--down); color: #000; font: 700 18px/28px var(--display);
+    letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; overflow: hidden;
+  }
+  #banner.visible { display: flex; }
+  #banner span { overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; max-width: 100%; }
+
+  /* ── TILE ──────────────────────────────────── */
+  .tile {
+    display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+    background: var(--bg2); border: 2px solid rgba(0,229,200,0.7); border-radius: 8px;
+  }
+  .tile.down { border-color: var(--down); background: #1c0b11; }
+  .head {
+    display: flex; align-items: center; gap: 5px; height: 28px; flex-shrink: 0; padding: 0 7px;
+    background: rgba(0,229,200,0.10); color: var(--up);
+  }
+  .tile.down .head { background: var(--down); color: #000; }
+  .name {
+    flex: 1; min-width: 0; font: 700 18px/28px var(--display); letter-spacing: 0.5px;
+    text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .badge { color: var(--warn); flex-shrink: 0; }
+  .ping { color: var(--dim); flex-shrink: 0; }
+  .tile.down .badge, .tile.down .ping { color: #000; }
+
+  /* service lines take the spare room and clip first, so the bars always show */
+  .detail { flex: 1; min-height: 0; overflow: hidden; padding: 3px 7px 0; }
+  .line { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--up); flex-shrink: 0; }
+  .dot.down { background: var(--down); }
+  .dot.warn { background: var(--warn); }
+  .svc { color: var(--dim); flex-shrink: 0; }
+  .val { flex: 1; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; }
+  .sub { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 13px; }
+  .ok { color: var(--up); }
+  .warn { color: var(--warn); }
+  .crit { color: var(--down); }
+
+  .bars { flex-shrink: 0; padding: 2px 7px 4px; }
+  .row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .lbl { width: 94px; flex-shrink: 0; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+  .track { flex: 1; height: 7px; background: var(--track); border-radius: 3px; overflow: hidden; }
+  .fill { height: 100%; background: var(--up); }
+  .fill.warn { background: var(--warn); }
+  .fill.crit { background: var(--down); }
+  .pct { width: 38px; text-align: right; flex-shrink: 0; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="rail">
+    <div class="block"><b>FLEET</b><span id="r-clock">-</span></div>
+    <div class="block" id="r-hosts"><b>-</b><span>HOSTS</span></div>
+    <div class="block" id="r-svc"><b>-</b><span>SERVICES</span></div>
+    <div class="block" id="r-pub"><b>-</b><span>PUBLIC</span></div>
+    <div class="block" id="r-wd"><b>-</b><span>WATCHDOG</span></div>
+    <div class="block" id="r-src"><b id="r-age">-</b><span id="r-host">NO DATA</span></div>
+  </div>
+  <div id="main">
+    <div id="grid"></div>
+    <div id="banner"></div>
+  </div>
+</div>
+
+<script>
+  const CHECKERS = [
+    { host: 'amsterdamdesktop', page: 'https://fleet.ldmathes.cc/ST/tiles.html' },
+    { host: 'chatworkhorse',    page: 'https://fleet-bkp.ldmathes.cc/ST/tiles.html?bkp' },
+  ];
+  const REFRESH_MS       = 30 * 1000;
+  const STALE_S          = 360;                 // same as tiles.html
+  const STALE_SYSINFO_MS = 10 * 60 * 1000;
+  const WATCHDOG_HOSTS   = ['travelbeast', 'remotews', 'chatworkhorse',
+                            'amsterdamdesktop', 'imagebeast', 'surface3-gc'];
+  const WATCHDOG_STALE_MS = 26 * 60 * 60 * 1000;
+
+  let current = null;       // { checker, data, time }
+  let fetchError = null;
+  let transitions = [];
+  const watchdog = {};
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ── PARSERS (from tiles.html) ──────────────────
+  function parseVRAM(d) {
+    const m = d.match(/VRAM:\s*([\d.]+)GB\s*\/\s*([\d.]+)GB/);
+    return m ? { used: parseFloat(m[1]), total: parseFloat(m[2]) } : null;
+  }
+  function parseQueue(d) {
+    const m = d.match(/Queue:\s*(.+?)(?:\s*•|\s*$)/);
+    return m ? m[1].trim() : null;
+  }
+  function parseOllama(d) {
+    const m = d.match(/(\d+)\s+models?\s+available\s*[•·]\s*(.+)/);
+    return m ? { count: parseInt(m[1]), active: m[2].trim() } : null;
+  }
+  function parsePlex(d) {
+    const streams = d.match(/(\d+)\s+active\s+streams?/i);
+    const remote  = d.match(/Remote:\s*(\w+)/i);
+    const titles  = [...d.matchAll(/^\s*-\s*\w+:\s*(.+)$/gm)].map(m => m[1].trim());
+    return { streams: streams ? parseInt(streams[1]) : 0, remote: remote ? remote[1] : null, titles };
+  }
+  function parseSyncthing(d) {
+    const state  = d.match(/^(\w+)/);
+    const items  = d.match(/(\d+)\s+items?\s/i);
+    const mb     = d.match(/([\d.]+)\s+MB\s+remaining/i);
+    const failed = d.match(/(\d+)\s+failed\s+items?/i);
+    return {
+      state:  state ? state[1] : null,
+      items:  items ? parseInt(items[1]) : null,
+      mb:     mb ? mb[1] : null,
+      failed: failed ? parseInt(failed[1]) : 0,
+    };
+  }
+  function parseHeartbeat(d) {
+    const m = d.match(/(\d+)\s+sec\s+old/);
+    return m ? parseInt(m[1]) : null;
+  }
+  function parseWatchdogLog(text) {
+    const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    let lastTs = null, issues = 0;
+    for (const l of text.split('\n')) {
+      const m = l.match(/^(\S+)\s/);
+      if (!m) continue;
+      const ts = new Date(m[1]).getTime();
+      if (isNaN(ts)) continue;
+      if (lastTs === null || ts > lastTs) lastTs = ts;
+      if (ts >= oneDayAgo && !l.includes('watchdog alive, checking') && /fail/i.test(l)) issues++;
+    }
+    return { lastTs, issues };
+  }
+
+  // ── STATUS ─────────────────────────────────────
+  const svcStatus = s => s.tailscale_check?.status || 'unknown';
+  const failing = m => (m.services || []).filter(s => s.priority === 'P' && svcStatus(s) !== 'up');
+  const isDown = m => m.host?.status !== 'up' || failing(m).length > 0;
+
+  // ── SERVICE LINES ──────────────────────────────
+  // Returns { value: html, subs: [html] } for one primary service.
+  function describe(svc, machine) {
+    const d = svc.tailscale_check?.detail || '';
+    const ms = svc.tailscale_check?.response_time_ms;
+    const type = svc.check_type || '';
+    const name = svc.name;
+    const span = (cls, s) => `<span class="${cls}">${esc(s)}</span>`;
+    const subs = [];
+    if (svcStatus(svc) !== 'up') return { value: span('crit', svcStatus(svc).toUpperCase()), subs };
+
+    if (name === 'ComfyUI' || type === 'comfyui') {
+      const v = parseVRAM(d), q = parseQueue(d);
+      const parts = [];
+      if (q) parts.push(span(q === 'idle' ? 'ok' : 'warn', q));
+      if (v) {
+        const pct = v.used / v.total * 100;
+        parts.push(span(pct > 85 ? 'crit' : pct > 60 ? 'warn' : '', `${v.used}/${Math.round(v.total)}G`));
+      }
+      if (parts.length) return { value: parts.join(' '), subs };
+    } else if (name === 'Ollama' || type === 'ollama') {
+      const o = parseOllama(d);
+      if (o) {
+        const idle = o.active === 'none active';
+        if (!idle) subs.push(span('warn', o.active));
+        return { value: esc(`${o.count} `) + span(idle ? 'ok' : 'warn', idle ? 'idle' : 'active'), subs };
+      }
+    } else if (name === 'Plex' || type === 'plex') {
+      const p = parsePlex(d);
+      for (const t of p.titles) subs.push(span('warn', t));
+      let value = span(p.streams > 0 ? 'warn' : 'ok', `${p.streams} stream${p.streams === 1 ? '' : 's'}`);
+      if (p.remote && p.remote.toUpperCase() !== 'ACTIVE') value = span('warn', `remote ${p.remote}`) + ' ' + value;
+      return { value, subs };
+    } else if (name === 'Syncthing' || type === 'syncthing') {
+      const s = parseSyncthing(d);
+      if (s.state) {
+        const syncing = s.state.toLowerCase() === 'syncing';
+        let value = span(syncing ? 'warn' : 'ok', s.state);
+        if (s.failed) value = span('warn', `⚠ ${s.failed} failed`);
+        else if (syncing && s.items) value = span('warn', `${s.items} / ${s.mb}MB`);
+        return { value, subs };
+      }
+    } else if (name === 'Immich' || type === 'immich') {
+      const mi = machine.machine_info;
+      if (mi?.immich_photos != null) subs.push(esc(`${mi.immich_photos.toLocaleString()} photos`));
+      if (mi?.immich_videos != null) subs.push(esc(`${mi.immich_videos.toLocaleString()} videos`));
+      return { value: span('ok', d || 'UP'), subs };
+    }
+
+    const age = parseHeartbeat(d);
+    if (age !== null) return { value: span(age > 180 ? 'crit' : age > 90 ? 'warn' : 'ok', `${age}s ago`), subs };
+    if (d === 'healthy') return { value: span('ok', d), subs };
+    return { value: span('ok', ms ? `up ${ms}ms` : 'up'), subs };
+  }
+
+  function serviceLines(machine) {
+    const services = machine.services || [];
+    let downHtml = '', html = '';
+    for (const svc of services.filter(s => s.priority === 'P')) {
+      const { value, subs } = describe(svc, machine);
+      const ok = svcStatus(svc) === 'up';
+      const line = `<div class="line"><span class="dot ${ok ? '' : 'down'}"></span><span class="svc">${esc(svc.name)}</span><span class="val">${value}</span></div>`
+        + subs.map(s => `<div class="sub">${s}</div>`).join('');
+      if (ok) html += line; else downHtml += line;
+    }
+    // Secondary services: dots only, naming just the ones that are not up.
+    // Order is failed primary, failed secondary, then healthy lines, so
+    // clipping hides healthy ones first.
+    const secondary = services.filter(s => s.priority === 'S');
+    const bad = secondary.filter(s => svcStatus(s) !== 'up');
+    const up = secondary.filter(s => svcStatus(s) === 'up');
+    const good = up.length;
+    const badHtml = bad.map(s =>
+      `<div class="line"><span class="dot warn"></span><span class="val warn" style="text-align:left">${esc(s.name)} ${esc(svcStatus(s))}</span></div>`).join('');
+    const goodHtml = good
+      ? `<div class="line">${'<span class="dot"></span>'.repeat(good)}<span class="val svc" style="text-align:left">${good === 1 ? esc(up[0].name) : good + ' secondary'}</span></div>`
+      : '';
+    return downHtml + badHtml + html + goodHtml;
+  }
+
+  // ── METRICS ────────────────────────────────────
+  function bar(label, pct, warnAt, critAt) {
+    const cls = pct > critAt ? 'crit' : pct > warnAt ? 'warn' : '';
+    const width = Math.max(0, Math.min(100, pct));
+    return `<div class="row"><span class="lbl">${esc(label)}</span><span class="track"><div class="fill ${cls}" style="width:${width}%"></div></span><span class="pct ${cls}">${pct}%</span></div>`;
+  }
+
+  const diskLabel = name => name === '/' ? '/' : String(name || '?').replace(/\/$/, '').split('/').pop();
+
+  function nasLines(nas) {
+    if (!nas) return '';
+    const smart = nas.smart || {}, raid = nas.raid || {}, ups = nas.ups || {};
+    const smartCls = smart.status === 'healthy' ? 'ok' : smart.status === 'failing' ? 'crit' : 'warn';
+    const raidState = raid.state || 'unreadable';
+    const raidCls = /degraded|fail|unreadable/i.test(raidState) ? 'crit'
+      : /^(clean|active)$/i.test(raidState.trim()) ? 'ok' : 'warn';
+    const upsCls = !ups.status ? 'warn' : ups.status.includes('RB') ? 'crit' : ups.status.includes('OL') ? 'ok' : 'warn';
+    const raidText = raidState + (raid.rebuild_pct != null ? ` ${raid.rebuild_pct}%` : '');
+    const upsText = ups.status ? ups.status + (ups.charge_pct != null ? ` ${ups.charge_pct}%` : '') : '?';
+    const temp = smart.max_temp_c != null ? ` ${smart.max_temp_c}C` : '';
+    return `<div class="line"><span class="svc">SMART</span><span class="val ${smartCls}">${esc((smart.status || 'unknown') + temp)}</span></div>
+      <div class="line"><span class="svc">RAID</span><span class="val ${raidCls}">${esc(raidText)}</span></div>
+      <div class="line"><span class="svc">UPS</span><span class="val ${upsCls}">${esc(upsText)}</span></div>`;
+  }
+
+  function metrics(machine) {
+    const mi = machine.machine_info;
+    if (!mi) return '<div class="row warn">NO METRICS</div>';
+    let html = '';
+    if (mi.timestamp_utc) {
+      const age = Date.now() - new Date(mi.timestamp_utc).getTime();
+      if (age > STALE_SYSINFO_MS) html += `<div class="row warn">METRICS ${Math.round(age / 60000)}m OLD</div>`;
+    }
+    if (mi.ram_total_gb) html += bar('RAM', Math.round((mi.ram_used_gb || 0) / mi.ram_total_gb * 100), 65, 85);
+    if (mi.cpu_percent != null) html += bar('CPU', Math.round(mi.cpu_percent), 65, 85);
+    // The two fullest disks, ignoring tiny ones (boot partitions, disk images).
+    const disks = (mi.disks || [])
+      .filter(d => d.total_gb >= 2)
+      .map(d => ({ label: diskLabel(d.drive), pct: Math.round((d.used_gb || 0) / d.total_gb * 100) }))
+      .sort((a, b) => b.pct - a.pct)
+      .slice(0, 2);
+    for (const d of disks) html += bar(d.label, d.pct, 75, 90);
+    return html;
+  }
+
+  // ── TILE ───────────────────────────────────────
+  function badges(machine) {
+    const host = machine.machine.tailscale_name;
+    let html = '';
+    const hourAgo = Date.now() - 60 * 60 * 1000;
+    const flaps = transitions.filter(t => t.host === host && new Date(t.ts).getTime() >= hourAgo).length;
+    if (flaps) html += `<span class="badge">⚡${flaps}</span>`;
+    if (watchdog[host] !== undefined) {
+      const { issues } = parseWatchdogLog(watchdog[host]);
+      if (issues) html += `<span class="badge">⚠${issues}</span>`;
+    }
+    return html;
+  }
+
+  function tile(machine) {
+    const head = `<div class="head"><span class="name">${esc(machine.machine.display_name)}</span>`;
+    try {
+      const ping = machine.host?.response_time_ms;
+      const flags = badges(machine);
+      // Flap and watchdog badges replace the ping time so long names still fit.
+      const reboot = machine.machine_info?.pending_reboot ? '<span class="badge">⟳</span>' : '';
+      const right = reboot + (flags || `<span class="ping">${ping != null ? esc(ping) + 'ms' : '-'}</span>`);
+      return `<div class="tile ${isDown(machine) ? 'down' : ''}">${head}${right}</div>
+        <div class="detail">${nasLines(machine.machine_info?.nas)}${serviceLines(machine)}</div>
+        <div class="bars">${metrics(machine)}</div></div>`;
+    } catch (e) {
+      console.error(e);
+      return `<div class="tile down">${head}</div><div class="detail crit">DISPLAY ERROR</div></div>`;
+    }
+  }
+
+  // ── RENDER ─────────────────────────────────────
+  function setBlock(id, up, total) {
+    const el = $(id);
+    el.querySelector('b').textContent = `${up}/${total}`;
+    el.className = 'block' + (up < total ? ' down' : '');
+  }
+
+  function renderData() {
+    if (!current) return;
+    const { data, checker } = current;
+    const machines = [...(data.machines || [])].sort((a, b) =>
+      a.machine.display_name.localeCompare(b.machine.display_name));
+    $('grid').style.gridTemplateColumns =
+      `repeat(${Math.max(8, Math.ceil(machines.length / 2))}, minmax(0, 1fr))`;
+    $('grid').innerHTML = machines.map(tile).join('');
+    const s = data.summary;
+    setBlock('r-hosts', s.machines_up, s.machines_total);
+    setBlock('r-svc', s.services_up, s.services_total);
+    setBlock('r-pub', s.public_endpoints_up, s.public_endpoints_total);
+    $('r-host').textContent = checker.host === 'amsterdamdesktop' ? 'AMSDT' : 'CWH';
+    renderWatchdog();
+    tick();
+  }
+
+  function renderWatchdog() {
+    let stale = 0, issues = 0, seen = 0;
+    for (const host of WATCHDOG_HOSTS) {
+      if (watchdog[host] === undefined) continue;
+      seen++;
+      const log = parseWatchdogLog(watchdog[host]);
+      if (log.lastTs === null || Date.now() - log.lastTs > WATCHDOG_STALE_MS) stale++;
+      if (log.issues) issues++;
+    }
+    const el = $('r-wd');
+    el.querySelector('b').textContent =
+      !seen ? '-' : issues ? `${issues} BAD` : stale ? `${stale} OLD` : 'OK';
+    el.className = 'block' + (issues ? ' down' : stale ? ' warn' : '');
+  }
+
+  // Runs every second: age readout, staleness and the alert banner. A checker
+  // that stops polling leaves every tile frozen green, so staleness dims them.
+  function tick() {
+    $('r-clock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const alerts = [];
+    let stale = false;
+    if (current) {
+      const age = Math.max(0, Math.floor((Date.now() - current.time) / 1000));
+      stale = age >= STALE_S;
+      $('r-age').textContent = age < 1000 ? `${age}s` : `${Math.round(age / 60)}m`;
+      $('r-src').className = 'block' + (stale ? ' down' : '');
+      if (stale) alerts.push(`Checker data stale - ${age}s since last poll`);
+    }
+    if (fetchError) alerts.push(fetchError);
+    for (const m of current?.data.machines || []) {
+      const name = m.machine.display_name;
+      if (m.host?.status !== 'up') alerts.push(`${name} host down`);
+      else for (const s of failing(m)) alerts.push(`${name} - ${s.name}`);
+    }
+    $('stage').classList.toggle('stale', stale);
+    const banner = $('banner');
+    banner.classList.toggle('visible', alerts.length > 0);
+    const html = alerts.length
+      ? `<span>⚠ ${alerts.length} alert${alerts.length > 1 ? 's' : ''}</span>` +
+        alerts.map(a => `<span>${esc(a)}</span>`).join('')
+      : '';
+    if (banner.innerHTML !== html) banner.innerHTML = html;
+  }
+
+  // ── FETCH ──────────────────────────────────────
+  async function get(checker, path) {
+    const res = await fetch(`http://${checker.host}:5010${path}`,
+                            { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  // The primary checker if it is fresh, otherwise whichever answer is newest.
+  async function fetchStatus() {
+    let best = null;
+    for (const checker of CHECKERS) {
+      try {
+        const data = await get(checker, '/api/status');
+        const time = new Date(data.meta.timestamp_utc).getTime();
+        if (!data.summary || isNaN(time)) throw new Error('unexpected data');
+        if (!best || time > best.time) best = { checker, data, time };
+        if (Date.now() - time < STALE_S * 1000) break;
+      } catch (e) {
+        console.warn(checker.host, e.message);
+      }
+    }
+    return best;
+  }
+
+  async function fetchExtras(checker) {
+    const jobs = [
+      get(checker, '/api/transitions?limit=150').then(t => { if (Array.isArray(t)) transitions = t; }),
+      ...WATCHDOG_HOSTS.map(h =>
+        get(checker, `/api/watchdog/${h}`).then(d => { watchdog[h] = d.text || ''; })),
+    ];
+    await Promise.allSettled(jobs);  // missing extras only mean missing badges
+    renderData();
+  }
+
+  async function refresh() {
+    try {
+      const best = await fetchStatus();
+      if (best) {
+        current = best;
+        fetchError = null;
+        renderData();
+        fetchExtras(best.checker);
+      } else {
+        fetchError = 'No response from either checker';
+        tick();
+      }
+    } catch (e) {
+      console.error(e);
+      fetchError = `Display error: ${e.message}`;
+      tick();
+    } finally {
+      setTimeout(refresh, REFRESH_MS);
+    }
+  }
+
+  function fit() {
+    $('stage').style.transform = `scale(${window.innerWidth / 1920}, ${window.innerHeight / 440})`;
+  }
+  window.addEventListener('resize', fit);
+  // fleetbar opens this in the default browser instead of navigating.
+  document.addEventListener('click', () => {
+    window.location.href = (current?.checker || CHECKERS[0]).page;
+  });
+
+  fit();
+  tick();
+  setInterval(tick, 1000);
+  refresh();
+</script>
+</body>
+</html>

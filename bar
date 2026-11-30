@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# bar - show the fleet tiles on FleetDev's strip display.
+#
+# Usage: bar         start, replacing any running copy
+#        bar stop    close it
+#
+# The app and page live in Status/bar/.
+
+if [ "$(hostname -s)" != "FleetDev" ]; then
+  echo "bar: FleetDev only (it drives that machine's strip display)" >&2
+  exit 1
+fi
+
+exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/Status/bar/run.sh" "$@"
