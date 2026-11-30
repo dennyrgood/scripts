@@ -1,0 +1,73 @@
+#!/usr/bin/env swift
+// fleetdev.fix.strip - restore FleetDev's monitor arrangement.
+//
+// Puts the right 27" at 0,0 (making it main), the left 27" beside it, and the
+// small strip display below the right one, shifted 200 px left so the right end
+// of that monitor's bottom edge stays free (needed to summon the Dock there).
+// macOS saves the result permanently. It does not change any resolution.
+//
+// Usage: fleetdev.fix.strip [strip-x]    (default -200; 0 = left edges aligned)
+
+import CoreGraphics
+import Foundation
+
+// Displays are matched by model + serial; CoreGraphics display IDs can change.
+let args = CommandLine.arguments.dropFirst()
+var stripX: Int32 = -200
+if let first = args.first {
+    guard args.count == 1, let x = Int32(first) else {
+        print("usage: fleetdev.fix.strip [strip-x]")
+        exit(2)
+    }
+    stripX = x
+}
+
+let wanted: [(name: String, model: UInt32, serial: UInt32, x: Int32, y: Int32)] = [
+    ("right 27\" (main)", 49981, 28932, 0, 0),
+    ("left 27\"", 49981, 28995, -1920, 0),
+    ("strip", 10811, 16843009, stripX, 1080),
+]
+
+var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+var count: UInt32 = 0
+CGGetOnlineDisplayList(16, &ids, &count)
+let online = ids.prefix(Int(count))
+
+func find(_ model: UInt32, _ serial: UInt32) -> CGDirectDisplayID? {
+    online.first { CGDisplayModelNumber($0) == model && CGDisplaySerialNumber($0) == serial }
+}
+
+let missing = wanted.filter { find($0.model, $0.serial) == nil }
+if !missing.isEmpty {
+    print("Not changing anything. Missing: \(missing.map { $0.name }.joined(separator: ", "))")
+    print("Online now:")
+    for id in online {
+        print("  model=\(CGDisplayModelNumber(id)) serial=\(CGDisplaySerialNumber(id))")
+    }
+    exit(1)
+}
+
+var config: CGDisplayConfigRef?
+guard CGBeginDisplayConfiguration(&config) == .success else {
+    print("Could not start a display configuration.")
+    exit(1)
+}
+for d in wanted {
+    let err = CGConfigureDisplayOrigin(config, find(d.model, d.serial)!, d.x, d.y)
+    if err != .success {
+        CGCancelDisplayConfiguration(config)
+        print("Could not position \(d.name): error \(err.rawValue)")
+        exit(1)
+    }
+}
+let result = CGCompleteDisplayConfiguration(config, .permanently)
+if result != .success {
+    print("Could not apply the arrangement: error \(result.rawValue)")
+    exit(1)
+}
+
+// macOS may snap origins so displays touch, so report what actually resulted.
+for d in wanted {
+    let b = CGDisplayBounds(find(d.model, d.serial)!)
+    print("\(d.name): x=\(Int(b.origin.x)) y=\(Int(b.origin.y)) \(Int(b.width))x\(Int(b.height))")
+}
