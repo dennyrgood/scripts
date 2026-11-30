@@ -107,6 +107,18 @@ Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $atStartup, 
     -Principal $principal -Settings $settings -Force `
     -Description "Polls $UpsName on FleetDev; shuts this PC down after $MinutesOnBattery min on battery." | Out-Null
 
+# --- let FleetDev see whether this PC is up ---------------------------------
+# FleetDev waits for this PC to stop answering ping before it shuts itself down.
+# Windows blocks ping by default; allow it from FleetDev only.
+$ruleName = "UPS-Watch ping from FleetDev"
+Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Protocol ICMPv4 -IcmpType 8 `
+    -RemoteAddress $UpsHost -Profile Any -Action Allow | Out-Null
+$addresses = Get-NetIPAddress -AddressFamily IPv4 |
+    Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" } |
+    ForEach-Object { "$($_.IPAddress) ($($_.InterfaceAlias))" }
+Write-Host "On FleetDev, add this PC to clients.conf. Its addresses: $($addresses -join ', ')"
+
 # --- prove the schedule is really running -----------------------------------
 # "Ready / Last Result 0" proves nothing; only an advancing Last Run Time does.
 Write-Host "Task registered. Watching it for about 3 minutes..."

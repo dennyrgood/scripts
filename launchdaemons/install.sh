@@ -44,6 +44,12 @@ for label in $LABELS; do
 
     # Boot out any loaded copy (ignore "not loaded" failures).
     launchctl bootout "$DOMAIN/$label" 2>/dev/null || true
+    # bootout returns before the job is gone, and bootstrapping too soon fails with
+    # "Bootstrap failed: 5: Input/output error" (2026-11-30, the NUT USB driver).
+    for _ in {1..30}; do
+        launchctl print "$DOMAIN/$label" >/dev/null 2>&1 || break
+        sleep 1
+    done
 
     if [[ "${1:-}" == "--uninstall" ]]; then
         rm -f "$DEST/$label.plist"
@@ -54,7 +60,12 @@ for label in $LABELS; do
     cp "$plist" "$DEST/"
     chown root:wheel "$DEST/$label.plist"
     chmod 644 "$DEST/$label.plist"
-    launchctl bootstrap "$DOMAIN" "$DEST/$label.plist"
+    ok=0
+    for _ in 1 2 3 4 5; do
+        if launchctl bootstrap "$DOMAIN" "$DEST/$label.plist"; then ok=1; break; fi
+        sleep 3
+    done
+    [[ $ok -eq 1 ]] || { echo "error: could not load $label" >&2; exit 1; }
     echo "installed $label"
 done
 

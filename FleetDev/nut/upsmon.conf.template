@@ -4,8 +4,9 @@
 MONITOR ups3@127.0.0.1 1 upsmon __PASSWORD__ primary
 MINSUPPLIES 1
 
-# Plain shutdown, as on mmm: no Docker or Postgres on this box to stop first.
-SHUTDOWNCMD "/sbin/shutdown -h now"
+# Waits for the Windows clients to go offline, then shuts down (see the script).
+# The fallback covers the script being missing, e.g. a moved repo checkout.
+SHUTDOWNCMD "/Users/dennishmathes/repos/scripts/FleetDev/nut/fd-shutdown.sh --shutdown || /sbin/shutdown -h now"
 
 # upsmon drops privileges after startup unless told otherwise, and then polls
 # fine but can never shut the machine down (found on mmm).
@@ -18,10 +19,9 @@ DEADTIME 15
 
 # No upssched timer: FleetDev is the NUT server, so it goes last, on LB
 # (30 percent). The Windows clients shut down earlier on their own minute timers.
-#
-# 75 rather than the default 5: ups-watch.ps1 polls once a minute, so keep upsd
-# answering long enough for a client that has not fired yet to read LB.
-FINALDELAY 75
+
+# Short: fd-shutdown.sh does the waiting for the clients.
+FINALDELAY 5
 
 # No hook acts on this flag on macOS, so the UPS never cuts its own output
 # (killpower is disabled fleet-wide).

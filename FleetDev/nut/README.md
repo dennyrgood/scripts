@@ -14,9 +14,21 @@ had Laura's desktops watching the NAS and the new Mac Mini running localhost-onl
 | Machine | Shuts down when | Mechanism |
 |---|---|---|
 | ljm-play, ljm-work | 5 min on battery (or `LB`) | `ups-watch.ps1` |
-| FleetDev | `LB`, charge at 30 percent | `upsmon`, `/sbin/shutdown -h now` |
+| FleetDev | `LB`, charge at 30 percent, then once the PCs are offline | `upsmon`, `fd-shutdown.sh` |
 
 FleetDev is last because it is the server. The UPS never cuts its own output.
+
+At `LB`, `fd-shutdown.sh` pings every PC in `clients.conf` and shuts FleetDev down
+after three rounds with no answer plus 30 seconds. After 4 minutes it shuts down
+anyway, so a PC that hangs cannot run the battery flat under FleetDev. "No answer"
+is the test, so a PC that blocks ping counts as offline:
+
+```bash
+./fd-shutdown.sh --check      # with the PCs on, every one must say OK
+./fd-shutdown.sh --dry-run    # the full wait, no shutdown
+```
+
+A change to `upsmon.conf.template` needs `sudo ./setup-nut-server.sh install`.
 
 ## Install on FleetDev
 
@@ -50,8 +62,9 @@ powershell -ExecutionPolicy Bypass -File .\setup-windows-client.ps1
 ```
 
 It checks the PC can read the UPS, installs to `C:\ups-watch`, creates the task
-`UPS-Watch`, and watches it for 3 minutes. A sleeping PC does not run the task, so
-set these PCs not to sleep.
+`UPS-Watch`, allows ping from FleetDev, and watches the task for 3 minutes. Then add
+the PC to `clients.conf` and run `./fd-shutdown.sh --check` on FleetDev. A sleeping
+PC does not run the task, so set these PCs not to sleep.
 
 ## Testing
 
