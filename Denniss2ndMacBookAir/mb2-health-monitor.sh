@@ -59,7 +59,15 @@ EVIDENCE_ROOT="$HOME/Documents/usage-evidence"
 EVIDENCE_MAX_AGE=$((26 * 3600))
 EVIDENCE_REALERT=$((12 * 3600))
 EVIDENCE_TRIGGERED=0; EVIDENCE_DETAIL=""
-EV_LATEST=$(ls -d "$EVIDENCE_ROOT"/20[0-9][0-9]-*_* 2>/dev/null | sort | tail -1)
+# Only judge COMPLETED snapshots (MANIFEST-HASH.txt is written last); one still being written is skipped,
+# unless it has been in progress for over 2h (job hung).
+EV_LATEST=""
+for d in $(ls -d "$EVIDENCE_ROOT"/20[0-9][0-9]-*_* 2>/dev/null | sort -r); do
+    if [ -f "$d/MANIFEST-HASH.txt" ]; then EV_LATEST="$d"; break; fi
+    if [ $(( NOW - $(stat -f %B "$d") )) -gt 7200 ] && [ "$d" = "$(ls -d "$EVIDENCE_ROOT"/20[0-9][0-9]-*_* | sort | tail -1)" ]; then
+        EVIDENCE_TRIGGERED=1; EVIDENCE_DETAIL+="Snapshot started over 2h ago and never finished: ${d}\n"
+    fi
+done
 if [ -z "$EV_LATEST" ]; then
     EVIDENCE_TRIGGERED=1; EVIDENCE_DETAIL="No snapshots found under ${EVIDENCE_ROOT}.\n"
 else
