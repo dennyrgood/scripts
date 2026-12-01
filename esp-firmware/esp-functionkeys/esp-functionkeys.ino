@@ -12,7 +12,9 @@
  * USB/examples/Keyboard/KeyboardMessage: Keyboard.begin() before USB.begin().
  *
  * Two layouts (medium-hold the top-left cell to switch): layout 0 = F1-F7,
- * layout 1 = F13-F19 (Rectangle Pro window management).
+ * layout 1 = F13-F19 (Rectangle Pro window management), drawn as screen
+ * icons arranged by window position -- see ICONS[]. The grid notes below
+ * (column = F-key, row = modifier) describe layout 0.
  * Grid: 7 columns (F1-F7 or F13-F19) x 4 rows (Ctrl+Shift / Ctrl / Shift / Plain),
  * mirroring the real Hammerspoon posCtrlShift/posCtrl/posShift/posPlain
  * tables -- every modifier variant is its own touch target, column = F-key,
@@ -89,6 +91,12 @@ static const MonoPalette MONO_PALETTES[THEME_COUNT] = {
 
 #define N_COLS 7
 #define N_ROWS 4
+// Size of the per-layout key tables: the 7 column keys, plus 3 extra keys
+// that only layout 1 icons use (F9-F11 = left half / maximize / right half).
+#define N_KEYS 10
+#define K_F9   7
+#define K_F10  8
+#define K_F11  9
 
 // Up to 2 lines of primary content per cell (blank cell = zero lines), plus
 // an optional smaller "(cyc)" tag below it. LV_SYMBOL_UP (not a raw "↑")
@@ -100,14 +108,15 @@ struct CellSpec {
     const char *tag; // sub-tag text under the label, e.g. "(cyc)"; "" = none
 };
 
-// [layout][col]. Layout 0 = F1-F7, layout 1 = F13-F19.
-static const char *FKEYS[LAYOUT_COUNT][N_COLS] = {
+// [layout][key]. Layout 0 = F1-F7, layout 1 = F13-F19 + F9-F11 (K_F9..K_F11).
+static const char *FKEYS[LAYOUT_COUNT][N_KEYS] = {
     {"F1", "F2", "F3", "F4", "F5", "F6", "F7"},
-    {"F13", "F14", "F15", "F16", "F17", "F18", "F19"},
+    {"F13", "F14", "F15", "F16", "F17", "F18", "F19", "F9", "F10", "F11"},
 };
-static const uint8_t FKEY_CODES[LAYOUT_COUNT][N_COLS] = {
+static const uint8_t FKEY_CODES[LAYOUT_COUNT][N_KEYS] = {
     {KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7},
-    {KEY_F13, KEY_F14, KEY_F15, KEY_F16, KEY_F17, KEY_F18, KEY_F19},
+    {KEY_F13, KEY_F14, KEY_F15, KEY_F16, KEY_F17, KEY_F18, KEY_F19,
+     KEY_F9, KEY_F10, KEY_F11},
 };
 
 // Which modifiers each row's keystroke holds down. Row order matches MOD_TAG
@@ -133,7 +142,7 @@ static const char *MOD_TAG[N_ROWS] = {"^Sh", "^", "Sh", ""};
 // string you want, e.g. "(cyc)", "(hold)", "(2x)".
 //
 // ====================================================================
-// AFTER EDITING THIS GRID, YOU MUST REFLASH THE BOARD, OR NOTHING CHANGES:
+// AFTER EDITING A GRID, YOU MUST REFLASH THE BOARD, OR NOTHING CHANGES:
 //   cable in UART1 connector (port /dev/cu.usbmodem5B5E0664711), then:
 //     ./flash.esp.keypad          (from the scripts repo root)
 //   or ./flash-fkeys.sh           (from this esp-functionkeys/ directory)
@@ -141,121 +150,124 @@ static const char *MOD_TAG[N_ROWS] = {"^Sh", "^", "Sh", ""};
 //   SAVE THE FILE FIRST -- an unsaved edit compiles the old content and
 //   the flasher reports "no changed sectors," silently flashing nothing new.
 // ====================================================================
-// [layout][row][col]. Layout 1 mirrors Rectangle Pro (set in that app):
-//   Plain = thirds + quarters (Hammerspoon forwards plain F13-F19 to
-//           ctrl+opt+D/F/G and U/I/J/K), Shift = bottom sixths/eighths,
-//   Ctrl = top sixths/eighths, Ctrl+Shift = Snap. TL/TC/TR = top left/
-//   center/right, BL/BC/BR = bottom, TCL/TCR = top center-left/right.
-static const CellSpec GRID[LAYOUT_COUNT][N_ROWS][N_COLS] = {
-    { // layout 0: F1-F7
-        { // row -- Ctrl+Shift
-            {{"", ""}, 0, ""},
-            {{"", ""}, 0, ""},
-            {{"", ""}, 0, ""},
-            {{"", ""}, 0, ""},
-            {{"", ""}, 0, ""},
-            {{"", ""}, 0, ""},
-            {{"Jump", ""}, 1, "(list)"},
-        },
-        { // row -- Ctrl
-            {{"", ""}, 0, ""},
-            {{"", ""}, 0, ""},
-            {{"", ""}, 0, ""},
-            {{"", ""}, 0, ""},
-            {{"open", "iTerm"}, 2, ""},
-            {{"Restore", ""}, 1, "(min)"},
-            {{"Jump", ""}, 1, ""},
-        },
-        { // row -- Shift
-            {{"Delay", ""}, 1, ""},
-            {{"Scroll", ""}, 1, ""},
-            {{"new", ""}, 1, ""},
-            {{"new", ""}, 1, ""},
-            {{"new", ""}, 1, ""},
-            {{"Min", ""}, 1, ""},
-            {{"Tear", ""}, 1, ""},
-        },
-        { // row -- Plain
-            {{"Area", ""}, 1, ""},
-            {{"Full", ""}, 1, ""},
-            {{"Term", ""}, 1, "(cyc)"},
-            {{"iTerm", ""}, 1, "(cyc)"},
-            {{"Finder", ""}, 1, "(cyc)"},
-            {{"Max", ""}, 1, ""},
-            {{"Move", ""}, 1, ""},
-        },
+// Layout 0 (F1-F7) text labels. Position = keystroke: the row's modifiers +
+// the column's F-key.
+static const CellSpec GRID[N_ROWS][N_COLS] = {
+    { // row -- Ctrl+Shift
+        {{"", ""}, 0, ""},
+        {{"", ""}, 0, ""},
+        {{"", ""}, 0, ""},
+        {{"", ""}, 0, ""},
+        {{"", ""}, 0, ""},
+        {{"", ""}, 0, ""},
+        {{"Jump", ""}, 1, "(list)"},
     },
-    { // layout 1: F13-F19
-        { // row -- Ctrl+Shift
-            {{"Snap", "Left"}, 2, ""},
-            {{"Snap", "Up"}, 2, ""},
-            {{"Snap", "Right"}, 2, ""},
-            {{"Snap", "TL"}, 2, ""},
-            {{"Snap", "TR"}, 2, ""},
-            {{"Snap", "BL"}, 2, ""},
-            {{"Snap", "BR"}, 2, ""},
-        },
-        { // row -- Ctrl
-            {{"6th", "TL"}, 2, ""},
-            {{"6th", "TC"}, 2, ""},
-            {{"6th", "TR"}, 2, ""},
-            {{"8th", "TL"}, 2, ""},
-            {{"8th", "TCL"}, 2, ""},
-            {{"8th", "TCR"}, 2, ""},
-            {{"8th", "TR"}, 2, ""},
-        },
-        { // row -- Shift
-            {{"6th", "BL"}, 2, ""},
-            {{"6th", "BC"}, 2, ""},
-            {{"6th", "BR"}, 2, ""},
-            {{"8th", "BL"}, 2, ""},
-            {{"8th", "BCL"}, 2, ""},
-            {{"8th", "BCR"}, 2, ""},
-            {{"8th", "BR"}, 2, ""},
-        },
-        { // row -- Plain
-            {{"1/3", ""}, 1, ""},
-            {{"2/3", ""}, 1, ""},
-            {{"3/3", ""}, 1, ""},
-            {{"1/4", "TL"}, 2, ""},
-            {{"1/4", "TR"}, 2, ""},
-            {{"1/4", "BL"}, 2, ""},
-            {{"1/4", "BR"}, 2, ""},
-        },
+    { // row -- Ctrl
+        {{"", ""}, 0, ""},
+        {{"", ""}, 0, ""},
+        {{"", ""}, 0, ""},
+        {{"", ""}, 0, ""},
+        {{"open", "iTerm"}, 2, ""},
+        {{"Restore", ""}, 1, "(min)"},
+        {{"Jump", ""}, 1, ""},
+    },
+    { // row -- Shift
+        {{"Delay", ""}, 1, ""},
+        {{"Scroll", ""}, 1, ""},
+        {{"new", ""}, 1, ""},
+        {{"new", ""}, 1, ""},
+        {{"new", ""}, 1, ""},
+        {{"Min", ""}, 1, ""},
+        {{"Tear", ""}, 1, ""},
+    },
+    { // row -- Plain
+        {{"Area", ""}, 1, ""},
+        {{"Full", ""}, 1, ""},
+        {{"Term", ""}, 1, "(cyc)"},
+        {{"iTerm", ""}, 1, "(cyc)"},
+        {{"Finder", ""}, 1, "(cyc)"},
+        {{"Max", ""}, 1, ""},
+        {{"Move", ""}, 1, ""},
+    },
+};
+
+// Layout 1 (F13-F19) is drawn as icons instead of words, and its cells are
+// arranged by where the window lands on screen, NOT by F-key order. So each
+// cell names its own keystroke: key_row (a ROW_CTRL/ROW_SHIFT row: 0 =
+// Ctrl+Shift, 1 = Ctrl, 2 = Shift, 3 = Plain) and key_col (0 = F13 .. 6 = F19,
+// or K_F9..K_F11). The actions live in Rectangle Pro (plain F9-F11 and F13-F19
+// are forwarded by Hammerspoon to ctrl+opt+Left/Return/Right, D/F/G, U/I/J/K).
+//   TILE(key_row, key_col, cols, rows, c, r): screen split cols x rows with
+//        tile (c, r) filled -- thirds, quarters, sixths, eighths.
+//   SNAP(key_row, key_col, h, v): empty screen with a solid block against an
+//        edge or corner; h/v: 0 = left/top, 1 = middle, 2 = right/bottom.
+#define ICON_LAYOUT 1
+struct IconSpec {
+    uint8_t key_row, key_col;
+    bool snap;
+    uint8_t cols, rows; // TILE only
+    uint8_t c, r;       // TILE: filled tile. SNAP: block anchor h, v
+};
+#define TILE(kr, kc, cols, rows, c, r) {kr, kc, false, cols, rows, c, r}
+#define SNAP(kr, kc, h, v)             {kr, kc, true, 0, 0, h, v}
+static const IconSpec ICONS[N_ROWS][N_COLS] = {
+    { // snap TL, 1/4 TL, left half, maximize, right half, 1/4 TR, snap TR
+        SNAP(0, 3, 0, 0), TILE(3, 3, 2, 2, 0, 0),
+        TILE(3, K_F9, 2, 1, 0, 0), TILE(3, K_F10, 1, 1, 0, 0), TILE(3, K_F11, 2, 1, 1, 0),
+        TILE(3, 4, 2, 2, 1, 0), SNAP(0, 4, 2, 0),
+    },
+    { // top: eighths and sixths, interleaved left to right
+        TILE(1, 3, 4, 2, 0, 0), TILE(1, 0, 3, 2, 0, 0),
+        TILE(1, 4, 4, 2, 1, 0), TILE(1, 1, 3, 2, 1, 0),
+        TILE(1, 5, 4, 2, 2, 0), TILE(1, 2, 3, 2, 2, 0),
+        TILE(1, 6, 4, 2, 3, 0),
+    },
+    { // bottom: eighths and sixths
+        TILE(2, 3, 4, 2, 0, 1), TILE(2, 0, 3, 2, 0, 1),
+        TILE(2, 4, 4, 2, 1, 1), TILE(2, 1, 3, 2, 1, 1),
+        TILE(2, 5, 4, 2, 2, 1), TILE(2, 2, 3, 2, 2, 1),
+        TILE(2, 6, 4, 2, 3, 1),
+    },
+    { // snap BL, 1/4 BL, thirds 1-3, 1/4 BR, snap BR
+        SNAP(0, 5, 0, 2), TILE(3, 5, 2, 2, 0, 1),
+        TILE(3, 0, 3, 1, 0, 0), TILE(3, 1, 3, 1, 1, 0), TILE(3, 2, 3, 1, 2, 0),
+        TILE(3, 6, 2, 2, 1, 1), SNAP(0, 6, 2, 2),
     },
 };
 
 // Per-column colors, per layout. Layout 0: amber, amber (capture), green x3
 // (apps), purple x2 (window). Layout 1: blue (F13-F15: thirds/sixths/snap
-// L-U-R), teal (F16-F19: quarters/eighths/snap corners).
-static const uint32_t COL_FILL_HEX[LAYOUT_COUNT][N_COLS] = {
+// halves/maximize on F9-F11), teal (F16-F19: quarters/eighths/snap corners).
+static const uint32_t COL_FILL_HEX[LAYOUT_COUNT][N_KEYS] = {
     {0xE8590C, 0xE8590C, 0x22C55E, 0x22C55E, 0x22C55E, 0x7B3FA6, 0x7B3FA6},
-    {0x2563EB, 0x2563EB, 0x2563EB, 0x0D9488, 0x0D9488, 0x0D9488, 0x0D9488},
+    {0x2563EB, 0x2563EB, 0x2563EB, 0x0D9488, 0x0D9488, 0x0D9488, 0x0D9488,
+     0x2563EB, 0x2563EB, 0x2563EB},
 };
-static const bool COL_DARK_TEXT[LAYOUT_COUNT][N_COLS] = {
+static const bool COL_DARK_TEXT[LAYOUT_COUNT][N_KEYS] = {
     {true,  true,  false, false, false, false, false},
-    {false, false, false, false, false, false, false},
+    {false, false, false, false, false, false, false, false, false, false},
 };
 
 // Per-cell context handed to the event callback so it knows which
 // keystroke to send and which colors to restore after a press.
 struct CellCtx {
     lv_obj_t *content; // nullptr for blank cells
-    int row, col;
+    int row, col;           // screen position
+    int key_row, key_col;   // keystroke sent: modifier row + F-key column
     lv_color_t fill;   // resting fill
     lv_color_t border; // resting border
 };
 static CellCtx CELL_CTX[N_ROWS][N_COLS];
 
 // Sends the real USB HID keystroke for one grid cell -- the modifier(s) for
-// its row (see ROW_CTRL/ROW_SHIFT) plus the F-key for its column. Held for
+// key_row (see ROW_CTRL/ROW_SHIFT) plus the F-key for key_col. Held for
 // a few ms rather than an instant press+release, matching how a real
 // physical chord is timed (both keys down together, briefly, then up).
-static void send_keystroke(int row, int col) {
+static void send_keystroke(int key_row, int key_col) {
     // Blank cells send too -- no line_count guard on purpose.
-    if (ROW_CTRL[row])  Keyboard.press(KEY_LEFT_CTRL);
-    if (ROW_SHIFT[row]) Keyboard.press(KEY_LEFT_SHIFT);
-    Keyboard.press(FKEY_CODES[g_layout][col]);
+    if (ROW_CTRL[key_row])  Keyboard.press(KEY_LEFT_CTRL);
+    if (ROW_SHIFT[key_row]) Keyboard.press(KEY_LEFT_SHIFT);
+    Keyboard.press(FKEY_CODES[g_layout][key_col]);
     delay(15);
     Keyboard.releaseAll();
 }
@@ -362,8 +374,67 @@ static void cell_event_cb(lv_event_t *e) {
                     return;
                 }
             }
-            send_keystroke(ctx->row, ctx->col);
+            send_keystroke(ctx->key_row, ctx->key_col);
         }
+    }
+}
+
+// Icon size in px. (ICON_W - ICON_LINE) divides evenly by 2, 3 and 4.
+#define ICON_W    86
+#define ICON_H    58
+#define ICON_LINE 2
+#define SNAP_W    34
+#define SNAP_H    24
+
+static void icon_rect(lv_layer_t *layer, lv_draw_rect_dsc_t *dsc, int x, int y, int w, int h) {
+    lv_area_t a;
+    a.x1 = x;
+    a.y1 = y;
+    a.x2 = x + w - 1;
+    a.y2 = y + h - 1;
+    lv_draw_rect(layer, dsc, &a);
+}
+
+// Draws one layout 1 icon as plain rectangles (one LVGL object per cell, no
+// images or fonts). The color comes from the object's text color, so the
+// pressed-state recoloring in cell_event_cb() works for icons and labels alike.
+static void icon_draw_cb(lv_event_t *e) {
+    lv_obj_t *obj = (lv_obj_t *)lv_event_get_target(e);
+    const IconSpec *ic = (const IconSpec *)lv_event_get_user_data(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t box;
+    lv_obj_get_coords(obj, &box);
+    const int x0 = box.x1, y0 = box.y1;
+    const int span_w = ICON_W - ICON_LINE, span_h = ICON_H - ICON_LINE;
+
+    lv_draw_rect_dsc_t dsc;
+    lv_draw_rect_dsc_init(&dsc);
+    dsc.bg_color = lv_obj_get_style_text_color(obj, LV_PART_MAIN);
+
+    // inner grid lines, slightly faded so the filled tile stands out
+    if (!ic->snap) {
+        dsc.bg_opa = LV_OPA_60;
+        for (int i = 1; i < ic->cols; i++)
+            icon_rect(layer, &dsc, x0 + i * span_w / ic->cols, y0, ICON_LINE, ICON_H);
+        for (int i = 1; i < ic->rows; i++)
+            icon_rect(layer, &dsc, x0, y0 + i * span_h / ic->rows, ICON_W, ICON_LINE);
+    }
+
+    // screen outline
+    dsc.bg_opa = LV_OPA_COVER;
+    icon_rect(layer, &dsc, x0, y0, ICON_W, ICON_LINE);
+    icon_rect(layer, &dsc, x0, y0 + span_h, ICON_W, ICON_LINE);
+    icon_rect(layer, &dsc, x0, y0, ICON_LINE, ICON_H);
+    icon_rect(layer, &dsc, x0 + span_w, y0, ICON_LINE, ICON_H);
+
+    if (ic->snap) {
+        icon_rect(layer, &dsc, x0 + ic->c * (ICON_W - SNAP_W) / 2,
+                  y0 + ic->r * (ICON_H - SNAP_H) / 2, SNAP_W, SNAP_H);
+    } else {
+        const int left = ic->c * span_w / ic->cols, right  = (ic->c + 1) * span_w / ic->cols;
+        const int top  = ic->r * span_h / ic->rows, bottom = (ic->r + 1) * span_h / ic->rows;
+        icon_rect(layer, &dsc, x0 + left, y0 + top,
+                  right - left + ICON_LINE, bottom - top + ICON_LINE);
     }
 }
 
@@ -392,12 +463,16 @@ static void build_ui(void) {
 
     for (int row = 0; row < N_ROWS; row++) {
         for (int col = 0; col < N_COLS; col++) {
-            const CellSpec &spec = GRID[g_layout][row][col];
+            const bool icons = (g_layout == ICON_LAYOUT);
+            const CellSpec &spec = GRID[row][col]; // text cells (layout 0 only)
+            const int key_row = icons ? ICONS[row][col].key_row : row;
+            const int key_col = icons ? ICONS[row][col].key_col : col;
 
             lv_obj_t *cell = lv_obj_create(grid);
             lv_obj_set_grid_cell(cell, LV_GRID_ALIGN_STRETCH, col, 1, LV_GRID_ALIGN_STRETCH, row, 1);
-            lv_color_t base = lv_color_hex(COL_FILL_HEX[g_layout][col]);
-            lv_color_t txt  = COL_DARK_TEXT[g_layout][col] ? lv_color_black() : lv_color_white();
+            // Color follows the F-key (same as the column except on icon cells).
+            lv_color_t base = lv_color_hex(COL_FILL_HEX[g_layout][key_col]);
+            lv_color_t txt  = COL_DARK_TEXT[g_layout][key_col] ? lv_color_black() : lv_color_white();
             // Blank cells are NOT dimmed: they send a keystroke like any other,
             // so they get the same full column color, just with no label.
             lv_color_t fill = base;
@@ -427,7 +502,17 @@ static void build_ui(void) {
             lv_obj_add_flag(cell, LV_OBJ_FLAG_CLICKABLE);
 
             lv_obj_t *content = nullptr;
-            if (spec.line_count > 0) {
+            if (icons) {
+                content = lv_obj_create(cell);
+                lv_obj_remove_style_all(content);
+                lv_obj_set_size(content, ICON_W, ICON_H);
+                lv_obj_set_style_text_color(content, txt, 0);
+                lv_obj_clear_flag(content, LV_OBJ_FLAG_CLICKABLE);
+                lv_obj_clear_flag(content, LV_OBJ_FLAG_SCROLLABLE);
+                lv_obj_align(content, LV_ALIGN_TOP_MID, 0, 8);
+                lv_obj_add_event_cb(content, icon_draw_cb, LV_EVENT_DRAW_MAIN,
+                                    (void *)&ICONS[row][col]);
+            } else if (spec.line_count > 0) {
                 char buf[80];
                 buf[0] = '\0';
                 for (int i = 0; i < spec.line_count; i++) {
@@ -457,7 +542,7 @@ static void build_ui(void) {
                 lv_obj_align(content, LV_ALIGN_TOP_LEFT, 2, 0);
             }
 
-            if (spec.tag != nullptr && spec.tag[0] != '\0') {
+            if (!icons && spec.tag != nullptr && spec.tag[0] != '\0') {
                 lv_obj_t *cyc = lv_label_create(cell);
                 lv_label_set_text(cyc, spec.tag);
                 lv_obj_set_style_text_font(cyc, &lv_font_montserrat_14, 0);
@@ -472,10 +557,10 @@ static void build_ui(void) {
             // send their keystroke too, so they get the tag as well.
             lv_obj_t *fkey = lv_label_create(cell);
             char fkey_buf[16];
-            if (MOD_TAG[row][0] != '\0') {
-                snprintf(fkey_buf, sizeof(fkey_buf), "%s %s", MOD_TAG[row], FKEYS[g_layout][col]);
+            if (MOD_TAG[key_row][0] != '\0') {
+                snprintf(fkey_buf, sizeof(fkey_buf), "%s %s", MOD_TAG[key_row], FKEYS[g_layout][key_col]);
             } else {
-                snprintf(fkey_buf, sizeof(fkey_buf), "%s", FKEYS[g_layout][col]);
+                snprintf(fkey_buf, sizeof(fkey_buf), "%s", FKEYS[g_layout][key_col]);
             }
             lv_label_set_text(fkey, fkey_buf);
             lv_obj_set_style_text_font(fkey, &lv_font_montserrat_14, 0);
@@ -487,6 +572,8 @@ static void build_ui(void) {
             CELL_CTX[row][col].content = content;
             CELL_CTX[row][col].row = row;
             CELL_CTX[row][col].col = col;
+            CELL_CTX[row][col].key_row = key_row;
+            CELL_CTX[row][col].key_col = key_col;
             lv_obj_add_event_cb(cell, cell_event_cb, LV_EVENT_PRESSED, &CELL_CTX[row][col]);
             lv_obj_add_event_cb(cell, cell_event_cb, LV_EVENT_PRESSING, &CELL_CTX[row][col]);
             lv_obj_add_event_cb(cell, cell_event_cb, LV_EVENT_RELEASED, &CELL_CTX[row][col]);

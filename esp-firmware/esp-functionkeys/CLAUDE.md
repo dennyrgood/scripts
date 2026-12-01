@@ -8,12 +8,14 @@ and augments the user's physical Surface Dial + extended-F-key setup.
 F-keys are split by where they live. Hammerspoon (~/.hammerspoon/init.lua,
 `fkeyMap`) and Rectangle Pro do the actions; this firmware only sends keys.
 - F1-F7  = THIS PAD, layout 0 (default). FKEY_CODES[0][] is F1..F7.
-- F8-F12 = laptop keyboard only (not on the pad). F8 Firefox, F10 Jump
-  (cycle / Shift = list), F12 = pat/ug/live/email. F9, F11 unbound.
+- F8-F12 = laptop keyboard. F8 Firefox, F12 = pat/ug/live/email. F9/F10/F11
+  = left half / maximize / right half (Hammerspoon rectFwd -> ctrl+opt+
+  Left/Return/Right); pad layout 1 sends these three too. Jump moved off F10:
+  it is Ctrl+F7 (cycle) and Ctrl+Shift+F7 (list).
 - F13-F19 = extended keyboard (window management in Rectangle Pro, see
   "Rectangle Pro and F13-F19" below) AND pad layout 1: medium-hold the
   top-left cell to switch the pad to a second layout that sends F13-F19
-  (FKEY_CODES[1][]) with its own labels and colors (blue F13-F15, teal
+  (FKEY_CODES[1][]) with its own icons and colors (blue F13-F15, teal
   F16-F19). See "Layouts and hold tiers".
 
 Pad cells (Hammerspoon actions; blank = no label but still sends the key):
@@ -27,15 +29,23 @@ Pad cells (Hammerspoon actions; blank = no label but still sends the key):
 | F6 | Max (toggle) | Min | Restore (un-minimize) | |
 | F7 | Move | Tear | Jump | Jump (list) |
 
-Pad layout 1 (F13-F19; labels in GRID[1]; Rectangle Pro does the work):
-| Row | F13 | F14 | F15 | F16 | F17 | F18 | F19 |
+Pad layout 1 (F13-F19) is drawn as ICONS, not words (2026-12-01). Cells
+are arranged by where the window lands, not by F-key order, so each cell
+names its own keystroke (ICONS[row][col] in the .ino). Screen positions:
+| | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|---|---|---|
-| Ctrl+Shift | Snap Left | Snap Up | Snap Right | Snap TL | Snap TR | Snap BL | Snap BR |
-| Ctrl | 6th TL | 6th TC | 6th TR | 8th TL | 8th TCL | 8th TCR | 8th TR |
-| Shift | 6th BL | 6th BC | 6th BR | 8th BL | 8th BCL | 8th BCR | 8th BR |
-| Plain | 1/3 | 2/3 | 3/3 | 1/4 TL | 1/4 TR | 1/4 BL | 1/4 BR |
-(T/B = top/bottom, L/C/R = left/center/right, TCL/TCR = center-left/right.
-Plain F13-F19 go through Hammerspoon's rectFwd -> ctrl+opt+D/F/G, U/I/J/K.)
+| 1 | Snap TL (^Sh F16) | 1/4 TL (F16) | Left half (F9) | Maximize (F10) | Right half (F11) | 1/4 TR (F17) | Snap TR (^Sh F17) |
+| 2 | 8th TL (^F16) | 6th TL (^F13) | 8th TCL (^F17) | 6th TC (^F14) | 8th TCR (^F18) | 6th TR (^F15) | 8th TR (^F19) |
+| 3 | 8th BL (Sh F16) | 6th BL (Sh F13) | 8th BCL (Sh F17) | 6th BC (Sh F14) | 8th BCR (Sh F18) | 6th BR (Sh F15) | 8th BR (Sh F19) |
+| 4 | Snap BL (^Sh F18) | 1/4 BL (F18) | 1/3 (F13) | 2/3 (F14) | 3/3 (F15) | 1/4 BR (F19) | Snap BR (^Sh F19) |
+Icons: TILE = grid lines with the target tile filled; SNAP = no grid
+lines, a solid block against the edge or corner. Both are drawn as
+rectangles by icon_draw_cb() (no images or fonts). Colors follow the
+F-key (blue F9-F11 and F13-F15, teal F16-F19), and the corner tag stays.
+Move Left/Up/Right (^Sh F13-F15) are no longer on the pad; Rectangle Pro
+still has them for the extended keyboard.
+(Plain F9-F11 and F13-F19 go through Hammerspoon's rectFwd ->
+ctrl+opt+Left/Return/Right, D/F/G, U/I/J/K.)
 
 ## Option swap (Hammerspoon, 2026-11-24)
 Holding the Mac keyboard's Option key swaps the two ranges for any key
@@ -58,14 +68,16 @@ the screen via lv_async_call (never from inside the touch callback, since
 lv_obj_clean() deletes the cell that is handling the event). The layout is
 kept in NVS key "layout" ONLY across the theme-change reboot (setup() reads
 and erases it); any other boot, including moving the cable, starts in layout 0.
-Per-layout arrays: FKEYS, FKEY_CODES, GRID, COL_FILL_HEX, COL_DARK_TEXT are
-all indexed [g_layout]. A third layout = bump LAYOUT_COUNT and add an entry
-to each of those five.
+Per-layout arrays: FKEYS, FKEY_CODES, COL_FILL_HEX, COL_DARK_TEXT are all
+indexed [g_layout]. Cell content is not: GRID is layout 0's text and ICONS is
+layout 1's icons (ICON_LAYOUT). A third layout = bump LAYOUT_COUNT, add an
+entry to those four arrays, and decide in build_ui() what its cells show.
 
 ## What the grid means
-- Column = F-key: F1..F7 (layout 0) or F13..F19 (layout 1).
-- Row = modifier layer, top to bottom: Ctrl+Shift, Ctrl, Shift, Plain.
-  ROW_CTRL[] / ROW_SHIFT[] give the modifiers per row.
+- Layout 0: column = F-key (F1..F7); row = modifier layer, top to bottom:
+  Ctrl+Shift, Ctrl, Shift, Plain (ROW_CTRL[] / ROW_SHIFT[]).
+- Layout 1: position does NOT define the keystroke; each ICONS entry gives
+  its modifier row and F-key column (see the layout 1 table above).
 - Every cell is exactly one keystroke: the row's modifiers + the
   column's F-key. Blank cells (line_count 0) are unlabeled (same full
   color, not dimmed) but STILL send their keystroke, so bindings can be added in Hammerspoon
@@ -113,7 +125,9 @@ Diff two exports with sorted keys: `diff -u <(python3 -m json.tool
 --sort-keys A.json) <(python3 -m json.tool --sort-keys B.json)`.
 
 ## Where things live (esp-functionkeys.ino)
-- GRID[layout][row][col]: CellSpec {lines[2], line_count, cyc}.
+- ICONS[row][col]: layout 1, TILE(key_row, key_col, cols, rows, c, r) or
+  SNAP(key_row, key_col, h, v). Icon size: ICON_W/ICON_H/SNAP_W/SNAP_H.
+- GRID[row][col] (layout 0): CellSpec {lines[2], line_count, cyc}.
   - lines: up to 2 lines of label text.
   - cyc: display-only. Shows a small "(cyc)" tag under the label.
     It does not change the keystroke. Set on Term, Firefox, Jump,
@@ -149,7 +163,9 @@ looks at the panel (often sends a photo) -> adjust -> repeat.
   set COL_DARK_TEXT[] (true = black text, false = white). Hex codes
   from the user are used as given, e.g. "#22c55e" -> 0x22C55E. If a
   color looks off, adjust and reflash rather than debating it.
-- Change a label: edit the string in GRID[layout][row][col]. Keep it short.
+- Move a layout 1 icon: move its whole TILE/SNAP entry in ICONS; the
+  keystroke travels with it.
+- Change a label (layout 0): edit the string in GRID[row][col]. Keep it short.
   Use 2 lines only where line_count is 2 (see "open"/"Iterm").
 - Add or remove the "(cyc)" tag: flip that cell's cyc flag.
 - Move or restyle text (alignment, font, corner tags): the cell is
@@ -158,11 +174,13 @@ looks at the panel (often sends a photo) -> adjust -> repeat.
   sends F-key + the row's modifiers. The action happens in the user's
   Hammerspoon config. To change behavior, change the label to match
   the Hammerspoon binding, or tell the user Hammerspoon must change.
-- Change which keystroke a cell sends: only by moving it to a
-  different row/column, since position defines the keystroke.
+- Change which keystroke a cell sends: layout 0, only by moving it to a
+  different row/column; layout 1, edit key_row/key_col in its ICONS entry.
 - Add rows/columns: change N_ROWS / N_COLS and every per-row/per-col
   array (FKEYS, FKEY_CODES, ROW_CTRL, ROW_SHIFT, MOD_TAG, GRID,
   COL_FILL_HEX, COL_DARK_TEXT). The compiler won't catch a short array.
+  The key tables (FKEYS, FKEY_CODES, COL_*) are sized N_KEYS: the column
+  keys plus K_F9..K_F11, which only layout 1 icons use.
 - Flash: see Flashing below. After flashing the user moves the cable
   to the USB port to test keystrokes; moving it power-cycles the
   board, which is normal.
