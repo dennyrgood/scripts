@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
 # bar - show the fleet tiles on FleetDev's strip display.
 #
-# Usage: bar         start, replacing any running copy
+# Usage: bar         restore the monitor arrangement, then start (replacing any running copy)
 #        bar stop    close it
 #
-# The app and page live in Status/bar/.
+# The app and page live in Status/bar/. The arrangement is fleetdev.fix.strip.
 
 if [ "$(hostname -s)" != "FleetDev" ]; then
   echo "bar: FleetDev only (it drives that machine's strip display)" >&2
   exit 1
 fi
 
-exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/Status/bar/run.sh" "$@"
+dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# A failed arrangement does not block the bar: it hides itself if the strip is missing.
+if [ "${1:-}" != "stop" ]; then
+  "$dir/fleetdev.fix.strip" || echo "bar: monitor arrangement not restored; starting anyway" >&2
+fi
+
+exec "$dir/Status/bar/run.sh" "$@"

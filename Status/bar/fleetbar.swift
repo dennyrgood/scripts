@@ -9,9 +9,10 @@
 import AppKit
 import WebKit
 
-// Same model + serial match as ~/repos/scripts/fleetdev.fix.strip.
-let stripModel: UInt32 = 10811
-let stripSerial: UInt32 = 16843009
+// Same model + serial matches as ~/repos/scripts/fleetdev.fix.strip. The strip
+// normally reports as "RTK FHD"; after a reboot on 2026-12-01 it came up with a
+// blank name and a second identity, at 1920x1080.
+let stripIdentities: [(model: UInt32, serial: UInt32)] = [(10811, 16843009), (21009, 1025)]
 
 func log(_ message: String) {
     print("\(ISO8601DateFormatter().string(from: Date())) \(message)")
@@ -25,7 +26,9 @@ func displayID(_ screen: NSScreen) -> CGDirectDisplayID {
 func stripScreen() -> NSScreen? {
     NSScreen.screens.first { screen in
         let id = displayID(screen)
-        return CGDisplayModelNumber(id) == stripModel && CGDisplaySerialNumber(id) == stripSerial
+        return stripIdentities.contains {
+            CGDisplayModelNumber(id) == $0.model && CGDisplaySerialNumber(id) == $0.serial
+        }
     }
 }
 

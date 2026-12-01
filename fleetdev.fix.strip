@@ -33,8 +33,15 @@ var count: UInt32 = 0
 CGGetOnlineDisplayList(16, &ids, &count)
 let online = ids.prefix(Int(count))
 
+// The strip's second identity: blank name, seen after a reboot on 2026-12-01.
+let stripAlternate: (model: UInt32, serial: UInt32) = (21009, 1025)
+
 func find(_ model: UInt32, _ serial: UInt32) -> CGDirectDisplayID? {
-    online.first { CGDisplayModelNumber($0) == model && CGDisplaySerialNumber($0) == serial }
+    func match(_ m: UInt32, _ s: UInt32) -> CGDirectDisplayID? {
+        online.first { CGDisplayModelNumber($0) == m && CGDisplaySerialNumber($0) == s }
+    }
+    if let id = match(model, serial) { return id }
+    return model == 10811 ? match(stripAlternate.model, stripAlternate.serial) : nil
 }
 
 let missing = wanted.filter { find($0.model, $0.serial) == nil }
