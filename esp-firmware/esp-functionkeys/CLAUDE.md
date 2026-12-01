@@ -225,7 +225,7 @@ Which port shows up in `ls /dev/cu.usbmodem*` tells you which
 connector is currently in use.
 
 ## Flashing
-- Board is "ESP#2". Check ports with: ls /dev/cu.usbmodem*
+- Board is "ESP#2" (UART1 port below). Check ports with: ls /dev/cu.usbmodem*
 - Flash with the cable in the UART1 connector.
   Port: /dev/cu.usbmodem5B5E0664711
   Usually no button presses are needed (auto-reset works there). If a
@@ -236,9 +236,15 @@ connector is currently in use.
   arduino-cli compile --upload -p /dev/cu.usbmodem5B5E0664711 \
     --fqbn "esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB,USBMode=default,CDCOnBoot=cdc" .
   (./flash-fkeys.sh does the same: it defaults to the UART1 port, has
-  no BOOT/RESET prompt, and refuses the USB and other-board ports.)
-- Never flash /dev/cu.usbmodem5B5E0656511. That is the other board
-  (fleet wall, fleet_wall_compact).
+  no BOOT/RESET prompt, and refuses both boards' native USB ports.)
+- ESP#1 (UART1 port /dev/cu.usbmodem5B5E0656511) is the former fleet wall
+  board. Since 2026-12-01 it is a second function-key pad running this same
+  firmware (wall and photo duties moved to new devices, so it is not expected
+  to go back). Flash it with: ./flash-fkeys.sh /dev/cu.usbmodem5B5E0656511
+  Its native USB (keyboard) port is /dev/cu.usbmodem1CDBD443B9CC2 (confirmed
+  2026-12-01 by unplugging it; the script refuses it).
+  The old wall source is still in ../fleet_wall_image/ (it uses the default
+  Hardware-CDC FQBN, not this one's USBMode=default).
 - Do not edit esp_panel_board_custom_conf.h. It drives EXIO5 low to
   enable native USB. Without it the keyboard never enumerates.
 - HID has only been tested for a short time. The physical keyboard

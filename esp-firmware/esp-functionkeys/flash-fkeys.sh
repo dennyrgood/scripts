@@ -18,15 +18,13 @@ cd "$(dirname "$0")"
 
 UART1_PORT=/dev/cu.usbmodem5B5E0664711   # flash here
 USB_PORT=/dev/cu.usbmodem1CDBD443C58C2   # keyboard mode, never flash here
-OTHER_BOARD=/dev/cu.usbmodem5B5E0656511  # fleet wall -- never flash
+USB_PORT_ESP1=/dev/cu.usbmodem1CDBD443B9CC2  # ESP#1 keyboard mode, never flash here
+# ESP#1 UART1 (/dev/cu.usbmodem5B5E0656511) is allowed too: that board is
+# reflashed between fleet wall and function keys as needed.
 
 PORT="${1:-$UART1_PORT}"
 
-if [ "$PORT" = "$OTHER_BOARD" ]; then
-  echo "Refusing: $PORT is the other board (fleet wall)."
-  exit 1
-fi
-if [ "$PORT" = "$USB_PORT" ]; then
+if [ "$PORT" = "$USB_PORT" ] || [ "$PORT" = "$USB_PORT_ESP1" ]; then
   echo "Refusing: $PORT is the native USB (keyboard) connector."
   echo "Move the cable to UART1 and run again."
   exit 1
