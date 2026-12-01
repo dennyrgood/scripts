@@ -2,18 +2,18 @@
 // fleetdev.fix.strip - restore FleetDev's monitor arrangement.
 //
 // Puts the right 27" at 0,0 (making it main), the left 27" beside it, and the
-// small strip display below the right one, shifted 200 px left so the right end
+// small strip display below the right one, shifted 370 px left so the right end
 // of that monitor's bottom edge stays free (needed to summon the Dock there).
 // macOS saves the result permanently. It does not change any resolution.
 //
-// Usage: fleetdev.fix.strip [strip-x]    (default -200; 0 = left edges aligned)
+// Usage: fleetdev.fix.strip [strip-x]    (default -370; 0 = left edges aligned)
 
 import CoreGraphics
 import Foundation
 
 // Displays are matched by model + serial; CoreGraphics display IDs can change.
 let args = CommandLine.arguments.dropFirst()
-var stripX: Int32 = -200
+var stripX: Int32 = -370
 if let first = args.first {
     guard args.count == 1, let x = Int32(first) else {
         print("usage: fleetdev.fix.strip [strip-x]")
