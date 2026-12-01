@@ -1,7 +1,10 @@
 // fleetbar - show a local web page in a borderless window that exactly covers
 // FleetDev's strip display. FleetDev only.
 //
-// Usage: fleetbar <page.html> [--snapshot <out.png>]
+// Usage: fleetbar <page.html> [--snapshot <out.png>] [--no-live]
+//
+// Unless --no-live is given, it passes ~/.fleetbar/live.json (written by
+// live_probe.sh) to the page every 2 s for the early-warning tile inversion.
 //
 // --snapshot saves what the web view rendered, a few seconds after loading. It
 // is the image sent to the display, so it does not show any panel scaling.
@@ -78,12 +81,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     private var activity: NSObjectProtocol?
     private let page: URL
     private let snapshot: URL?
+    private let live: Bool
     private var window: StripWindow!
     private var web: WKWebView!
 
-    init(page: URL, snapshot: URL?) {
+    init(page: URL, snapshot: URL?, live: Bool) {
         self.page = page
         self.snapshot = snapshot
+        self.live = live
+    }
+
+    // Hand the page the live probe's latest result (see live_probe.sh). A missing or
+    // old file means the probe has stopped, which the page shows rather than hides.
+    private func pushLive() {
+        let path = NSHomeDirectory() + "/.fleetbar/live.json"
+        var json = "{\"stale\":true}"
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: path),
+           let modified = attrs[.modificationDate] as? Date,
+           Date().timeIntervalSince(modified) < 15,
+           let text = try? String(contentsOfFile: path, encoding: .utf8) {
+            json = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        web.evaluateJavaScript("window.setLive && window.setLive(\(json))", completionHandler: nil)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -111,6 +130,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             name: NSWorkspace.didWakeNotification, object: nil)
         Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.yieldToOtherWindows()
+        }
+        if live {
+            Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+                self?.pushLive()
+            }
         }
     }
 
@@ -205,13 +229,18 @@ if let i = arguments.firstIndex(of: "--snapshot"), i + 1 < arguments.count {
     snapshot = URL(fileURLWithPath: arguments[i + 1])
     arguments.removeSubrange(i...(i + 1))
 }
+var live = true
+if let i = arguments.firstIndex(of: "--no-live") {
+    live = false
+    arguments.remove(at: i)
+}
 guard arguments.count == 1, FileManager.default.fileExists(atPath: arguments[0]) else {
-    print("usage: fleetbar <page.html> [--snapshot <out.png>]")
+    print("usage: fleetbar <page.html> [--snapshot <out.png>] [--no-live]")
     exit(2)
 }
 
 let app = NSApplication.shared
-let delegate = AppDelegate(page: URL(fileURLWithPath: arguments[0]), snapshot: snapshot)
+let delegate = AppDelegate(page: URL(fileURLWithPath: arguments[0]), snapshot: snapshot, live: live)
 app.delegate = delegate
 app.setActivationPolicy(.accessory)  // no Dock icon, never steals focus
 app.run()

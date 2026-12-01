@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- FleetDev only. Live "is it alive?" probe feeding the strip's early warning.
+         Bash on purpose, not Python: see Status/bar/live_probe.sh and
+         wall-image/README.md (macOS Local Network / launchd quirk). -->
+    <key>Label</key>
+    <string>com.dennis.fleetbar-live</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>/Users/dennishmathes/repos/scripts/Status/bar/live_probe.sh</string>
+    </array>
+
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+
+    <!-- Same reason as com.dennis.fleet-metrics-server: don't let macOS throttle it. -->
+    <key>ProcessType</key>
+    <string>Interactive</string>
+
+    <key>StandardOutPath</key>
+    <string>/Users/dennishmathes/Library/Logs/fleetbar_live.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/dennishmathes/Library/Logs/fleetbar_live.log</string>
+</dict>
+</plist>

@@ -62,6 +62,10 @@
     background: var(--bg2); border: 2px solid rgba(0,229,200,0.7); border-radius: 8px;
   }
   .tile.down { border-color: var(--down); background: #1c0b11; }
+  /* early warning: FleetDev's own live probe lost the machine; the checker has not confirmed it */
+  .tile.suspect { filter: invert(1) hue-rotate(180deg); }
+  /* a laptop the live probe cannot reach: dimmed, not an alarm (it may just be asleep) */
+  .tile.dim { opacity: 0.4; filter: grayscale(0.8); }
   .head {
     display: flex; align-items: center; gap: 5px; height: 28px; flex-shrink: 0; padding: 0 7px;
     background: rgba(0,229,200,0.10); color: var(--up);
@@ -336,7 +340,7 @@
       // Flap and watchdog badges replace the ping time so long names still fit.
       const reboot = machine.machine_info?.pending_reboot ? '<span class="badge">⟳</span>' : '';
       const right = reboot + (flags || `<span class="ping">${ping != null ? esc(ping) + 'ms' : '-'}</span>`);
-      return `<div class="tile ${isDown(machine) ? 'down' : ''}">${head}${right}</div>
+      return `<div class="tile ${isDown(machine) ? 'down' : ''}" data-host="${esc(machine.machine.tailscale_name)}">${head}${right}</div>
         <div class="detail">${nasLines(machine.machine_info?.nas)}${serviceLines(machine)}</div>
         <div class="bars">${metrics(machine)}</div></div>`;
     } catch (e) {
@@ -366,8 +370,53 @@
     setBlock('r-pub', s.public_endpoints_up, s.public_endpoints_total);
     $('r-host').textContent = checker.host === 'amsterdamdesktop' ? 'AMSDT' : 'CWH';
     renderWatchdog();
+    applyLive();
     tick();
   }
+
+  // ── LIVE PROBE (early warning) ─────────────────
+  // fleetbar hands over ~/.fleetbar/live.json every 2 s (see live_probe.sh). It is
+  // never set when started with `bar -nolive`, and then none of this shows.
+  let live = null;
+
+  function liveState() {
+    const none = { suspects: [], dim: [], netDown: false, off: false };
+    if (!live) return none;
+    if (live.stale || !live.hosts) return { ...none, off: true };
+    const machines = current?.data.machines || [];
+    const checkerFresh = current && Date.now() - current.time < STALE_S * 1000;
+    const probed = Object.entries(live.hosts).filter(([, h]) => h.c !== 'portable');
+    const missing = probed.filter(([, h]) => h.f >= h.t);
+    // Most of the fleet gone at once means FleetDev's own network, not 8 dead machines.
+    if (missing.length >= Math.max(4, Math.ceil(probed.length / 2))) return { ...none, netDown: true };
+    // The checker runs on other machines. If it heard the host answer after our first
+    // miss, the host is alive and the miss was local. Hosts the checker already shows
+    // as down keep their red tile.
+    const stillMissing = ([host, h]) => {
+      const m = machines.find(x => x.machine.tailscale_name === host);
+      if (!m || isDown(m)) return null;
+      if (checkerFresh && m.host?.status === 'up' && current.time > h.ff * 1000) return null;
+      return m;
+    };
+    const suspects = missing.map(stillMissing).filter(Boolean);
+    // Laptops mostly run 24x7 but do sleep, so a lost one is only dimmed, never inverted.
+    const dim = Object.entries(live.hosts)
+      .filter(([, h]) => h.c === 'portable' && h.f >= h.t)
+      .map(stillMissing).filter(Boolean);
+    return { ...none, suspects, dim };
+  }
+
+  function applyLive() {
+    const ls = liveState();
+    const suspect = new Set(ls.suspects.map(m => m.machine.tailscale_name));
+    const dim = new Set(ls.dim.map(m => m.machine.tailscale_name));
+    document.querySelectorAll('.tile[data-host]').forEach(t => {
+      t.classList.toggle('suspect', suspect.has(t.dataset.host));
+      t.classList.toggle('dim', dim.has(t.dataset.host));
+    });
+  }
+
+  window.setLive = obj => { live = obj; applyLive(); tick(); };
 
   function renderWatchdog() {
     let stale = 0, issues = 0, seen = 0;
@@ -403,6 +452,10 @@
       if (m.host?.status !== 'up') alerts.push(`${name} host down`);
       else for (const s of failing(m)) alerts.push(`${name} - ${s.name}`);
     }
+    const ls = liveState();
+    if (ls.off) alerts.push('Live probe stopped');
+    if (ls.netDown) alerts.push('FleetDev cannot reach the fleet');
+    for (const m of ls.suspects) alerts.push(`${m.machine.display_name} not answering (live)`);
     $('stage').classList.toggle('stale', stale);
     const banner = $('banner');
     banner.classList.toggle('visible', alerts.length > 0);

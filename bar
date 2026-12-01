@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # bar - show the fleet tiles on FleetDev's strip display.
 #
-# Usage: bar         start (replacing any running copy); monitors are left alone
-#        bar -fix    restore the monitor arrangement, then start
-#        bar stop    close it
+# Usage: bar            start (replacing any running copy); monitors are left alone
+#        bar -fix       restore the monitor arrangement, then start
+#        bar -nolive    start without the live early-warning probe (tiles as the checker reports)
+#        bar stop       close it
 #
-# The app and page live in Status/bar/. The arrangement is fleetdev.fix.strip.
+# -fix and -nolive can be combined. The app and page live in Status/bar/. The arrangement
+# is fleetdev.fix.strip. The early warning is Status/bar/live_probe.sh, kept running by the
+# com.dennis.fleetbar-live LaunchAgent; the bar only reads what it writes.
 
 if [ "$(hostname -s)" != "FleetDev" ]; then
   echo "bar: FleetDev only (it drives that machine's strip display)" >&2
@@ -14,10 +17,19 @@ fi
 
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+fix=0
+args=()
+for a in "$@"; do
+  case "$a" in
+    -fix)    fix=1 ;;
+    -nolive) args+=(--no-live) ;;
+    *)       args+=("$a") ;;
+  esac
+done
+
 # A failed arrangement does not block the bar: it hides itself if the strip is missing.
-if [ "${1:-}" = "-fix" ]; then
-  shift
+if [ "$fix" = 1 ] && [ "${args[0]:-}" != "stop" ]; then
   "$dir/fleetdev.fix.strip" || echo "bar: monitor arrangement not restored; starting anyway" >&2
 fi
 
-exec "$dir/Status/bar/run.sh" "$@"
+exec "$dir/Status/bar/run.sh" ${args[@]+"${args[@]}"}
