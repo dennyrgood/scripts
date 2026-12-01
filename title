@@ -1,0 +1,26 @@
+#!/bin/zsh
+# Temporary window title for the current zsh shell. Must be sourced:
+#   . title some text    - override the title in this window
+#   . title              - go back to the precmd() title in ~/.zshrc
+# Nothing on disk is changed. It only redefines precmd() in the running shell,
+# because a normal script cannot change the shell that launched it.
+
+if [[ $ZSH_EVAL_CONTEXT != *file* ]]; then
+  print -u2 "title: run it with a leading dot:  . title some text"
+  exit 1
+fi
+
+if (( $# )); then
+  _title_override="$*"
+  precmd() { printf '\e]0;%s\a' "$_title_override" }
+else
+  # Expects the one-line form:  precmd() { ... }
+  _title_line=$(grep -m1 '^precmd()' ~/.zshrc)
+  if [[ -n $_title_line ]]; then
+    eval "$_title_line"
+    unset _title_override
+  else
+    print -u2 "title: no precmd() line found in ~/.zshrc"
+  fi
+  unset _title_line
+fi

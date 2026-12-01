@@ -22,6 +22,7 @@ FLEET_HOSTS=(
   "spuiraspberry:ubuntu"
   "surface3-gc:win"
   "mathes-mac-mini:mac"
+  "macminigc:mac"
   "remotews:win"
   "workbenchunix:ubuntu"
   "chatworkhorseunix:ubuntu"
@@ -65,7 +66,7 @@ resolve_hosts() {
     case "$lc" in
       amsdt) lc=amsterdamdesktop ;; cwhu) lc=chatworkhorseunix ;; cwh) lc=chatworkhorse ;;
       ib) lc=imagebeast ;; mb2) lc=denniss-2nd-macbook-air ;; mb) lc=denniss-macbook-air ;;
-      mmm) lc=mathes-mac-mini ;; nas) lc=fleetnas ;; rws) lc=remotews ;;
+      mmm) lc=mathes-mac-mini ;; mgc) lc=macminigc ;; nas) lc=fleetnas ;; rws) lc=remotews ;;
       s3g) lc=surface3-gc ;; tb) lc=travelbeast ;; wbu) lc=workbenchunix ;;
       pi400) lc=spuiraspberry ;;
     esac
