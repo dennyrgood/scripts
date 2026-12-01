@@ -91,8 +91,9 @@ entry to those four arrays, and decide in build_ui() what its cells show.
   them from the macOS Keychain at keypress (service "hs-<name>").
   Older init.lua-* / init.lua.bak* backups may still hold real secrets,
   so don't read those.
-- Column colors: amber F1-F2 (capture), green F3-F5 (apps), purple F6-F7
-  (window). They do NOT necessarily match the old printed key strip.
+- Column colors (layout 0, changed 2026-12-01 to match layout 1's family):
+  teal F1-F2 (capture), blue F3-F5 (apps), teal F6-F7 (window). They do
+  NOT necessarily match the old printed key strip.
 
 ## Rectangle Pro and F13-F19 (extended keyboard)
 Hammerspoon forwards ONLY plain F13-F19 (the `rectFwd` table):

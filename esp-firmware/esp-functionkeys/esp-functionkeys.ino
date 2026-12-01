@@ -235,16 +235,16 @@ static const IconSpec ICONS[N_ROWS][N_COLS] = {
     },
 };
 
-// Per-column colors, per layout. Layout 0: amber, amber (capture), green x3
-// (apps), purple x2 (window). Layout 1: blue (F13-F15: thirds/sixths/snap
+// Per-column colors, per layout. Layout 0: teal x2 (capture), blue x3
+// (apps), teal x2 (window) -- same blue/teal family as layout 1. Layout 1: blue (F13-F15: thirds/sixths/snap
 // halves/maximize on F9-F11), teal (F16-F19: quarters/eighths/snap corners).
 static const uint32_t COL_FILL_HEX[LAYOUT_COUNT][N_KEYS] = {
-    {0xE8590C, 0xE8590C, 0x22C55E, 0x22C55E, 0x22C55E, 0x7B3FA6, 0x7B3FA6},
+    {0x0D9488, 0x0D9488, 0x2563EB, 0x2563EB, 0x2563EB, 0x0D9488, 0x0D9488},
     {0x2563EB, 0x2563EB, 0x2563EB, 0x0D9488, 0x0D9488, 0x0D9488, 0x0D9488,
      0x2563EB, 0x2563EB, 0x2563EB},
 };
 static const bool COL_DARK_TEXT[LAYOUT_COUNT][N_KEYS] = {
-    {true,  true,  false, false, false, false, false},
+    {false, false, false, false, false, false, false},
     {false, false, false, false, false, false, false, false, false, false},
 };
 
