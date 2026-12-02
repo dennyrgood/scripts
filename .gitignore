@@ -46,3 +46,5 @@ wall-image/inbox/
 # a pre-change safety copy; git history is the real backup.
 esp-firmware/fleet_wall.backup-*/
 comfyui/reports-local/
+esp-firmware/esp-backups/trmnl75-*.bin
+esp-firmware/trmnl_hosts/secrets.h

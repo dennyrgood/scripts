@@ -158,3 +158,18 @@ To inspect what's actually being shown without a physical board, convert
 `inbox/` is gitignored (regenerated output, rewritten every poll — not
 source) and Finder can't preview `.rgb565` files directly, which is
 expected, not a bug.
+
+## TRMNL 7.5" e-ink host sheet (added 2026-12-02)
+
+Separate from the four processes above. Firmware: `esp-firmware/trmnl_hosts/`.
+
+- Rows come from `fleet-configs/Fleet - SSH Tailscale Fleet Configs Dir
+  Naming.xlsx` (first sheet), the only file to maintain. Saving it redraws
+  within seconds; an edit made on another box arrives when FleetDev pulls
+  `fleet-configs`. Hidden hosts and disk picks are constants in the renderer.
+- `epaper_hosts.sh` -- LaunchAgent `com.dennis.wall-epaper-hosts`; every
+  15 min fetches `tailscale status` and each box's `:9100` machine_info,
+  then runs `epaper_hosts_render.py`. `./epaper_hosts.sh --once` redraws now.
+- `wall_server.py` serves `/epaper/frame.hash` (CRC32) and `/epaper/frame.bin`.
+- Preview: `inbox/epaper/hosts.png`.
+- IPs for LAN come from the spreadsheet only; free space is live.

@@ -1,5 +1,17 @@
 # NEW PROJECT — TRMNL 7.5" e-ink fleet status display
 
+## Update 2026-12-02: unit 1 built (replaces the plan below)
+
+Unit 1 shows the hosts / IP / free-space sheet, not the CPU/RAM grid.
+See `trmnl_hosts/` and `wall-image/README.md`. Unit 2 is a spare.
+
+- Chip is ESP32-S3 (XIAO ESP32-S3 Plus), not C3.
+- 4 grey levels work via Seeed_GFX; light grey row stripes read best.
+- Flash mode if upload fails: hold the XIAO's tiny B button, press RESET.
+- Factory firmware backup: `esp-backups/trmnl75-*.bin` (gitignored).
+- Open: second-refresh ghosting check, battery/deep sleep, LAN IP reporting
+  from the heartbeat writers.
+
 Status: **hardware in hand.** 2x TRMNL 7.5" (OG) DIY Kit (SKU 104991005,
 $47.99 each), purchased and shipped. This replaces the existing RGB
 Waveshare ESP32-S3-Touch-LCD-7 (`fleet_wall_image`, ESP#1) in the

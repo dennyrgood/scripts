@@ -38,6 +38,7 @@ import json
 import os
 import threading
 import time
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 W, H = 800, 480
@@ -268,6 +269,17 @@ def _watch_loop():
         time.sleep(1)
 
 
+def _epaper_frame():
+    """TRMNL e-ink host sheet (epaper_hosts_render.py): 96000 bytes, 2 bpp.
+    Read per request; the board only asks every few minutes."""
+    try:
+        with open(os.path.join(INBOX, "epaper", "hosts.bin"), "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+    return data if len(data) == W * H // 4 else None
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype="text/plain"):
         self.send_response(code)
@@ -277,7 +289,18 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path == "/fleet/frame.hash":
+        if self.path.startswith("/epaper/"):
+            data = _epaper_frame()
+            if data is None:
+                self._send(404, b"no frame yet")
+            elif self.path == "/epaper/frame.hash":
+                # CRC32 so the board can check the download against it.
+                self._send(200, f"{zlib.crc32(data):08x}".encode())
+            elif self.path == "/epaper/frame.bin":
+                self._send(200, data, "application/octet-stream")
+            else:
+                self._send(404, b"not found")
+        elif self.path == "/fleet/frame.hash":
             h, _ = fleet_chan.get()
             self._send(200, h.encode())
         elif self.path == "/fleet/frame.rgb565":

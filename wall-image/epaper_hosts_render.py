@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Draws the e-ink host sheet from the fleet spreadsheet (SHEET, the only file
+to maintain) + inbox/epaper/ (written by epaper_hosts.sh). No networking.
+`--list` prints "name address" for each host epaper_hosts.sh should fetch. Output: inbox/epaper/hosts.bin, 800x480,
+2 bits per pixel, leftmost pixel in the high bits, 0=black .. 3=white; and
+hosts.png as a preview. Rewritten only when the content changes (or every
+6 h), because each new frame makes the panel flash."""
+import datetime as dt
+import json
+import os
+import re
+import sys
+import zipfile
+import xml.etree.ElementTree as ET
+
+from PIL import Image, ImageDraw, ImageFont
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(BASE, "inbox", "epaper")
+W, H, ROW = 800, 480, 22
+X = [6, 72, 260, 382, 508, 606, 704]
+BLACK, LIGHT, WHITE = 0, 170, 255
+LOW_FREE = 0.10
+STALE_H = 24
+REDRAW_S = 6 * 3600
+FONTS = "/System/Library/Fonts/Supplemental/"
+R = ImageFont.truetype(FONTS + "Arial.ttf", 15)
+B = ImageFont.truetype(FONTS + "Arial Bold.ttf", 15)
+S = ImageFont.truetype(FONTS + "Arial.ttf", 12)
+
+
+SHEET = os.path.expanduser(
+    "~/repos/fleet-configs/Fleet - SSH Tailscale Fleet Configs Dir Naming.xlsx")
+# Display choices, not host data:
+HIDE = {"surfacegolaptopgc"}  # in the spreadsheet, not wanted on the panel
+DISKS = {  # mounts to show where "first 3 of 20 GB or more" picks wrong
+    "9046unix": ["/", "/mnt/archive00p", "/mnt/archive01p"],
+    "fleetnas": ["/volume1", "/mnt/@usb/sde2"],
+}
+IGNORE_NEW = {"denniss-old-macbook-air", "ipad-mini-6th-gen-wifi", "iphone-15-pro-max"}
+
+
+def sheet_rows():
+    """First worksheet as {column letter: text} dicts (stdlib only)."""
+    ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    with zipfile.ZipFile(SHEET) as z:
+        shared = []
+        if "xl/sharedStrings.xml" in z.namelist():
+            shared = ["".join(t.text or "" for t in si.iter(ns + "t"))
+                      for si in ET.fromstring(z.read("xl/sharedStrings.xml"))]
+        for row in ET.fromstring(z.read("xl/worksheets/sheet1.xml")).iter(ns + "row"):
+            cells = {}
+            for c in row:
+                v = c.findtext(ns + "v")
+                if c.get("t") == "s" and v is not None:
+                    v = shared[int(v)]
+                elif c.get("t") == "inlineStr":
+                    v = "".join(t.text or "" for t in c.iter(ns + "t"))
+                if v:
+                    cells[re.sub(r"\d", "", c.get("r"))] = v.strip()
+            yield cells
+
+
+def short_lan(text):
+    """"10.0.0.152\n/10.0.0.221" -> "10.0.0.152 (.221)"."""
+    ips = [p for p in re.split(r"[\s/,]+", text) if p]
+    if len(ips) < 2:
+        return text.strip() or "-"
+    return ips[0] + " (" + ", ".join("." + ip.rsplit(".", 1)[-1] for ip in ips[1:]) + ")"
+
+
+def config():
+    """Columns: A SSH host, B alias, C Tailscale IP, D local IP. GL-* and the
+    access point go in the footer. Column G (Notes) is never shown."""
+    hosts, extras = [], []
+    for c in list(sheet_rows())[1:]:
+        if not c.get("A"):
+            continue
+        name = c["A"].split()[0]
+        lan = c.get("D", "")
+        if name.startswith("GL-") or c["A"].startswith("TP Link"):
+            label = name if name.startswith("GL-") else "AP"
+            extras.append(f"{label} .{lan.rsplit('.', 1)[-1]}")
+            continue
+        if name in HIDE:
+            continue
+        h = {"alias": c.get("B", "-"), "name": name, "lan": short_lan(lan),
+             "lans": [p for p in re.split(r"[\s/,]+", lan) if p],
+             "sheet_ts": c.get("C", ""), "static": not c.get("C")}
+        if h["sheet_ts"] and not h["sheet_ts"].startswith("100."):
+            h["fetch"] = h["sheet_ts"]  # no Tailscale: reached on its LAN IP
+            h["ts"] = "(via wbu)" if name == "fleetnas" else "-"
+        hosts.append(h)
+    footer = "   ".join(extras) + ("   (192.168.178.x)" if extras else "")
+    return {"hosts": hosts, "footer": footer}
+
+
+def load(path, default=None):
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write(path, data):
+    with open(path + ".tmp", "wb") as f:
+        f.write(data)
+    os.replace(path + ".tmp", path)
+
+
+def pick_disks(info, wanted):
+    disks = {d["drive"]: d for d in info.get("disks", [])}
+    if wanted:
+        return [disks[n] for n in wanted if n in disks]
+    mac = "/System/Volumes/Data" in disks
+    return [d for n, d in disks.items()
+            if d["total_gb"] >= 20
+            and not n.startswith(("/boot", "/Volumes/Recovery", "/overlay"))
+            and not (mac and n == "/")][:3]
+
+
+def size(free, total):
+    if total >= 1000:
+        return f"{free / 1024:.1f}/{total / 1024:.1f}T"
+    return f"{free:.0f}/{total:.0f}G"
+
+
+def age_hours(info):
+    try:
+        t = dt.datetime.fromisoformat(info["timestamp_utc"].replace("Z", "+00:00"))
+        return (dt.datetime.now(dt.timezone.utc) - t).total_seconds() / 3600
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
+def main():
+    cfg = config()
+    ts = load(os.path.join(OUT, "ts.json"), {})
+    nodes = [ts.get("Self") or {}, *(ts.get("Peer") or {}).values()]
+    peers = {n["DNSName"].split(".")[0]: n for n in nodes if n.get("DNSName")}
+
+    seen_path = os.path.join(OUT, "lan_seen.json")
+    lan_seen = load(seen_path, {})  # last LAN address observed per host
+    try:
+        with open(os.path.join(OUT, "self_ip.txt")) as f:
+            self_ip = f.read().strip()
+    except OSError:
+        self_ip = ""
+    me = (ts.get("Self") or {}).get("DNSName", "").split(".")[0]
+    diffs = []  # footer text for each address that disagrees with the sheet
+
+    rows = []  # (alias, name, tailscale ip, lan ip, [(text, low)])
+    for h in cfg["hosts"]:
+        name = h["name"]
+        peer = peers.get(name, {})
+        # The spreadsheet's values are shown; a disagreement is inverted and the
+        # observed address is named at the bottom.
+        tsip, lan = h.get("ts") or h["sheet_ts"] or "-", h["lan"]
+        live = (peer.get("TailscaleIPs") or [""])[0]
+        ts_bad = bool(live and h["sheet_ts"].startswith("100.") and live != h["sheet_ts"])
+        if not h["sheet_ts"] and live:
+            tsip = live
+        if ts_bad:
+            diffs.append(f"{h['alias']} Tailscale is {live}")
+        # Only home-subnet addresses can be observed from here.
+        cur = self_ip if name == me else (peer.get("CurAddr") or "").rsplit(":", 1)[0]
+        if cur.startswith("192.168.178."):
+            lan_seen[name] = cur
+        got = lan_seen.get(name)
+        lan_bad = bool(got and got not in h["lans"])
+        if lan_bad:
+            diffs.append(f"{h['alias']} LAN seen as .{got.rsplit('.', 1)[-1]}")
+        cells = []
+        if not h.get("static"):
+            info = load(os.path.join(OUT, "hosts", name + ".json"))
+            if not info:
+                cells = [("no data", False)]
+            else:
+                for d in pick_disks(info, DISKS.get(name)):
+                    cells.append((size(d["free_gb"], d["total_gb"]),
+                                  d["free_gb"] / d["total_gb"] < LOW_FREE))
+                age = age_hours(info)
+                if age is not None and age > STALE_H:
+                    cells = cells[:2] + [(f"{age / 24:.0f}d old", True)]
+        rows.append((h["alias"], name, (tsip, ts_bad), (lan, lan_bad), cells))
+    write(seen_path, json.dumps(lan_seen).encode())
+    known = {h["name"] for h in cfg["hosts"]} | HIDE | IGNORE_NEW
+    new = sorted(set(peers) - known)
+
+    # Redraw only on a content change, or when the "as of" stamp gets old.
+    sig = json.dumps([rows, diffs, new, cfg["footer"], os.path.getmtime(__file__)])
+    sig_path = os.path.join(OUT, "signature.json")
+    frame = os.path.join(OUT, "hosts.bin")
+    if (os.path.exists(frame) and load(sig_path) == sig
+            and dt.datetime.now().timestamp() - os.path.getmtime(frame) < REDRAW_S):
+        return
+
+    img = Image.new("L", (W, H), WHITE)
+    d = ImageDraw.Draw(img)
+    d.fontmode = "1"  # no antialiasing: every pixel is one of the panel's shades
+    d.rectangle((0, 0, W - 1, 23), fill=BLACK)
+    for x, title in zip(X, ["Alias", "SSH host", "Tailscale IP", "LAN IP",
+                            "Free / total", "disk 2", "disk 3"]):
+        d.text((x, 4), title, font=B, fill=WHITE)
+    y = 26
+    for i, (alias, name, tsip, lan, cells) in enumerate(rows):
+        if i % 2:
+            d.rectangle((0, y, W - 1, y + ROW - 1), fill=LIGHT)
+        fixed = [(alias, False), (name, False), tsip, lan]
+        for n, (x, (text, bad)) in enumerate(zip(X, fixed + cells)):
+            f = B if bad or n == 0 else R
+            if bad:
+                d.rectangle((x - 3, y + 1, x + d.textlength(text, font=f) + 3, y + ROW - 2), fill=BLACK)
+            d.text((x, y + 2), text, font=f, fill=WHITE if bad else BLACK)
+        y += ROW
+    d.text((6, H - 18), cfg["footer"], font=S, fill=BLACK)
+    notes = diffs + (["NEW, not in spreadsheet: " + ", ".join(new)] if new else [])
+    if notes:
+        d.text((6, H - 38), "   ".join(notes), font=B, fill=BLACK)
+    stamp = "as of " + dt.datetime.now().strftime("%d %b %H:%M")  # 24-hour clock
+    d.text((W - 10 - d.textlength(stamp, font=B), H - 20), stamp, font=B, fill=BLACK)
+
+    px = img.tobytes()
+    packed = bytes((px[i] // 85) << 6 | (px[i + 1] // 85) << 4 | (px[i + 2] // 85) << 2 | (px[i + 3] // 85)
+                   for i in range(0, W * H, 4))
+    img.save(os.path.join(OUT, "hosts.png"))
+    write(frame, packed)
+    write(sig_path, json.dumps(sig).encode())
+    print(f"[epaper] new frame, {len(rows)} rows, unlisted: {new or 'none'}, ip diffs: {diffs or 'none'}", flush=True)
+
+
+if __name__ == "__main__":
+    if "--list" in sys.argv:
+        for h in config()["hosts"]:
+            if not h["static"]:
+                print(h["name"], h.get("fetch", h["name"]))
+    else:
+        os.makedirs(OUT, exist_ok=True)
+        main()
