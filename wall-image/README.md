@@ -1,4 +1,42 @@
-# wall-image: the TRMNL 7.5" e-ink host sheet
+# wall-image: hostsheet, the TRMNL 7.5" e-ink host sheet
+
+## Using the hostsheet
+
+**Reading it**
+
+- Disk columns are the disk's size and percent **used**.
+- White-on-black cell: a disk over 90% used, an IP that disagrees with the
+  spreadsheet (the observed one is named at the bottom), or figures more than
+  24 hours old (`2d old`).
+- `NEW, not in spreadsheet:` at the bottom: a Tailscale machine to add.
+- LAN IPs are only checked for home-network machines.
+- `CHARGE BATTERY`: 20% or less. `NO CONTACT`: FleetDev did not answer.
+- `as of`: when FleetDev drew the table.
+
+**Updating it**
+
+- It updates itself at 08:00.
+- For a fresh one now: run `kick.hostsheet` on FleetDev, then press **RESET**
+  on the panel. RESET alone gets a table at most about 15 minutes old.
+- With the switch off the picture stays. Switch on to update. Left off for
+  over 50 hours, FleetDev's health monitor emails that it has not checked in.
+
+**Changing what it shows**
+
+- Hosts and IPs: edit the fleet spreadsheet (see below).
+- Hide a machine, or pick its disks: `HIDE` and `DISKS` in
+  `epaper_hosts_render.py`.
+- Wake time: `EPAPER_WAKE_HOUR` in `wall_server.py`, then restart
+  `com.dennis.wall-server`.
+- None of these need the board on USB.
+
+**Battery and code**
+
+- Charge over USB with the switch on.
+- Changing the board's code needs USB: press **RESET**, upload within 20
+  seconds. Build command and fallback: `README_REBUILD.md`.
+
+## How it works
 
 FleetDev draws the picture; the board (`esp-firmware/trmnl_hosts/`) only
 displays it. Rebuild steps: `README_REBUILD.md`.
@@ -17,6 +55,7 @@ Firmware: `esp-firmware/trmnl_hosts/`.
   then runs `epaper_hosts_render.py`. `./epaper_hosts.sh --once` redraws now.
 - `wall_server.py` serves `/epaper/frame.hash` (CRC32) and `/epaper/frame.bin`.
 - Preview: `inbox/epaper/hosts.png`.
+- `kick.hostsheet` (repo root, on FleetDev) redraws now; then press RESET.
 - IPs for LAN come from the spreadsheet only; free space is live.
 
 The board runs on its battery: it wakes at 08:00 (`EPAPER_WAKE_HOUR` in

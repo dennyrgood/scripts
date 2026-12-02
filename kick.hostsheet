@@ -1,0 +1,15 @@
+#!/bin/bash
+# kick.hostsheet -- fetch fresh data and redraw the TRMNL host sheet now.
+# Run on FleetDev, then press RESET on the panel. See wall-image/README.md.
+dir="$HOME/repos/scripts/wall-image"
+[ -x "$dir/epaper_hosts.sh" ] || { echo "no $dir/epaper_hosts.sh" >&2; exit 1; }
+if ! launchctl print "gui/$(id -u)/com.dennis.wall-server" >/dev/null 2>&1; then
+    echo "wall-server is not loaded here (is this FleetDev?)" >&2
+    exit 1
+fi
+if "$dir/epaper_hosts.sh" --once; then
+    echo "Ready, stamped $(date +%H:%M). Press RESET on the panel."
+else
+    echo "Redraw failed: see the error above." >&2
+    exit 1
+fi
