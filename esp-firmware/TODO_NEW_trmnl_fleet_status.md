@@ -9,8 +9,8 @@ See `trmnl_hosts/` and `wall-image/README.md`. Unit 2 is a spare.
 - 4 grey levels work via Seeed_GFX; light grey row stripes read best.
 - Flash mode if upload fails: hold the XIAO's tiny B button, press RESET.
 - Factory firmware backup: `esp-backups/trmnl75-*.bin` (gitignored).
-- Open: second-refresh ghosting check, battery/deep sleep, LAN IP reporting
-  from the heartbeat writers.
+- Runs on battery since 2026-12-02: wakes daily at 08:00, reports its level.
+- Open: measure real battery life from `wall-image/inbox/epaper/battery.log`.
 
 Status: **hardware in hand.** 2x TRMNL 7.5" (OG) DIY Kit (SKU 104991005,
 $47.99 each), purchased and shipped. This replaces the existing RGB

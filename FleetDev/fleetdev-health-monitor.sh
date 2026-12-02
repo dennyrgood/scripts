@@ -89,6 +89,11 @@ WALL_SERVER_URL="http://127.0.0.1:8099/"
 WALL_EPAPER_PROC_PATTERN="epaper_hosts.sh"
 WALL_EPAPER_FILE="$HOME/repos/scripts/wall-image/inbox/epaper/alive"
 WALL_EPAPER_STALE_SECS=$((45 * 60))
+# The board itself sleeps and checks in once a day, reporting its battery
+# (wall_server writes board.json). Nothing to alert on until its first report.
+WALL_BOARD_FILE="$HOME/repos/scripts/wall-image/inbox/epaper/board.json"
+WALL_BOARD_STALE_SECS=$((50 * 3600))   # two daily check-ins missed
+WALL_BATTERY_LOW_PCT=20
 
 # 2026-11-30: NUT server for UPS 3. Unlike mmm, a live `upsc` query is used rather
 # than the upsmon log: it goes to localhost, and was tested under launchd here
@@ -100,7 +105,7 @@ NUT_UPSD_PROC_PATTERN="/opt/homebrew/opt/nut/sbin/upsd -u"
 NUT_UPSMON_PROC_PATTERN="/opt/homebrew/sbin/upsmon"
 
 # --- Load state (defaults to zero/inactive if file absent) ---
-for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
+for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_BOARD WALL_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
     eval "MISSING_${svc}_LAST_ALERT=0; MISSING_${svc}_ACTIVE=0; MISSING_${svc}_STREAK=0"
     eval "DOWN_${svc}_LAST_ALERT=0;    DOWN_${svc}_ACTIVE=0;    DOWN_${svc}_STREAK=0"
 done
@@ -213,6 +218,26 @@ if [ "${MISSING_TRIGGERED[WALL_EPAPER]}" -eq 0 ]; then
     fi
 fi
 
+# --- Check: e-ink board check-in and battery (no process to look for) ---
+MISSING_TRIGGERED[WALL_BOARD]=0
+MISSING_TRIGGERED[WALL_BATTERY]=0
+DOWN_TRIGGERED[WALL_BOARD]=0
+DOWN_TRIGGERED[WALL_BATTERY]=0
+DOWN_DETAIL_WALL_BOARD=""
+DOWN_DETAIL_WALL_BATTERY=""
+if [ -f "$WALL_BOARD_FILE" ]; then
+    WB_AGE=$(( NOW - $(stat -f %m "$WALL_BOARD_FILE") ))
+    if [ "$WB_AGE" -gt "$WALL_BOARD_STALE_SECS" ]; then
+        DOWN_TRIGGERED[WALL_BOARD]=1
+        DOWN_DETAIL_WALL_BOARD="Last check-in $((WB_AGE / 3600))h ago.\n"
+    fi
+    WB_PCT=$(sed -n 's/.*"percent": *\([0-9]*\).*/\1/p' "$WALL_BOARD_FILE")
+    if [ -n "$WB_PCT" ] && [ "$WB_PCT" -le "$WALL_BATTERY_LOW_PCT" ]; then
+        DOWN_TRIGGERED[WALL_BATTERY]=1
+        DOWN_DETAIL_WALL_BATTERY="Battery ${WB_PCT}% at the last check-in.\n"
+    fi
+fi
+
 # --- Check: heartbeat-writer freshness (only meaningful if the basic check above
 # didn't already find it missing) — same shape as mmm's version: no HTTP endpoint
 # to probe, so a hang (process alive, stuck mid-loop) can only be caught by checking
@@ -320,7 +345,7 @@ check_condition_streak() {
 ALERT_BODY=""
 CLEAR_BODY=""
 
-for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
+for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_BOARD WALL_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
     # Missing (process not found)
     trig=${MISSING_TRIGGERED[$svc]}
     last=$(eval echo \$MISSING_${svc}_LAST_ALERT)
@@ -373,6 +398,10 @@ for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEAR
                     ALERT_BODY+="$(echo -e "$DOWN_DETAIL_COMFY_SCAN")\nCheck: grep -E 'scan complete|FAILED' ${COMFY_SCAN_LOG} | tail\n\n"
                 elif [ "$svc" = "WALL_EPAPER" ] && [ -n "$DOWN_DETAIL_WALL_EPAPER" ]; then
                     ALERT_BODY+="Present for ${new_streak} consecutive checks (~$((new_streak * 5)) min):\n$(echo -e "$DOWN_DETAIL_WALL_EPAPER")\n\n"
+                elif [ "$svc" = "WALL_BOARD" ]; then
+                    ALERT_BODY+="$(echo -e "$DOWN_DETAIL_WALL_BOARD")\n\n"
+                elif [ "$svc" = "WALL_BATTERY" ]; then
+                    ALERT_BODY+="$(echo -e "$DOWN_DETAIL_WALL_BATTERY")\n\n"
                 elif [ "$svc" = "HEARTBEAT_WRITER" ] && [ -n "$DOWN_DETAIL_HEARTBEAT_WRITER" ]; then
                     ALERT_BODY+="Present for ${new_streak} consecutive checks (~$((new_streak * 5)) min):\n$(echo -e "$DOWN_DETAIL_HEARTBEAT_WRITER")\n\n"
                 elif [ "$svc" = "NUT_UPSD" ]; then
@@ -451,6 +480,13 @@ What to do:
   1. tail -30 ~/Library/Logs/wall_epaper_hosts.log
   2. launchctl kickstart -k gui/\$(id -u)/com.dennis.wall-epaper-hosts
 
+WALL_BOARD NOT RESPONDING:
+The e-ink panel on the whiteboard hasn't checked in for two days: flat battery,
+switch off, or Wi-Fi. Press its RESET button; charge it over USB.
+
+WALL_BATTERY NOT RESPONDING:
+The e-ink panel's battery is low. Charge it over USB.
+
 NUT_DRIVER / NUT_UPSD / NUT_UPSMON MISSING, or NUT_UPSD NOT RESPONDING:
 UPS 3's NUT stack is broken. NUT_UPSMON missing means this box will not shut itself
 down; driver or upsd trouble also leaves ljm-play and ljm-work unable to learn of
@@ -478,7 +514,7 @@ What to do:
 
 # --- Save state ---
 {
-    for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
+    for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_BOARD WALL_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
         for k in MISSING_${svc}_LAST_ALERT MISSING_${svc}_ACTIVE MISSING_${svc}_STREAK \
                  DOWN_${svc}_LAST_ALERT DOWN_${svc}_ACTIVE DOWN_${svc}_STREAK; do
             echo "$k=$(eval echo \$$k)"

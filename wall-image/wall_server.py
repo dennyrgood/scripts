@@ -287,22 +287,63 @@ def _epaper_frame():
     return data if len(data) == W * H // 4 else None
 
 
+EPAPER_WAKE_HOUR = 8  # local time the e-ink board should next wake
+
+
+def _seconds_to_wake(now=None):
+    """The board has no clock, so it is told how long to sleep. A wake less
+    than 2 h ahead is skipped: its timer drifts, and waking a little early must
+    not cause a second wake minutes later."""
+    now = now or time.time()
+    t = time.localtime(now)
+    for day in range(3):
+        # mktime normalises the day overflow and applies that date's DST
+        target = time.mktime((t.tm_year, t.tm_mon, t.tm_mday + day,
+                              EPAPER_WAKE_HOUR, 0, 0, 0, 0, -1))
+        if target - now >= 2 * 3600:
+            return int(target - now)
+
+
+def _record_board(headers, ip):
+    """Battery reading the e-ink board sends with its request: latest in
+    board.json (read by the FleetDev health monitor and nightly summary),
+    history in battery.log."""
+    try:
+        mv, pct = int(headers["X-Battery-mV"]), int(headers["X-Battery-Pct"])
+    except (KeyError, TypeError, ValueError):
+        return
+    d = os.path.join(INBOX, "epaper")
+    now = time.strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        with open(os.path.join(d, "board.json.tmp"), "w") as f:
+            json.dump({"time": now, "mv": mv, "percent": pct, "ip": ip}, f)
+        os.replace(os.path.join(d, "board.json.tmp"), os.path.join(d, "board.json"))
+        with open(os.path.join(d, "battery.log"), "a") as f:
+            f.write(f"{now} {mv} {pct}\n")
+    except OSError as e:
+        print(f"[wall_server] battery record failed: {e}", flush=True)
+
+
 class Handler(BaseHTTPRequestHandler):
-    def _send(self, code, body, ctype="text/plain"):
+    def _send(self, code, body, ctype="text/plain", headers=None):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self):
         if self.path.startswith("/epaper/"):
+            _record_board(self.headers, self.client_address[0])
             data = _epaper_frame()
             if data is None:
                 self._send(503, b"no current frame")
             elif self.path == "/epaper/frame.hash":
                 # CRC32 so the board can check the download against it.
-                self._send(200, f"{zlib.crc32(data):08x}".encode())
+                self._send(200, f"{zlib.crc32(data):08x}".encode(), "text/plain",
+                           {"X-Sleep-Seconds": str(_seconds_to_wake())})
             elif self.path == "/epaper/frame.bin":
                 self._send(200, data, "application/octet-stream")
             else:

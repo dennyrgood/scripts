@@ -19,8 +19,15 @@ Firmware: `esp-firmware/trmnl_hosts/`.
 - Preview: `inbox/epaper/hosts.png`.
 - IPs for LAN come from the spreadsheet only; free space is live.
 
-If the data loop stops for 45 minutes the server answers 503, and after 30
-minutes without a good answer the board shows a NO CONTACT banner.
+The board runs on its battery: it wakes at 08:00 (`EPAPER_WAKE_HOUR` in
+`wall_server.py`, sent as `X-Sleep-Seconds`), draws, and deep sleeps. RESET
+fetches at once. If the data loop stops for 45 minutes the server answers 503;
+after three hourly retries fail, the board shows a NO CONTACT banner over its
+last table.
+
+Each check-in reports the battery to `inbox/epaper/board.json` (history in
+`battery.log`). The FleetDev health monitor alerts at 20% or after 50 hours
+without a check-in, and the nightly summary lists the level.
 
 ## The macOS Local Network / launchd quirk (important — don't "simplify" this)
 

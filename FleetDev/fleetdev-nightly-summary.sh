@@ -162,9 +162,27 @@ if [ -f "$MONITOR_STATE" ]; then
     TLDR+="    nut-driver:        $(svc_status NUT_DRIVER)\n"
     TLDR+="    nut-upsd:          $(svc_status NUT_UPSD)\n"
     TLDR+="    nut-upsmon:        $(svc_status NUT_UPSMON)\n"
+    TLDR+="    wall-server:       $(svc_status WALL_SERVER)\n"
+    TLDR+="    wall-epaper-hosts: $(svc_status WALL_EPAPER)\n"
 else
     TLDR+="  fleetdev-health-monitor: ⚠️ state file missing ($MONITOR_STATE)\n"
     [ "$OK" -eq 1 ] && { OK=0; REASON="health monitor stale/missing"; }
+fi
+
+# --- e-ink panel on the whiteboard: battery from its daily check-in ---
+BOARD_FILE="$HOME/repos/scripts/wall-image/inbox/epaper/board.json"
+if [ -f "$BOARD_FILE" ]; then
+    BOARD_AGE=$(fmt_age $(( $(date +%s) - $(stat -f %m "$BOARD_FILE") )))
+    BOARD_PCT=$(sed -n 's/.*"percent": *\([0-9]*\).*/\1/p' "$BOARD_FILE")
+    BOARD_MV=$(sed -n 's/.*"mv": *\([0-9]*\).*/\1/p' "$BOARD_FILE")
+    BOARD_MARK="✓"
+    if [ "$(svc_status WALL_BATTERY)" != "✓" ] || [ "$(svc_status WALL_BOARD)" != "✓" ]; then
+        BOARD_MARK="⚠️"
+        [ "$OK" -eq 1 ] && { OK=0; REASON="e-ink panel: battery low or not checking in"; }
+    fi
+    TLDR+="  e-ink panel: battery ${BOARD_PCT}% (${BOARD_MV} mV), checked in ${BOARD_AGE} ago ${BOARD_MARK}\n"
+else
+    TLDR+="  e-ink panel: no check-in recorded yet\n"
 fi
 
 # --- money: the standby and its copy to FleetNAS ---

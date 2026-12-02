@@ -38,7 +38,7 @@ The hash can take a minute to appear. Log:
 
 ## TRMNL 7.5" board (only if reflashing)
 
-A board that is already flashed needs only power and Wi-Fi.
+A board that is already flashed needs only its battery and Wi-Fi.
 
 1. Install `arduino-cli` and the `esp32:esp32` core (3.3.11 was used).
 2. Install the display library (commit `0dfdd71` was used):
@@ -55,6 +55,9 @@ A board that is already flashed needs only power and Wi-Fi.
          -b esp32:esp32:XIAO_ESP32S3_Plus:PSRAM=opi .
 
    `PSRAM=opi` is required. Without it the board reboots in a loop.
+
+The board is asleep most of the time and then has no USB port. Press **RESET**
+and upload within 20 seconds.
 
 If upload says `No serial data received`: hold the tiny **B** button on the
 XIAO module, press **RESET**, release **B**, and upload again. If the screen

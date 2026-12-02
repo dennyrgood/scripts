@@ -3,8 +3,8 @@
 to maintain) + inbox/epaper/ (written by epaper_hosts.sh). No networking.
 `--list` prints "name address" for each host epaper_hosts.sh should fetch. Output: inbox/epaper/hosts.bin, 800x480,
 2 bits per pixel, leftmost pixel in the high bits, 0=black .. 3=white; and
-hosts.png as a preview. Rewritten only when the content changes (or every
-6 h), because each new frame makes the panel flash."""
+hosts.png as a preview. Rewritten every cycle, so "as of" is the data's age
+(the board only fetches at 08:00 or on RESET)."""
 import datetime as dt
 import json
 import os
@@ -22,7 +22,6 @@ X = [6, 72, 260, 382, 508, 606, 704]
 BLACK, LIGHT, WHITE = 0, 170, 255
 LOW_FREE = 0.10
 STALE_H = 24
-REDRAW_S = 6 * 3600
 FONTS = "/System/Library/Fonts/Supplemental/"
 R = ImageFont.truetype(FONTS + "Arial.ttf", 15)
 B = ImageFont.truetype(FONTS + "Arial Bold.ttf", 15)
@@ -120,10 +119,10 @@ def pick_disks(info, wanted):
             and not (mac and n == "/")][:3]
 
 
-def size(free, total):
-    if total >= 1000:
-        return f"{free / 1024:.1f}/{total / 1024:.1f}T"
-    return f"{free:.0f}/{total:.0f}G"
+def size_used(free, total):
+    """Disk size and percent used, tab separated: each is right-aligned."""
+    text = f"{total / 1024:.1f}T" if total >= 1000 else f"{total:.0f}G"
+    return f"{text}\t{100 * (total - free) / total:.0f}%"
 
 
 def age_hours(info):
@@ -178,7 +177,7 @@ def main():
                 cells = [("no data", False)]
             else:
                 for d in pick_disks(info, DISKS.get(name)):
-                    cells.append((size(d["free_gb"], d["total_gb"]),
+                    cells.append((size_used(d["free_gb"], d["total_gb"]),
                                   d["free_gb"] / d["total_gb"] < LOW_FREE))
                 age = age_hours(info)
                 if age is not None and age > STALE_H:
@@ -188,21 +187,12 @@ def main():
     known = {h["name"] for h in cfg["hosts"]} | HIDE | IGNORE_NEW
     new = sorted(set(peers) - known)
 
-    # Redraw only on a content change, or when the "as of" stamp gets old.
-    write(os.path.join(OUT, "alive"), b"")  # wall_server: is the loop still running?
-    sig = json.dumps([rows, diffs, new, cfg["footer"], os.path.getmtime(__file__)])
-    sig_path = os.path.join(OUT, "signature.json")
-    frame = os.path.join(OUT, "hosts.bin")
-    if (os.path.exists(frame) and load(sig_path) == sig
-            and dt.datetime.now().timestamp() - os.path.getmtime(frame) < REDRAW_S):
-        return
-
     img = Image.new("L", (W, H), WHITE)
     d = ImageDraw.Draw(img)
     d.fontmode = "1"  # no antialiasing: every pixel is one of the panel's shades
     d.rectangle((0, 0, W - 1, 23), fill=BLACK)
     for x, title in zip(X, ["Alias", "SSH host", "Tailscale IP", "LAN IP",
-                            "Free / total", "disk 2", "disk 3"]):
+                            "Disk 1  used", "Disk 2  used", "Disk 3  used"]):
         d.text((x, 4), title, font=B, fill=WHITE)
     y = 26
     for i, (alias, name, tsip, lan, cells) in enumerate(rows):
@@ -211,9 +201,16 @@ def main():
         fixed = [(alias, False), (name, False), tsip, lan]
         for n, (x, (text, bad)) in enumerate(zip(X, fixed + cells)):
             f = B if bad or n == 0 else R
+            ink = WHITE if bad else BLACK
+            size_s, tab, pct = text.partition("\t")
             if bad:
-                d.rectangle((x - 3, y + 1, x + d.textlength(text, font=f) + 3, y + ROW - 2), fill=BLACK)
-            d.text((x, y + 2), text, font=f, fill=WHITE if bad else BLACK)
+                right = x + (90 if tab else d.textlength(text, font=f) + 3)
+                d.rectangle((x - 3, y + 1, right, y + ROW - 2), fill=BLACK)
+            if tab:
+                d.text((x + 45 - d.textlength(size_s, font=f), y + 2), size_s, font=f, fill=ink)
+                d.text((x + 88 - d.textlength(pct, font=f), y + 2), pct, font=f, fill=ink)
+            else:
+                d.text((x, y + 2), text, font=f, fill=ink)
         y += ROW
     d.text((6, H - 18), cfg["footer"], font=S, fill=BLACK)
     notes = diffs + (["NEW, not in spreadsheet: " + ", ".join(new)] if new else [])
@@ -226,8 +223,7 @@ def main():
     packed = bytes((px[i] // 85) << 6 | (px[i + 1] // 85) << 4 | (px[i + 2] // 85) << 2 | (px[i + 3] // 85)
                    for i in range(0, W * H, 4))
     img.save(os.path.join(OUT, "hosts.png"))
-    write(frame, packed)
-    write(sig_path, json.dumps(sig).encode())
+    write(os.path.join(OUT, "hosts.bin"), packed)
     print(f"[epaper] new frame, {len(rows)} rows, unlisted: {new or 'none'}, ip diffs: {diffs or 'none'}", flush=True)
 
 
