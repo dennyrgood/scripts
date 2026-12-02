@@ -71,14 +71,18 @@ def short_lan(text):
 def config():
     """Columns: A SSH host, B alias, C Tailscale IP, D local IP. GL-* and the
     access point go in the footer. Column G (Notes) is never shown."""
-    hosts, extras = [], []
+    hosts, extras, ts_only, sheet_ips = [], [], [], set()
     for c in list(sheet_rows())[1:]:
         if not c.get("A"):
             continue
         name = c["A"].split()[0]
         lan = c.get("D", "")
+        sheet_ips.add(c.get("C", ""))  # any row with this IP counts as listed
         if name.startswith("GL-") or c["A"].startswith("TP Link"):
             label = name if name.startswith("GL-") else "AP"
+            if not lan:  # Tailscale address only: its own line, in full
+                ts_only.append(f"{label} {c.get('C', '')}")
+                continue
             extras.append(f"{label} .{lan.rsplit('.', 1)[-1]}")
             continue
         if name in HIDE:
@@ -91,7 +95,8 @@ def config():
             h["ts"] = "(via wbu)" if name == "fleetnas" else "-"
         hosts.append(h)
     footer = "   ".join(extras) + ("   (192.168.178.x)" if extras else "")
-    return {"hosts": hosts, "footer": footer}
+    return {"hosts": hosts, "footer": footer, "ts_only": "   ".join(ts_only),
+            "sheet_ips": sheet_ips}
 
 
 def load(path, default=None):
@@ -185,7 +190,8 @@ def main():
         rows.append((h["alias"], name, (tsip, ts_bad), (lan, lan_bad), cells))
     write(seen_path, json.dumps(lan_seen).encode())
     known = {h["name"] for h in cfg["hosts"]} | HIDE | IGNORE_NEW
-    new = sorted(set(peers) - known)
+    new = sorted(n for n in set(peers) - known
+                 if (peers[n].get("TailscaleIPs") or [""])[0] not in cfg["sheet_ips"])
 
     write(os.path.join(OUT, "alive"), b"")  # wall_server: is the loop still running?
     img = Image.new("L", (W, H), WHITE)
@@ -214,9 +220,11 @@ def main():
                 d.text((x, y + 2), text, font=f, fill=ink)
         y += ROW
     d.text((6, H - 18), cfg["footer"], font=S, fill=BLACK)
+    if cfg["ts_only"]:
+        d.text((6, H - 34), cfg["ts_only"], font=S, fill=BLACK)
     notes = diffs + (["NEW, not in spreadsheet: " + ", ".join(new)] if new else [])
     if notes:
-        d.text((6, H - 38), "   ".join(notes), font=B, fill=BLACK)
+        d.text((6, H - 52), "   ".join(notes), font=B, fill=BLACK)
     stamp = "as of " + dt.datetime.now().strftime("%d %b %H:%M")  # 24-hour clock
     d.text((W - 10 - d.textlength(stamp, font=B), H - 20), stamp, font=B, fill=BLACK)
 
