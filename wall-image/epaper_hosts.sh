@@ -19,7 +19,7 @@ while true; do
     done < <(venv/bin/python3 epaper_hosts_render.py --list)
     # After the fetches, which open the paths that reveal each LAN address.
     "$TS" status --json > "$OUT/ts.tmp" 2>/dev/null && mv "$OUT/ts.tmp" "$OUT/ts.json"
-    ipconfig getifaddr en0 > "$OUT/self_ip.txt" 2>/dev/null
+    ipconfig getifaddr "$(route -n get default | awk '/interface:/{print $2}')" > "$OUT/self_ip.txt" 2>/dev/null
     venv/bin/python3 epaper_hosts_render.py
     [ "${1:-}" = "--once" ] && exit 0
     # Next cycle after POLL_SECONDS, or as soon as the spreadsheet is saved.
