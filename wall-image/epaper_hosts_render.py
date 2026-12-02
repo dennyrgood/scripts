@@ -187,6 +187,7 @@ def main():
     known = {h["name"] for h in cfg["hosts"]} | HIDE | IGNORE_NEW
     new = sorted(set(peers) - known)
 
+    write(os.path.join(OUT, "alive"), b"")  # wall_server: is the loop still running?
     img = Image.new("L", (W, H), WHITE)
     d = ImageDraw.Draw(img)
     d.fontmode = "1"  # no antialiasing: every pixel is one of the panel's shades
