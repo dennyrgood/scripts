@@ -189,6 +189,7 @@ def main():
     new = sorted(set(peers) - known)
 
     # Redraw only on a content change, or when the "as of" stamp gets old.
+    write(os.path.join(OUT, "alive"), b"")  # wall_server: is the loop still running?
     sig = json.dumps([rows, diffs, new, cfg["footer"], os.path.getmtime(__file__)])
     sig_path = os.path.join(OUT, "signature.json")
     frame = os.path.join(OUT, "hosts.bin")

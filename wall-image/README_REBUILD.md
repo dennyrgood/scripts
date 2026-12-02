@@ -16,18 +16,16 @@ Before running `install.sh`:
        python3 -m venv venv
        ./venv/bin/pip install pillow
 
-3. Let OneDrive sync the photo folder. Its path is an argument in
-   `launchagents/com.dennis.wall-photo-producer.plist`.
-4. Install and sign in to Tailscale (the e-ink loop runs `tailscale status`).
-5. Give FleetDev the address `192.168.178.229`, or change `IMAGE_API_HOST`
-   on the boards and reflash them.
+3. Install and sign in to Tailscale (the e-ink loop runs `tailscale status`).
+4. Give FleetDev the address `192.168.178.229`, or change `IMAGE_API_HOST`
+   on the board and reflash it.
 
 Then:
 
     cd ~/repos/scripts/launchagents
     ./install.sh
 
-This installs all of FleetDev's agents, not only the `wall-*` ones.
+This installs all of FleetDev's agents, not only the two `wall-*` ones.
 
 Check:
 

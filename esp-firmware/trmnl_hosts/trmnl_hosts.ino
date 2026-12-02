@@ -15,8 +15,13 @@
 #include "secrets.h"
 
 #define FRAME_BYTES 96000
+#ifndef POLL_MS
 #define POLL_MS (5UL * 60UL * 1000UL)
+#endif
 #define RETRY_MS 30000UL
+#ifndef STALE_MS
+#define STALE_MS (30UL * 60UL * 1000UL)  // this long without an answer: say so
+#endif
 
 EPaper epaper;
 static uint8_t *frame;
@@ -81,6 +86,18 @@ static bool poll() {
   return true;
 }
 
+// Overlays a banner on the last frame. Only possible once a frame has been
+// drawn since boot; after a restart during an outage the panel is left alone.
+static void showNoContact() {
+  epaper.fillRect(150, 200, 500, 80, TFT_GRAY_0);
+  epaper.setTextColor(TFT_GRAY_3);
+  epaper.drawCentreString("NO CONTACT WITH FLEETDEV", 400, 214, 4);
+  epaper.drawCentreString("over 30 minutes - these values are old", 400, 250, 2);
+  epaper.update();
+  shown = "";  // redraw the table as soon as a frame arrives again
+  Serial.println("stale banner");
+}
+
 void setup() {
   Serial.begin(115200);
   frame = (uint8_t *)ps_malloc(FRAME_BYTES);
@@ -93,9 +110,17 @@ void setup() {
 }
 
 void loop() {
-  static uint32_t next = 0;
+  static uint32_t next = 0, lastOk = 0;
+  static bool warned = false;
   if ((int32_t)(millis() - next) >= 0) {
     bool ok = frame && poll();
+    if (ok) {
+      lastOk = millis();
+      warned = false;
+    } else if (!warned && shown.length() && millis() - lastOk >= STALE_MS) {
+      showNoContact();
+      warned = true;
+    }
     next = millis() + (ok ? POLL_MS : RETRY_MS);
   }
   delay(100);

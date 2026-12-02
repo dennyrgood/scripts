@@ -27,7 +27,7 @@ at every login, restart automatically if they crash, and log to files.
 | `com.dennis.money-take-copies` | `money take-copies` — daily 06:00 and at load, on the money **standby** only (FleetDev until cutover, then mb): puts the newest snapshot of each book sent by the primary's copy-off into the books folder, hash- and integrity-checked, for the read-only app (`standby = true`). Refuses on a primary. Installed by install.sh on FleetDev (its `fleetdev` case, 2026-10-20 19:24 UTC). Added 2026-10-20. | — | `~/Library/Logs/money_take_copies.log` |
 | `com.dennis.notes-to-self` | `FleetDev/notes_to_self_to_email.py` (`/usr/bin/python3`) — every 60s, FleetDev only: emails each iMessage you text yourself to dennyrgood@yahoo.com via msmtp (account `icloud`). Reads only the notes-to-self chat in `~/Library/Messages/chat.db`; last handled ROWID in `~/.local/state/notes-to-self.state` (first run starts at the newest message, no backlog). Needs **Full Disk Access for `/usr/bin/python3`** (already granted for heartbeat-writer). Skips the `s3g is back online` alerts wbu sends into the same thread. Photos and PDFs sent in the note go along as attachments (HEIC converted to JPEG with `sips`; anything over 20 MB is left off and named in the body). Added 2026-10-24. | — | `~/Library/Logs/notes_to_self.log` |
 | `com.dennis.fleetbar-live` | `Status/bar/live_probe.sh` (`/bin/bash`, deliberately not Python: macOS Local Network quirk, see `wall-image/README.md`) — FleetDev only, runs continuously. Every ~2s tries a TCP connect to each fleet machine's `probe_port` and writes the miss counts to `~/.fleetbar/live.json`; `fleetbar` hands that to the strip page, which inverts a tile after 5 straight misses (10 for remote-site machines); a laptop that stops answering is only dimmed. Start the bar without it via `bar -nolive`. Suspect/clear events go to `~/.fleetbar/live_events.log`. Added 2026-12-01. | — | `~/Library/Logs/fleetbar_live.log` |
-| `com.dennis.wall-server` / `-fleet-fetcher` / `-fleet-producer` / `-photo-producer` | The ESP wall panel pipeline, FleetDev only; see `wall-image/README.md`. The photo producer's source folder and interval are arguments in its plist. | 8099 (server) | `~/Library/Logs/wall_*.log` |
+| `com.dennis.wall-server` | `wall-image/wall_server.py` — serves the TRMNL e-ink host sheet, FleetDev only; see `wall-image/README.md`. | 8099 | `~/Library/Logs/wall_server.log` |
 | `com.dennis.wall-epaper-hosts` | `wall-image/epaper_hosts.sh` — data loop and renderer for the TRMNL e-ink host sheet, FleetDev only. Added 2026-12-02. | — | `~/Library/Logs/wall_epaper_hosts.log` |
 
 Port notes: 5000 is taken by macOS AirPlay; travel deliberately sits at 5030
@@ -50,7 +50,7 @@ those two plus its own three Plex/Syncthing agents (`mmm-plex-backup`,
 2026-08-11 — a second, independent instance for browsing directly on that
 box). FleetDev (`fleetdev`) gets what is loaded there: the GUIs, `comfy-fleet-http`/`-scan`,
 the fleet agents, `tmdb-explorer`, its own health monitor and nightly summary, `fleet-digest`
-and the money agents, plus the `wall-*` agents (added 2026-12-02; create `wall-image/venv` with
+and the money agents, plus `wall-server` and `wall-epaper-hosts` (added 2026-12-02; create `wall-image/venv` with
 Pillow first). Since 2026-10-21 09:59 UTC, mb's list also has its health monitor, nightly summary and
 `fleet-digest`, and `--all` means every plist in this folder. An unrecognized host aborts with an error rather than silently
 installing everything; add it to the `case` statement in `install.sh` first.

@@ -269,10 +269,17 @@ def _watch_loop():
         time.sleep(1)
 
 
+EPAPER_STALE_S = 45 * 60
+
+
 def _epaper_frame():
     """TRMNL e-ink host sheet (epaper_hosts_render.py): 96000 bytes, 2 bpp.
     Read per request; the board only asks every few minutes."""
     try:
+        # No frame if the data loop has stopped, so the board can say so.
+        alive = os.path.getmtime(os.path.join(INBOX, "epaper", "alive"))
+        if time.time() - alive > EPAPER_STALE_S:
+            return None
         with open(os.path.join(INBOX, "epaper", "hosts.bin"), "rb") as f:
             data = f.read()
     except OSError:
@@ -292,7 +299,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/epaper/"):
             data = _epaper_frame()
             if data is None:
-                self._send(404, b"no frame yet")
+                self._send(503, b"no current frame")
             elif self.path == "/epaper/frame.hash":
                 # CRC32 so the board can check the download against it.
                 self._send(200, f"{zlib.crc32(data):08x}".encode())
