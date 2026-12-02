@@ -17,7 +17,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(BASE, "inbox", "epaper")
-W, H, ROW = 800, 480, 22
+W, H = 800, 480
+ROW_MAX, ROW_MIN = 22, 19  # rows shrink to fit; below 19 px 15 pt text collides
+TOP = 26                   # first table row
 X = [6, 72, 260, 382, 508, 606, 704]
 BLACK, LIGHT, WHITE = 0, 170, 255
 LOW_FREE = 0.10
@@ -194,6 +196,16 @@ def main():
                  if (peers[n].get("TailscaleIPs") or [""])[0] not in cfg["sheet_ips"])
 
     write(os.path.join(OUT, "alive"), b"")  # wall_server: is the loop still running?
+    notes = diffs + (["NEW, not in spreadsheet: " + ", ".join(new)] if new else [])
+    # The table ends above whatever is printed at the bottom.
+    bottom = H - 52 if notes else H - 34 if cfg["ts_only"] else H - 20
+    row_h = max(ROW_MIN, min(ROW_MAX, (bottom - TOP) // max(len(rows), 1)))
+    fits = (bottom - TOP) // row_h
+    if len(rows) > fits:  # say so rather than drawing over the bottom lines
+        hidden = len(rows) - fits + 1  # one more row makes room for the warning
+        rows = rows[:fits - 1]
+    else:
+        hidden = 0
     img = Image.new("L", (W, H), WHITE)
     d = ImageDraw.Draw(img)
     d.fontmode = "1"  # no antialiasing: every pixel is one of the panel's shades
@@ -201,10 +213,10 @@ def main():
     for x, title in zip(X, ["Alias", "SSH host", "Tailscale IP", "LAN IP",
                             "Disk 1  used", "Disk 2  used", "Disk 3  used"]):
         d.text((x, 4), title, font=B, fill=WHITE)
-    y = 26
+    y = TOP
     for i, (alias, name, tsip, lan, cells) in enumerate(rows):
         if i % 2:
-            d.rectangle((0, y, W - 1, y + ROW - 1), fill=LIGHT)
+            d.rectangle((0, y, W - 1, y + row_h - 1), fill=LIGHT)
         fixed = [(alias, False), (name, False), tsip, lan]
         for n, (x, (text, bad)) in enumerate(zip(X, fixed + cells)):
             f = B if bad or n == 0 else R
@@ -212,17 +224,20 @@ def main():
             size_s, tab, pct = text.partition("\t")
             if bad:
                 right = x + (90 if tab else d.textlength(text, font=f) + 3)
-                d.rectangle((x - 3, y + 1, right, y + ROW - 2), fill=BLACK)
+                d.rectangle((x - 3, y + 1, right, y + row_h - 2), fill=BLACK)
             if tab:
                 d.text((x + 45 - d.textlength(size_s, font=f), y + 2), size_s, font=f, fill=ink)
                 d.text((x + 88 - d.textlength(pct, font=f), y + 2), pct, font=f, fill=ink)
             else:
                 d.text((x, y + 2), text, font=f, fill=ink)
-        y += ROW
+        y += row_h
+    if hidden:
+        warn = f"TABLE TOO LONG: {hidden} spreadsheet rows not shown"
+        d.rectangle((0, y, W - 1, y + row_h - 2), fill=BLACK)
+        d.text((6, y + 1), warn, font=B, fill=WHITE)
     d.text((6, H - 18), cfg["footer"], font=S, fill=BLACK)
     if cfg["ts_only"]:
         d.text((6, H - 34), cfg["ts_only"], font=S, fill=BLACK)
-    notes = diffs + (["NEW, not in spreadsheet: " + ", ".join(new)] if new else [])
     if notes:
         d.text((6, H - 52), "   ".join(notes), font=B, fill=BLACK)
     stamp = "as of " + dt.datetime.now().strftime("%d %b %H:%M")  # 24-hour clock

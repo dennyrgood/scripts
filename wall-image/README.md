@@ -9,6 +9,8 @@
   spreadsheet (the observed one is named at the bottom), or figures more than
   24 hours old (`2d old`).
 - `NEW, not in spreadsheet:` at the bottom: a Tailscale machine to add.
+- Rows shrink as hosts are added; about 21 fit. Past that, `TABLE TOO LONG`
+  says how many spreadsheet rows are missing.
 - LAN IPs are only checked for home-network machines.
 - `CHARGE BATTERY`: 20% or less. `NO CONTACT`: FleetDev did not answer.
 - `as of`: when FleetDev drew the table.
