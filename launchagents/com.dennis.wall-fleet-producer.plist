@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.dennis.wall-fleet-producer</string>
+
+    <!-- No networking here -- reads inbox/fleet/status.json, written by the
+         separate com.dennis.wall-fleet-fetcher job. Needs Pillow: the
+         project's own venv, not system python3. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/dennishmathes/repos/scripts/wall-image/venv/bin/python3</string>
+        <string>/Users/dennishmathes/repos/scripts/wall-image/fleet_snapshot_producer.py</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/dennishmathes/repos/scripts/wall-image</string>
+
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/Users/dennishmathes/Library/Logs/wall_fleet_producer.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/dennishmathes/Library/Logs/wall_fleet_producer.log</string>
+</dict>
+</plist>

@@ -63,11 +63,11 @@ MB_AGENTS="com.dennis.search-adv-web com.dennis.search-shows-web com.dennis.trav
 # notes-to-self (2026-10-24): FleetDev only -- it reads this Mac's Messages chat.db (see the README row for the FDA grant).
 # 2026-10-21 09:59 UTC: FleetDev's full list, as loaded there today: its GUIs, comfy-fleet-http/scan, the fleet agents,
 # tmdb-explorer, its own health monitor and nightly summary, fleet-digest, and money. So --uninstall now removes all of
-# these, as on mb. Not the wall-* agents: their plists live only in FleetDev's ~/Library/LaunchAgents (wall-image/README.md
-# "Deployment"), not in this folder. fleet-digest is loaded on mb and FleetDev both, as today; which one keeps it is
+# these, as on mb.
+# 2026-12-02: the wall-* agents (wall-image/README.md) added, with their plists; they need wall-image/venv (Pillow). fleet-digest is loaded on mb and FleetDev both, as today; which one keeps it is
 # migrate_mb_mm_m4.md's open question.
 # fleetbar-live (2026-12-01): FleetDev only -- the strip's early-warning probe (Status/bar/live_probe.sh).
-FLEETDEV_AGENTS="com.dennis.fleetbar-live com.dennis.search-adv-web com.dennis.search-shows-web com.dennis.travel-http com.dennis.comfy-fleet-http com.dennis.comfy-fleet-scan $FLEET_ONLY com.dennis.tmdb-explorer com.dennis.fleetdev-health-monitor com.dennis.fleetdev-nightly-summary com.dennis.fleet-digest $MONEY_AGENTS com.dennis.money-take-copies com.dennis.money-copy-to-nas com.dennis.notes-to-self"
+FLEETDEV_AGENTS="com.dennis.wall-server com.dennis.wall-fleet-fetcher com.dennis.wall-fleet-producer com.dennis.wall-photo-producer com.dennis.wall-epaper-hosts com.dennis.fleetbar-live com.dennis.search-adv-web com.dennis.search-shows-web com.dennis.travel-http com.dennis.comfy-fleet-http com.dennis.comfy-fleet-scan $FLEET_ONLY com.dennis.tmdb-explorer com.dennis.fleetdev-health-monitor com.dennis.fleetdev-nightly-summary com.dennis.fleet-digest $MONEY_AGENTS com.dennis.money-take-copies com.dennis.money-copy-to-nas com.dennis.notes-to-self"
 # MacMiniGC / mgc (2026-10-23 12:40 UTC): s3g's replacement in Gran Canaria. Fleet agents plus the monthly off-site
 # restic integrity check (port of Surface3GC/verify-restic-integrity-scheduled.ps1). Plex and Syncthing are not
 # LaunchAgents in this folder. Add com.dennis.mgc-health-monitor / mgc-nightly-summary here once those plists exist.

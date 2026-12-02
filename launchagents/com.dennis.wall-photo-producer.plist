@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.dennis.wall-photo-producer</string>
+
+    <!-- --source/--seconds live here, not in a config file -- this plist IS
+         the persistent settings for which folder rotates and how often.
+         To change either, edit these two <string> lines and reload
+         (launchctl unload/load, or `launchctl kickstart`). -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/dennishmathes/repos/scripts/wall-image/venv/bin/python3</string>
+        <string>/Users/dennishmathes/repos/scripts/wall-image/photo_producer.py</string>
+        <string>--source</string>
+        <string>/Users/dennishmathes/Library/CloudStorage/OneDrive-Personal/DropBoxReplacement/MathesDropBox/0ComfyUI/SkyFolio/Generated</string>
+        <string>--seconds</string>
+        <string>30</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/dennishmathes/repos/scripts/wall-image</string>
+
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/Users/dennishmathes/Library/Logs/wall_photo_producer.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/dennishmathes/Library/Logs/wall_photo_producer.log</string>
+</dict>
+</plist>
