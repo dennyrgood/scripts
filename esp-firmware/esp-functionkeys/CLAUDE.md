@@ -253,3 +253,23 @@ connector is currently in use.
   enable native USB. Without it the keyboard never enumerates.
 - HID has only been tested for a short time. The physical keyboard
   stays the reliable primary; this is a convenience layer.
+
+## Flashing from mb2 (set up 2026-12-03)
+fd (FleetDev) is the master copy where the firmware is developed. mb2
+(denniss-2nd-macbook-air) can also build and flash the pads: it has
+arduino-cli (Homebrew), core esp32:esp32@3.3.11 (same as fd), and a copy of
+fd's ~/Documents/Arduino/libraries (same pinned versions plus the custom
+lv_conf.h).
+Workflow: edit on fd, commit and push; on mb2 pull, ./sync-from-fd.sh,
+then ./flash-fkeys.sh.
+Git carries only this sketch folder. These do NOT come across with a pull:
+- Libraries and lv_conf.h (~/Documents/Arduino/libraries).
+- The ESP32 core version.
+./sync-from-fd.sh handles both: it mirrors fd's libraries folder (rsync
+--delete, so a library only on mb2 is removed) and installs fd's core
+version if they differ. --check reports only. Needs ssh to fleetdev.
+Not covered by the script:
+- Hammerspoon ~/.hammerspoon/init.lua (the key-to-action mapping).
+If a change builds on fd but not on mb2, check those first.
+To keep both pads the same, flash each one after a pull: ./flash-fkeys.sh
+for ESP#2, ./flash-fkeys.sh /dev/cu.usbmodem5B5E0656511 for ESP#1.
