@@ -7,7 +7,7 @@ and augments the user's physical Surface Dial + extended-F-key setup.
 ## The F-key layout (redone 2026-11-24)
 F-keys are split by where they live. Hammerspoon (~/.hammerspoon/init.lua,
 `fkeyMap`) and Rectangle Pro do the actions; this firmware only sends keys.
-- F1-F7  = THIS PAD, layout 0 (default). FKEY_CODES[0][] is F1..F7.
+- F1-F7  = THIS PAD, layout 0. FKEY_CODES[0][] is F1..F7.
 - F8-F12 = laptop keyboard. F8 Firefox, F12 = pat/ug/live/email. F9/F10/F11
   = left half / maximize / right half (Hammerspoon rectFwd -> ctrl+opt+
   Left/Return/Right); pad layout 1 sends these three too. Jump moved off F10:
@@ -57,21 +57,24 @@ F13-F19 with that modifier for Rectangle Pro. Checked no conflict: no
 enabled macOS symbolic hotkey and no Rectangle Pro shortcut uses Option on
 these keys.
 
-## Layouts and hold tiers (added 2026-11-24)
-Top-left cell (THEME_TOGGLE_ROW/COL = Ctrl+Shift F1 / F13), by hold time:
-- under LAYOUT_TOGGLE_MS (600 ms): normal tap, sends its keystroke on release.
-- 600 ms up to THEME_TOGGLE_MS (2000 ms): switches layout 0 <-> 1, sends nothing.
-- 2000 ms or more: next theme + reboot, sends nothing (as before).
-The cell border turns yellow at the layout tier and red at the theme tier
-while the finger is still down (hold_feedback()). The layout switch rebuilds
-the screen via lv_async_call (never from inside the touch callback, since
-lv_obj_clean() deletes the cell that is handling the event). The layout is
-kept in NVS key "layout" ONLY across the theme-change reboot (setup() reads
-and erases it); any other boot, including moving the cable, starts in layout 0.
-Per-layout arrays: FKEYS, FKEY_CODES, COL_FILL_HEX, COL_DARK_TEXT are all
-indexed [g_layout]. Cell content is not: GRID is layout 0's text and ICONS is
-layout 1's icons (ICON_LAYOUT). A third layout = bump LAYOUT_COUNT, add an
-entry to those four arrays, and decide in build_ui() what its cells show.
+## Layouts and hold tiers (updated 2026-12-03)
+Three layouts: 0 = F1-F7 text, 1 = F13-F19 icons, 2 = combined (COMBO_LAYOUT).
+Layout 2 shows layout 1's icons and colors with layout 0's label under them
+(by screen position), no F-key tags. Short press sends layout 0's keystroke
+for that position; press >= LONG_PRESS_MS (500 ms) and release sends layout
+1's. So its label and icon in one cell are unrelated actions.
+Top-left cell (THEME_TOGGLE_ROW/COL), by hold time, in every layout:
+- under LAYOUT_TOGGLE_MS (1500 ms): sends its keystroke (layout 2: short or long).
+- 1500 ms up to THEME_TOGGLE_MS (3000 ms): next layout 0 -> 1 -> 2 -> 0.
+- 3000 ms or more: next theme + reboot.
+Border while held: white = long press, yellow = layout, red = theme. The
+layout switch rebuilds the screen via lv_async_call (never from inside the
+touch callback, since lv_obj_clean() deletes the cell that is handling the
+event). The layout is kept in NVS key "layout" ONLY across the theme-change
+reboot; any other boot, including moving the cable, starts in layout 2
+(combined, the default).
+Key/color tables (FKEYS, FKEY_CODES, COL_FILL_HEX, COL_DARK_TEXT) are indexed
+by key set (KEY_SETS = 2), not by layout. GRID is the text, ICONS the icons.
 
 ## What the grid means
 - Layout 0: column = F-key (F1..F7); row = modifier layer, top to bottom:
@@ -149,7 +152,7 @@ Diff two exports with sorted keys: `diff -u <(python3 -m json.tool
   using COL_FILL_HEX[]/COL_DARK_TEXT[] instead. The current theme is
   saved in flash (NVS namespace "fkeys", key "theme", a uint8) and
   read in setup(). Hold the top-left cell (Ctrl+Shift F1 / F13,
-  THEME_TOGGLE_ROW/COL) for THEME_TOGGLE_MS (2s), then release: it
+  THEME_TOGGLE_ROW/COL) for THEME_TOGGLE_MS (3s), then release: it
   advances to the next theme and reboots into it, sending NO
   keystroke. A normal tap on that cell still sends its keystroke.
   Any new per-cell color must be handled for both THEME_COLOR and the

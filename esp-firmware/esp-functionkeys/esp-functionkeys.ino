@@ -54,21 +54,27 @@ enum Theme { THEME_COLOR = 0, THEME_CLASSIC, THEME_AMBER, THEME_GREEN, THEME_COU
 static Theme g_theme = THEME_COLOR;
 static uint32_t g_press_ms = 0;
 
-// Two layouts, same 7x4 grid shape. Layout 0 sends F1-F7, layout 1 sends
-// F13-F19 (extended-keyboard keys; Rectangle Pro does the window moves).
-// Hold the top-left cell (see THEME_TOGGLE_ROW/COL) for TIERED durations:
-//   < LAYOUT_TOGGLE_MS             -> normal tap, sends its keystroke
-//   LAYOUT_TOGGLE_MS..THEME_TOGGLE_MS -> switch layout, sends NOTHING
+// Three layouts, same 7x4 grid shape. Layout 0 sends F1-F7, layout 1 sends
+// F13-F19 (Rectangle Pro does the window moves), layout 2 combines them
+// (see COMBO_LAYOUT). Hold the top-left cell (THEME_TOGGLE_ROW/COL):
+//   < LAYOUT_TOGGLE_MS             -> sends its keystroke (in layout 2:
+//                                     short or long, split at LONG_PRESS_MS)
+//   LAYOUT_TOGGLE_MS..THEME_TOGGLE_MS -> next layout, sends NOTHING
 //   >= THEME_TOGGLE_MS             -> next theme + reboot, sends NOTHING
-// The cell's border turns yellow at the layout tier and red at the theme
-// tier while the finger is still down, so you can see which one you'll get.
-#define LAYOUT_COUNT 2
-#define LAYOUT_TOGGLE_MS 600
-static int g_layout = 0;
-static int g_hold_tier = 0; // 0 none, 1 layout, 2 theme (feedback state)
+// The border turns white at the long-press tier (layout 2), yellow at the
+// layout tier and red at the theme tier while the finger is still down.
+#define LAYOUT_COUNT 3
+#define KEY_SETS     2 // key/color tables: 0 = F1-F7, 1 = F13-F19 + F9-F11
+// Layout 2 (combined): layout 1's icons + layout 0's labels. Short press sends
+// layout 0's keystroke for that position, long press sends layout 1's.
+#define COMBO_LAYOUT 2
+#define LONG_PRESS_MS    500
+#define LAYOUT_TOGGLE_MS 1500 // must stay > LONG_PRESS_MS
+static int g_layout = COMBO_LAYOUT; // boot default
+static int g_hold_tier = 0; // 0 none, 1 long press, 2 layout, 3 theme (feedback state)
 #define THEME_TOGGLE_ROW 0
 #define THEME_TOGGLE_COL 0
-#define THEME_TOGGLE_MS  2000 // must stay > LAYOUT_TOGGLE_MS
+#define THEME_TOGGLE_MS  3000 // must stay > LAYOUT_TOGGLE_MS
 
 using namespace esp_panel::drivers;
 using namespace esp_panel::board;
@@ -109,11 +115,11 @@ struct CellSpec {
 };
 
 // [layout][key]. Layout 0 = F1-F7, layout 1 = F13-F19 + F9-F11 (K_F9..K_F11).
-static const char *FKEYS[LAYOUT_COUNT][N_KEYS] = {
+static const char *FKEYS[KEY_SETS][N_KEYS] = {
     {"F1", "F2", "F3", "F4", "F5", "F6", "F7"},
     {"F13", "F14", "F15", "F16", "F17", "F18", "F19", "F9", "F10", "F11"},
 };
-static const uint8_t FKEY_CODES[LAYOUT_COUNT][N_KEYS] = {
+static const uint8_t FKEY_CODES[KEY_SETS][N_KEYS] = {
     {KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7},
     {KEY_F13, KEY_F14, KEY_F15, KEY_F16, KEY_F17, KEY_F18, KEY_F19,
      KEY_F9, KEY_F10, KEY_F11},
@@ -238,12 +244,12 @@ static const IconSpec ICONS[N_ROWS][N_COLS] = {
 // Per-column colors, per layout. Layout 0: teal x2 (capture), blue x3
 // (apps), teal x2 (window) -- same blue/teal family as layout 1. Layout 1: blue (F13-F15: thirds/sixths/snap
 // halves/maximize on F9-F11), teal (F16-F19: quarters/eighths/snap corners).
-static const uint32_t COL_FILL_HEX[LAYOUT_COUNT][N_KEYS] = {
+static const uint32_t COL_FILL_HEX[KEY_SETS][N_KEYS] = {
     {0x0D9488, 0x0D9488, 0x2563EB, 0x2563EB, 0x2563EB, 0x0D9488, 0x0D9488},
     {0x2563EB, 0x2563EB, 0x2563EB, 0x0D9488, 0x0D9488, 0x0D9488, 0x0D9488,
      0x2563EB, 0x2563EB, 0x2563EB},
 };
-static const bool COL_DARK_TEXT[LAYOUT_COUNT][N_KEYS] = {
+static const bool COL_DARK_TEXT[KEY_SETS][N_KEYS] = {
     {false, false, false, false, false, false, false},
     {false, false, false, false, false, false, false, false, false, false},
 };
@@ -253,7 +259,9 @@ static const bool COL_DARK_TEXT[LAYOUT_COUNT][N_KEYS] = {
 struct CellCtx {
     lv_obj_t *content; // nullptr for blank cells
     int row, col;           // screen position
-    int key_row, key_col;   // keystroke sent: modifier row + F-key column
+    int key_set, key_row, key_col; // short press: key table, modifier row, F-key column
+    bool has_long;                 // combined layout only
+    int long_row, long_col;        // long press, always from key table 1
     lv_color_t fill;   // resting fill
     lv_color_t border; // resting border
 };
@@ -263,11 +271,11 @@ static CellCtx CELL_CTX[N_ROWS][N_COLS];
 // key_row (see ROW_CTRL/ROW_SHIFT) plus the F-key for key_col. Held for
 // a few ms rather than an instant press+release, matching how a real
 // physical chord is timed (both keys down together, briefly, then up).
-static void send_keystroke(int key_row, int key_col) {
+static void send_keystroke(int key_set, int key_row, int key_col) {
     // Blank cells send too -- no line_count guard on purpose.
     if (ROW_CTRL[key_row])  Keyboard.press(KEY_LEFT_CTRL);
     if (ROW_SHIFT[key_row]) Keyboard.press(KEY_LEFT_SHIFT);
-    Keyboard.press(FKEY_CODES[g_layout][key_col]);
+    Keyboard.press(FKEY_CODES[key_set][key_col]);
     delay(15);
     Keyboard.releaseAll();
 }
@@ -278,7 +286,7 @@ static void advance_theme_and_restart(void) {
     prefs.begin("fkeys", false);
     prefs.putUChar("theme", (uint8_t)next);
     // Carry the current layout across THIS reboot only; setup() reads and
-    // erases it, so a power cycle (e.g. moving the cable) boots to layout 0.
+    // erases it, so a power cycle (e.g. moving the cable) boots to the default layout.
     prefs.putUChar("layout", (uint8_t)g_layout);
     prefs.end();
     Serial.printf("Theme -> %d, restarting\n", (int)next);
@@ -305,12 +313,14 @@ static bool is_toggle_cell(const CellCtx *ctx) {
     return ctx->row == THEME_TOGGLE_ROW && ctx->col == THEME_TOGGLE_COL;
 }
 
-// Visual cue while holding the toggle cell: yellow border = release now to
-// switch layout, red border = release now to change theme.
+// Visual cue while holding: white border = release now for the long-press
+// keystroke (combined layout), yellow = switch layout, red = change theme
+// (the last two on the toggle cell only).
 static void hold_feedback(lv_obj_t *cell, int tier) {
     if (tier == g_hold_tier) return;
     g_hold_tier = tier;
-    lv_color_t c = (tier == 2) ? lv_color_hex(0xFF3B30) : lv_color_hex(0xFFD400);
+    lv_color_t c = (tier == 3) ? lv_color_hex(0xFF3B30)
+                 : (tier == 2) ? lv_color_hex(0xFFD400) : lv_color_white();
     lv_obj_set_style_border_color(cell, c, 0);
     lv_obj_set_style_border_width(cell, 6, 0);
     lv_obj_set_style_shadow_color(cell, c, 0);
@@ -323,11 +333,10 @@ static void cell_event_cb(lv_event_t *e) {
     lv_obj_t *content = ctx->content;
 
     if (code == LV_EVENT_PRESSING) {
-        if (is_toggle_cell(ctx)) {
-            uint32_t held = millis() - g_press_ms;
-            if (held >= THEME_TOGGLE_MS)       hold_feedback(cell, 2);
-            else if (held >= LAYOUT_TOGGLE_MS) hold_feedback(cell, 1);
-        }
+        uint32_t held = millis() - g_press_ms;
+        if (is_toggle_cell(ctx) && held >= THEME_TOGGLE_MS)        hold_feedback(cell, 3);
+        else if (is_toggle_cell(ctx) && held >= LAYOUT_TOGGLE_MS)  hold_feedback(cell, 2);
+        else if (ctx->has_long && held >= LONG_PRESS_MS)           hold_feedback(cell, 1);
     } else if (code == LV_EVENT_PRESSED) {
         g_press_ms = millis();
         g_hold_tier = 0;
@@ -363,8 +372,8 @@ static void cell_event_cb(lv_event_t *e) {
         if (code == LV_EVENT_RELEASED) {
             // Holds on the toggle cell act INSTEAD of sending a keystroke:
             // long = next theme (reboot), medium = switch layout.
+            uint32_t held = millis() - g_press_ms;
             if (is_toggle_cell(ctx)) {
-                uint32_t held = millis() - g_press_ms;
                 if (held >= THEME_TOGGLE_MS) {
                     advance_theme_and_restart();
                     return;
@@ -374,7 +383,11 @@ static void cell_event_cb(lv_event_t *e) {
                     return;
                 }
             }
-            send_keystroke(ctx->key_row, ctx->key_col);
+            if (ctx->has_long && held >= LONG_PRESS_MS) {
+                send_keystroke(1, ctx->long_row, ctx->long_col);
+            } else {
+                send_keystroke(ctx->key_set, ctx->key_row, ctx->key_col);
+            }
         }
     }
 }
@@ -463,16 +476,22 @@ static void build_ui(void) {
 
     for (int row = 0; row < N_ROWS; row++) {
         for (int col = 0; col < N_COLS; col++) {
-            const bool icons = (g_layout == ICON_LAYOUT);
-            const CellSpec &spec = GRID[row][col]; // text cells (layout 0 only)
-            const int key_row = icons ? ICONS[row][col].key_row : row;
-            const int key_col = icons ? ICONS[row][col].key_col : col;
+            const bool combo = (g_layout == COMBO_LAYOUT);
+            const bool icons = (g_layout == ICON_LAYOUT) || combo;
+            const CellSpec &spec = GRID[row][col]; // text (layouts 0 and 2)
+            // Short-press keystroke: by position, except on layout 1.
+            const int key_set = (g_layout == ICON_LAYOUT) ? 1 : 0;
+            const int key_row = key_set ? ICONS[row][col].key_row : row;
+            const int key_col = key_set ? ICONS[row][col].key_col : col;
+            // Colors follow the icon's key wherever an icon is drawn.
+            const int color_set = icons ? 1 : 0;
+            const int color_col = icons ? ICONS[row][col].key_col : col;
 
             lv_obj_t *cell = lv_obj_create(grid);
             lv_obj_set_grid_cell(cell, LV_GRID_ALIGN_STRETCH, col, 1, LV_GRID_ALIGN_STRETCH, row, 1);
             // Color follows the F-key (same as the column except on icon cells).
-            lv_color_t base = lv_color_hex(COL_FILL_HEX[g_layout][key_col]);
-            lv_color_t txt  = COL_DARK_TEXT[g_layout][key_col] ? lv_color_black() : lv_color_white();
+            lv_color_t base = lv_color_hex(COL_FILL_HEX[color_set][color_col]);
+            lv_color_t txt  = COL_DARK_TEXT[color_set][color_col] ? lv_color_black() : lv_color_white();
             // Blank cells are NOT dimmed: they send a keystroke like any other,
             // so they get the same full column color, just with no label.
             lv_color_t fill = base;
@@ -509,9 +528,25 @@ static void build_ui(void) {
                 lv_obj_set_style_text_color(content, txt, 0);
                 lv_obj_clear_flag(content, LV_OBJ_FLAG_CLICKABLE);
                 lv_obj_clear_flag(content, LV_OBJ_FLAG_SCROLLABLE);
-                lv_obj_align(content, LV_ALIGN_TOP_MID, 0, 8);
+                lv_obj_align(content, LV_ALIGN_TOP_MID, 0, combo ? 2 : 8);
                 lv_obj_add_event_cb(content, icon_draw_cb, LV_EVENT_DRAW_MAIN,
                                     (void *)&ICONS[row][col]);
+                if (combo && spec.line_count > 0) {
+                    // Layout 0's label on one line under the icon.
+                    char buf[40];
+                    snprintf(buf, sizeof(buf), "%s%s%s%s%s", spec.lines[0],
+                             spec.line_count > 1 ? " " : "",
+                             spec.line_count > 1 ? spec.lines[1] : "",
+                             strcmp(spec.tag, "(list)") == 0 ? " " : "",
+                             strcmp(spec.tag, "(list)") == 0 ? spec.tag : "");
+                    lv_obj_t *name = lv_label_create(cell);
+                    lv_label_set_text(name, buf);
+                    lv_obj_set_style_text_font(name, strlen(buf) > 9 ? &lv_font_montserrat_14
+                                                                     : &lv_font_montserrat_20, 0);
+                    lv_obj_set_style_text_color(name, txt, 0);
+                    lv_obj_clear_flag(name, LV_OBJ_FLAG_CLICKABLE);
+                    lv_obj_align(name, LV_ALIGN_BOTTOM_MID, 0, 0);
+                }
             } else if (spec.line_count > 0) {
                 char buf[80];
                 buf[0] = '\0';
@@ -552,28 +587,34 @@ static void build_ui(void) {
                 lv_obj_align(cyc, LV_ALIGN_TOP_LEFT, 2, 32);
             }
 
-            // Corner reference: modifier tag + F-key together (e.g. "^Sh F10"),
-            // or the bare F-key alone for the no-modifier row. Blank cells
-            // send their keystroke too, so they get the tag as well.
-            lv_obj_t *fkey = lv_label_create(cell);
-            char fkey_buf[16];
-            if (MOD_TAG[key_row][0] != '\0') {
-                snprintf(fkey_buf, sizeof(fkey_buf), "%s %s", MOD_TAG[key_row], FKEYS[g_layout][key_col]);
-            } else {
-                snprintf(fkey_buf, sizeof(fkey_buf), "%s", FKEYS[g_layout][key_col]);
+            if (!combo) {
+                // Corner reference: modifier tag + F-key together (e.g. "^Sh F10"),
+                // or the bare F-key alone for the no-modifier row. Blank cells
+                // send their keystroke too, so they get the tag as well.
+                lv_obj_t *fkey = lv_label_create(cell);
+                char fkey_buf[16];
+                if (MOD_TAG[key_row][0] != '\0') {
+                    snprintf(fkey_buf, sizeof(fkey_buf), "%s %s", MOD_TAG[key_row], FKEYS[key_set][key_col]);
+                } else {
+                    snprintf(fkey_buf, sizeof(fkey_buf), "%s", FKEYS[key_set][key_col]);
+                }
+                lv_label_set_text(fkey, fkey_buf);
+                lv_obj_set_style_text_font(fkey, &lv_font_montserrat_14, 0);
+                lv_obj_set_style_text_color(fkey, fkey_col, 0);
+                lv_obj_set_style_text_opa(fkey, fkey_opa, 0);
+                lv_obj_clear_flag(fkey, LV_OBJ_FLAG_CLICKABLE);
+                lv_obj_align(fkey, LV_ALIGN_BOTTOM_RIGHT, -4, -3);
             }
-            lv_label_set_text(fkey, fkey_buf);
-            lv_obj_set_style_text_font(fkey, &lv_font_montserrat_14, 0);
-            lv_obj_set_style_text_color(fkey, fkey_col, 0);
-            lv_obj_set_style_text_opa(fkey, fkey_opa, 0);
-            lv_obj_clear_flag(fkey, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_align(fkey, LV_ALIGN_BOTTOM_RIGHT, -4, -3);
 
             CELL_CTX[row][col].content = content;
             CELL_CTX[row][col].row = row;
             CELL_CTX[row][col].col = col;
+            CELL_CTX[row][col].key_set = key_set;
             CELL_CTX[row][col].key_row = key_row;
             CELL_CTX[row][col].key_col = key_col;
+            CELL_CTX[row][col].has_long = combo;
+            CELL_CTX[row][col].long_row = ICONS[row][col].key_row;
+            CELL_CTX[row][col].long_col = ICONS[row][col].key_col;
             lv_obj_add_event_cb(cell, cell_event_cb, LV_EVENT_PRESSED, &CELL_CTX[row][col]);
             lv_obj_add_event_cb(cell, cell_event_cb, LV_EVENT_PRESSING, &CELL_CTX[row][col]);
             lv_obj_add_event_cb(cell, cell_event_cb, LV_EVENT_RELEASED, &CELL_CTX[row][col]);
@@ -601,8 +642,8 @@ void setup()
         uint8_t saved = prefs.getUChar("theme", THEME_COLOR);
         g_theme = (saved < THEME_COUNT) ? (Theme)saved : THEME_COLOR; // guard against a stale/garbage value
         // Layout survives only the theme-change reboot: read it, then erase.
-        uint8_t lay = prefs.getUChar("layout", 0);
-        g_layout = (lay < LAYOUT_COUNT) ? lay : 0;
+        uint8_t lay = prefs.getUChar("layout", COMBO_LAYOUT);
+        g_layout = (lay < LAYOUT_COUNT) ? lay : COMBO_LAYOUT;
         prefs.remove("layout");
         prefs.end();
         Serial.printf("Theme: %d, layout: %d\n", (int)g_theme, g_layout);
