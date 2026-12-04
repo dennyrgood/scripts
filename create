@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""create - make a new blank file and open it.
+
+  create notes.docx      blank Word document
+  create budget.xlsx     blank Excel workbook
+  create todo.txt        any other extension: empty file
+  create                 asks for the name
+  create -n notes.docx   create only, don't open
+
+An existing file is never overwritten.
+"""
+import io
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+PKG = "http://schemas.openxmlformats.org/package/2006"
+REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+CT = "application/vnd.openxmlformats-officedocument"
+
+
+def rels(kind, target):
+    return (f'<Relationships xmlns="{PKG}/relationships">'
+            f'<Relationship Id="rId1" Type="{REL}/{kind}" Target="{target}"/>'
+            '</Relationships>')
+
+
+def package(main, overrides, parts):
+    types = (f'<Types xmlns="{PKG}/content-types">'
+             '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+             '<Default Extension="xml" ContentType="application/xml"/>'
+             + "".join(f'<Override PartName="/{name}" ContentType="{CT}.{kind}+xml"/>'
+                       for name, kind in overrides.items())
+             + '</Types>')
+    files = {"[Content_Types].xml": types,
+             "_rels/.rels": rels("officeDocument", main), **parts}
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, body in files.items():
+            z.writestr(name, XML + body)
+    return buf.getvalue()
+
+
+def docx():
+    ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    return package(
+        "word/document.xml",
+        {"word/document.xml": "wordprocessingml.document.main"},
+        {"word/document.xml": f'<w:document xmlns:w="{ns}"><w:body><w:p/></w:body></w:document>'})
+
+
+def xlsx():
+    ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    return package(
+        "xl/workbook.xml",
+        {"xl/workbook.xml": "spreadsheetml.sheet.main",
+         "xl/worksheets/sheet1.xml": "spreadsheetml.worksheet"},
+        {"xl/workbook.xml": f'<workbook xmlns="{ns}" xmlns:r="{REL}"><sheets>'
+                            '<sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>',
+         "xl/_rels/workbook.xml.rels": rels("worksheet", "worksheets/sheet1.xml"),
+         "xl/worksheets/sheet1.xml": f'<worksheet xmlns="{ns}"><sheetData/></worksheet>'})
+
+
+MAKERS = {".docx": docx, ".xlsx": xlsx}
+# Binary formats an empty file would be invalid for, and we can't generate.
+UNSUPPORTED = {".doc", ".xls", ".ppt", ".pptx", ".pages", ".numbers", ".key", ".pdf"}
+
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] in ("-h", "--help"):
+        print(__doc__)
+        return
+    open_it = "-n" not in args
+    names = [a for a in args if a != "-n"]
+    if not names:
+        try:
+            name = input("File name: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            sys.exit(1)
+        if not name:
+            sys.exit(1)
+        names = [name]
+
+    failed = False
+    for name in names:
+        path = Path(name).expanduser()
+        ext = path.suffix.lower()
+        if path.exists():
+            print(f"create: {path} already exists, not touched", file=sys.stderr)
+            failed = True
+            continue
+        if ext in UNSUPPORTED:
+            print(f"create: can't make a blank {ext} file", file=sys.stderr)
+            failed = True
+            continue
+        try:
+            with open(path, "xb") as f:
+                f.write(MAKERS[ext]() if ext in MAKERS else b"")
+        except OSError as e:
+            print(f"create: {e}", file=sys.stderr)
+            failed = True
+            continue
+        print(f"created {path}")
+        if open_it:
+            opener = "open" if sys.platform == "darwin" else "xdg-open"
+            subprocess.run([opener, str(path.resolve())])
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
