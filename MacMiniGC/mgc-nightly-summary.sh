@@ -9,6 +9,8 @@
 # after Phase 7.
 # 2026-11-18 23:25 UTC: re-tested after Phase 7. Plex version now read from the MediaContainer
 #   element (the old grep matched the <?xml version="1.0"?> header).
+# 2026-12-04 08:25 UTC: diskutil + smartctl now run under tmo (a time limit): `diskutil info`
+#   hung the health monitor for 16 h on 2026-12-03. SMART "skipped" line now covers a timeout too.
 #
 # Sends via msmtp (iCloud SMTP, ~/.msmtprc account "icloud"). launchd gives a minimal PATH, so
 # every Homebrew tool is called by full path.
@@ -34,6 +36,9 @@ RESTIC_JSON="$HOME/fleet_monitor/watchdog_restic-offsite_macminigc.json"
 RESTIC_STALE_SECS=$((35 * 86400)) # monthly job (day 15), a few days' grace
 SEND_TRIES=7
 SEND_WAIT_SECS=600
+
+# tmo SECS CMD...: run CMD, killed after SECS (macOS has no `timeout`; the alarm survives exec).
+tmo() { /usr/bin/perl -e 'alarm shift; exec @ARGV' "$@"; }
 
 OK=1
 REASON="all healthy"
@@ -78,11 +83,11 @@ TLDR+="  internal SSD: $(df -H /System/Volumes/Data | awk 'NR==2 {print $5" used
 
 # --- SMART / temperature of the 24TB ---
 SMART_DEV=""
-[ "$MOUNTED" -eq 1 ] && SMART_DEV=$(diskutil info "$VOLUME" 2>/dev/null | awk -F': *' '/APFS Physical Store/ {print $2}' | sed -E 's/s[0-9]+$//')
+[ "$MOUNTED" -eq 1 ] && SMART_DEV=$(tmo 30 diskutil info "$VOLUME" 2>/dev/null | awk -F': *' '/APFS Physical Store/ {print $2}' | sed -E 's/s[0-9]+$//')
 if [ -z "$SMART_DEV" ]; then
-    TLDR+="  SMART: ⚠️ skipped (GC_Media not mounted, can't find its disk)\n"
+    TLDR+="  SMART: ⚠️ skipped (can't find GC_Media's disk: not mounted, or diskutil timed out)\n"
 else
-    SM_JSON=$("$SMARTCTL" -j -a "/dev/$SMART_DEV" 2>/dev/null)
+    SM_JSON=$(tmo 60 "$SMARTCTL" -j -a "/dev/$SMART_DEV" 2>/dev/null)
     SM_RC=$?
     if [ $((SM_RC & 2)) -ne 0 ] || [ -z "$SM_JSON" ]; then
         TLDR+="  SMART: n/a (/dev/${SMART_DEV} not readable over USB without a SMART driver; none installed, by decision)\n"

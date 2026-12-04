@@ -8,6 +8,9 @@
 # 2026-11-18 23:20 UTC: re-tested with Plex + Syncthing running (0 alerts). Added Plex auto-restart
 #   (Plex is a login item, not a KeepAlive job, so nothing restarted it after its first-scan crash
 #   on 2026-11-18). Footer: Syncthing GUI is now http://macminigc:8384 (0.0.0.0, like mmm).
+# 2026-12-04 08:25 UTC: diskutil + smartctl now run under tmo (a time limit). On 2026-12-03 17:28
+#   `diskutil info` hung for 16 h; launchd starts no new run while one is still going, so there
+#   were no checks until it was killed. A timeout just skips SMART for that one run.
 #
 # Differences from mmm's version:
 #   - Syncthing is Homebrew's (brew services), not Syncthing.app, so the process pattern differs.
@@ -30,6 +33,9 @@ MSMTP="/opt/homebrew/bin/msmtp"
 SMARTCTL="/opt/homebrew/bin/smartctl"
 JQ="/usr/bin/jq"
 STATE_FILE="/tmp/mgc-monitor-state.tmp"
+
+# tmo SECS CMD...: run CMD, killed after SECS (macOS has no `timeout`; the alarm survives exec).
+tmo() { /usr/bin/perl -e 'alarm shift; exec @ARGV' "$@"; }
 NOW=$(date +%s)
 ALERT_INTERVAL=$((30 * 60))
 FAIL_THRESHOLD=2                  # consecutive 5-min samples before alerting (anti-flap)
@@ -101,10 +107,10 @@ done
 # smartctl exit bit 1 (value 2) = couldn't open the device (no USB SMART driver): stay quiet.
 SMART_DEV=""
 if [ "$VOLUME_MOUNTED" -eq 1 ]; then
-    SMART_DEV=$(diskutil info "$VOLUME" 2>/dev/null | awk -F': *' '/APFS Physical Store/ {print $2}' | sed -E 's/s[0-9]+$//')
+    SMART_DEV=$(tmo 30 diskutil info "$VOLUME" 2>/dev/null | awk -F': *' '/APFS Physical Store/ {print $2}' | sed -E 's/s[0-9]+$//')
 fi
 if [ -n "$SMART_DEV" ] && [ -x "$SMARTCTL" ]; then
-    SM_JSON=$("$SMARTCTL" -j -H -A -n standby,0 "/dev/$SMART_DEV" 2>/dev/null)
+    SM_JSON=$(tmo 60 "$SMARTCTL" -j -H -A -n standby,0 "/dev/$SMART_DEV" 2>/dev/null)
     SM_RC=$?
     if [ $((SM_RC & 2)) -eq 0 ] && [ -n "$SM_JSON" ]; then
         passed=$(echo "$SM_JSON" | "$JQ" -r '.smart_status.passed // empty' 2>/dev/null)
