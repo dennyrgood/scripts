@@ -11,6 +11,9 @@
 #   element (the old grep matched the <?xml version="1.0"?> header).
 # 2026-12-04 08:25 UTC: diskutil + smartctl now run under tmo (a time limit): `diskutil info`
 #   hung the health monitor for 16 h on 2026-12-03. SMART "skipped" line now covers a timeout too.
+# 2026-12-04 12:15 UTC: added a suhelperd (Software Update helper) memory line, ⚠️ over
+#   SUHELPERD_WARN_MB. It reached 3.5 GB on 2026-12-04 ("out of application memory" on this 8 GB
+#   Mac); SIP stops it being killed, so only a reboot clears it.
 #
 # Sends via msmtp (iCloud SMTP, ~/.msmtprc account "icloud"). launchd gives a minimal PATH, so
 # every Homebrew tool is called by full path.
@@ -36,6 +39,7 @@ RESTIC_JSON="$HOME/fleet_monitor/watchdog_restic-offsite_macminigc.json"
 RESTIC_STALE_SECS=$((35 * 86400)) # monthly job (day 15), a few days' grace
 SEND_TRIES=7
 SEND_WAIT_SECS=600
+SUHELPERD_WARN_MB=1000            # normal is a few MB; 3.5 GB on 2026-12-04
 
 # tmo SECS CMD...: run CMD, killed after SECS (macOS has no `timeout`; the alarm survives exec).
 tmo() { /usr/bin/perl -e 'alarm shift; exec @ARGV' "$@"; }
@@ -80,6 +84,20 @@ else
     MOUNTED=0
 fi
 TLDR+="  internal SSD: $(df -H /System/Volumes/Data | awk 'NR==2 {print $5" used, "$4" free"}')\n"
+
+# --- suhelperd memory (top's MEM includes compressed memory; ps RSS doesn't) ---
+SU_MB=$(tmo 20 /usr/bin/top -l 1 -stats command,mem 2>/dev/null | awk '$1=="suhelperd" {
+    v=$2; sub(/[+-]$/, "", v); u=substr(v, length(v)); n=v+0
+    if (u=="K") n/=1024; else if (u=="G") n*=1024; else if (u=="B") n/=1048576
+    printf "%d", n; exit }')
+if [ -z "$SU_MB" ]; then
+    TLDR+="  suhelperd: not running\n"
+elif [ "$SU_MB" -gt "$SUHELPERD_WARN_MB" ]; then
+    TLDR+="  suhelperd: ⚠️ ${SU_MB} MB (over ${SUHELPERD_WARN_MB}; SIP-protected, reboot to clear)\n"
+    fail "suhelperd at ${SU_MB} MB"
+else
+    TLDR+="  suhelperd: ${SU_MB} MB ✓\n"
+fi
 
 # --- SMART / temperature of the 24TB ---
 SMART_DEV=""
