@@ -11,6 +11,11 @@
 
 set -uo pipefail
 
+# Problem lines print in red on a terminal (or with CLICOLOR_FORCE=1, e.g. under
+# `watch -c`); piped output stays plain.
+RED='' OFF=''
+if [ -t 1 ] || [ -n "${CLICOLOR_FORCE:-}" ]; then RED=$'\033[31m' OFF=$'\033[0m'; fi
+
 # tailscale_name:os pairs (mac|ubuntu|win). Plain arrays only — macOS ships
 # bash 3.2 with no associative-array support.
 FLEET_HOSTS=(
@@ -241,7 +246,7 @@ for host in "${HOSTS[@]}"; do
     # PowerShell -EncodedCommand wants UTF-16LE base64; avoids quoting/BOM issues over SSH.
     encoded=$(printf '%s' "$script" | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')
     if ! output=$(run_with_retry 20 ssh -o ConnectTimeout=5 -o BatchMode=yes -o ServerAliveInterval=5 -o ServerAliveCountMax=2 "$host" "powershell -NoProfile -EncodedCommand $encoded" 2>/dev/null); then
-      printf "%-24s %s\n" "$host" "UNREACHABLE or SSH error (after $RETRY_ATTEMPTS attempts)"
+      printf "%s%-24s %s%s\n" "$RED" "$host" "UNREACHABLE or SSH error (after $RETRY_ATTEMPTS attempts)" "$OFF"
       continue
     fi
   else
@@ -254,13 +259,13 @@ for host in "${HOSTS[@]}"; do
     # that entirely (mirrors the win branch's -EncodedCommand approach).
     encoded=$(printf '%s' "$script" | base64 | tr -d '\n')
     if ! output=$(run_with_retry 20 ssh -o ConnectTimeout=5 -o BatchMode=yes -o ServerAliveInterval=5 -o ServerAliveCountMax=2 "$host" "echo $encoded | base64 -d | bash" 2>/dev/null); then
-      printf "%-24s %s\n" "$host" "UNREACHABLE or SSH error (after $RETRY_ATTEMPTS attempts)"
+      printf "%s%-24s %s%s\n" "$RED" "$host" "UNREACHABLE or SSH error (after $RETRY_ATTEMPTS attempts)" "$OFF"
       continue
     fi
   fi
 
   if [ -z "$output" ]; then
-    printf "%-24s %s\n" "$host" "(no repos found / repo root missing)"
+    printf "%s%-24s %s%s\n" "$RED" "$host" "(no repos found / repo root missing)" "$OFF"
     continue
   fi
 
@@ -273,13 +278,14 @@ for host in "${HOSTS[@]}"; do
     if [ "$dirty" != "0" ]; then flag="$flag DIRTY"; fi
     if [ "$ahead" = "no-upstream" ]; then flag="$flag NO-UPSTREAM"; fi
     [ -n "$flag" ] && any_issue=1
-    printf "%-24s %-28s %-10s %6s %6s %6s %s\n" "$host" "$repo" "$branch" "$ahead" "$behind" "$dirty" "$flag"
+    color=''; [ -n "$flag" ] && color="$RED"
+    printf "%s%-24s %-28s %-10s %6s %6s %6s %s%s\n" "$color" "$host" "$repo" "$branch" "$ahead" "$behind" "$dirty" "$flag" "${color:+$OFF}"
   done <<< "$output"
 done
 
 echo
 if [ "$any_issue" -eq 1 ]; then
-  echo "Repos flagged above need attention (PUSH/PULL/DIRTY/NO-UPSTREAM)."
+  echo "${RED}Repos flagged above need attention (PUSH/PULL/DIRTY/NO-UPSTREAM).${OFF}"
 else
   echo "All checked repos are clean and in sync."
 fi

@@ -11,6 +11,11 @@
 
 set -uo pipefail
 
+# Problem lines print in red on a terminal (or with CLICOLOR_FORCE=1, e.g. under
+# `watch -c`); piped output stays plain.
+RED='' OFF=''
+if [ -t 1 ] || [ -n "${CLICOLOR_FORCE:-}" ]; then RED=$'\033[31m' OFF=$'\033[0m'; fi
+
 FLEET_HOSTS=(
   "imagebeast:win"
   "chatworkhorse:win"
@@ -274,7 +279,7 @@ for host in "${HOSTS[@]}"; do
     script=$(remote_ps_script "$REPOS" "$DRY_RUN")
     encoded=$(printf '%s' "$script" | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')
     if ! output=$(run_with_retry 20 ssh -o ConnectTimeout=5 -o BatchMode=yes "$host" "powershell -NoProfile -EncodedCommand $encoded" 2>/dev/null); then
-      printf "%-24s %s\n" "$host" "UNREACHABLE or SSH error (after $RETRY_ATTEMPTS attempts)"
+      printf "%s%-24s %s%s\n" "$RED" "$host" "UNREACHABLE or SSH error (after $RETRY_ATTEMPTS attempts)" "$OFF"
       continue
     fi
   else
@@ -287,19 +292,21 @@ for host in "${HOSTS[@]}"; do
     # that entirely (mirrors the win branch's -EncodedCommand approach).
     encoded=$(printf '%s' "$script" | base64 | tr -d '\n')
     if ! output=$(run_with_retry 20 ssh -o ConnectTimeout=5 -o BatchMode=yes "$host" "echo $encoded | base64 -d | bash" 2>/dev/null); then
-      printf "%-24s %s\n" "$host" "UNREACHABLE or SSH error (after $RETRY_ATTEMPTS attempts)"
+      printf "%s%-24s %s%s\n" "$RED" "$host" "UNREACHABLE or SSH error (after $RETRY_ATTEMPTS attempts)" "$OFF"
       continue
     fi
   fi
 
   if [ -z "$output" ]; then
-    printf "%-24s %s\n" "$host" "(no target repos found)"
+    printf "%s%-24s %s%s\n" "$RED" "$host" "(no target repos found)" "$OFF"
     continue
   fi
 
   while IFS='|' read -r repo branch result detail; do
     repo="${repo%$'\r'}"; branch="${branch%$'\r'}"; result="${result%$'\r'}"; detail="${detail%$'\r'}"
     [ -z "$repo" ] && continue
-    printf "%-24s %-16s %-10s %-10s %s\n" "$host" "$repo" "$branch" "$result" "$detail"
+    color=''
+    case "$result:$detail" in error:*|failed:*|skip:dirty*) color="$RED" ;; esac
+    printf "%s%-24s %-16s %-10s %-10s %s%s\n" "$color" "$host" "$repo" "$branch" "$result" "$detail" "${color:+$OFF}"
   done <<< "$output"
 done
