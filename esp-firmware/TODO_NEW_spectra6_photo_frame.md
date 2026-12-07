@@ -23,7 +23,17 @@ doing exactly the shuffle/rotate/letterbox job needed, with prev/
 next/freeze control already built in via `inbox/photos/control.json`.
 Adopting SenseCraft would be a downgrade in flexibility for no gain.
 
-## No case exists — you will design/adapt one yourself
+## Case: using GeorgeZhiXu/eink-photo-frame (found 2026-12-04)
+
+https://github.com/GeorgeZhiXu/eink-photo-frame/tree/main
+
+OpenSCAD source for a 13.3" Spectra 6 frame; local copy in
+`~/Downloads/eink-photo-frame`, STLs in its `stl_out/`. Printing on the
+Prusa XL. For the base print our local `base_stand_onepiece.scad` (full
+width, nothing to glue), not the upstream base parts. Fit to the EE02 board and our battery is not yet
+verified.
+
+## Earlier search: no case found (superseded by the above)
 
 Searched Printables, Thingiverse, Makerworld, GitHub, and Seeed's own
 wiki/GitHub for an EE02 + 13.3" Spectra 6 specific enclosure. **Nothing

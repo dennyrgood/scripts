@@ -3,13 +3,20 @@
 
 AirPods and their case are deliberately left out.
 
+In a terminal it refreshes every 5 minutes under `watch` (Ctrl-C quits).
+`bt-batt --once` prints one listing, as does piped output or a Mac without
+`watch`.
+
 Some keyboards report an empty name to pmset; that entry is filled in with
 the connected keyboard's Bluetooth name. A device that reports no charging
 state (Surface Dial) shows "-".
 """
 import json
+import os
 import re
+import shutil
 import subprocess
+import sys
 
 # the Surface Dial's line stops after "NN%;" - no state and no "present:" field
 LINE = re.compile(r"^ -(.*?) ?\(id=\d+\)\s+(\d+)%;(.*?)(?:present: (\w+))?\s*$")
@@ -37,6 +44,11 @@ def keyboard_name():
 
 
 def main():
+    watch = shutil.which("watch")
+    if watch and sys.stdout.isatty() and "--once" not in sys.argv[1:]:
+        # -x runs the script directly, so a path with spaces needs no quoting
+        os.execv(watch, ["watch", "-t", "-n", "300", "-x", os.path.abspath(__file__), "--once"])
+
     rows = []
     for raw in subprocess.check_output(["pmset", "-g", "accps"]).splitlines():
         match = LINE.match(decode(raw))
