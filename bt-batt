@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""List keyboard, trackpad and dial battery levels (macOS), from `pmset -g accps`.
+
+AirPods and their case are deliberately left out.
+
+Some keyboards report an empty name to pmset; that entry is filled in with
+the connected keyboard's Bluetooth name. A device that reports no charging
+state (Surface Dial) shows "-".
+"""
+import json
+import re
+import subprocess
+
+# the Surface Dial's line stops after "NN%;" - no state and no "present:" field
+LINE = re.compile(r"^ -(.*?) ?\(id=\d+\)\s+(\d+)%;(.*?)(?:present: (\w+))?\s*$")
+
+
+def decode(raw):
+    # pmset writes names with a curly apostrophe in Mac Roman, not UTF-8
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("mac_roman")
+
+
+def keyboard_name():
+    out = subprocess.check_output(["system_profiler", "-json", "SPBluetoothDataType"])
+    names = [
+        name
+        for controller in json.loads(out)["SPBluetoothDataType"]
+        for device in controller.get("device_connected", [])
+        for name, info in device.items()
+        if info.get("device_minorType") == "Keyboard"
+    ]
+    # with more than one keyboard there is no telling which one is unnamed
+    return names[0] if len(names) == 1 else None
+
+
+def main():
+    rows = []
+    for raw in subprocess.check_output(["pmset", "-g", "accps"]).splitlines():
+        match = LINE.match(decode(raw))
+        if match and match.group(4) != "false":
+            name, percent, rest, _ = match.groups()
+            if "AirPods" in name:
+                continue
+            state = rest.split(";")[0].strip() or "-"
+            rows.append([name.strip(), int(percent), state])
+
+    if not rows:
+        print("No accessory batteries reported.")
+        return
+
+    unnamed = [row for row in rows if not row[0]]
+    if unnamed:
+        fallback = keyboard_name() if len(unnamed) == 1 else None
+        for row in unnamed:
+            row[0] = fallback or "(unnamed)"
+
+    width = max(len(row[0]) for row in rows)
+    for name, percent, state in sorted(rows, key=lambda row: row[0].lower()):
+        print(f"{name:<{width}}  {percent:>3}%  {state}")
+
+
+if __name__ == "__main__":
+    main()
