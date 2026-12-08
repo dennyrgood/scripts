@@ -2,8 +2,8 @@
  * FleetDev (/frame13/*, filled by wall-image/frame13_sync.py), then deep sleeps
  * until the server's next change time or a key press. Works on USB or battery.
  *
- * Keys: KEY1 previous, KEY2 next, KEY3 hold/resume (LED blinks twice when held,
- * once when resumed). A press wakes the board; presses are ignored while it is
+ * Keys: KEY1 hold/resume (LED blinks twice when held, once when resumed),
+ * KEY2 next, KEY3 previous. A press wakes the board; presses are ignored while it is
  * busy (about 30 s for a redraw). RESET redraws, moving on unless held.
  *
  * Each request carries the battery voltage (&mv=, in wall_server.log).
@@ -27,9 +27,9 @@
 #define RETRY_S 3600UL
 #define AWAKE_AFTER_RESET_S 20
 // EE02 schematic: pulled up to 3V3, low when pressed
-#define KEY_PREV 2
-#define KEY_NEXT 3
-#define KEY_HOLD 5
+#define KEY_HOLD 2  // KEY1
+#define KEY_NEXT 3  // KEY2
+#define KEY_PREV 5  // KEY3
 #define BAT_ADC 1
 #define BAT_ADC_EN 6
 
