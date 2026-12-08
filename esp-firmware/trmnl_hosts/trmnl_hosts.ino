@@ -40,6 +40,10 @@ static uint32_t serverSleep = 0;        // seconds to the next wake, from server
 static const gpio_num_t OFF_IN_SLEEP[] = {(gpio_num_t)TFT_ENABLE, GPIO_NUM_6};
 
 static void powerDown() {
+  // Let go of the display's data pins before cutting its power. Without this the
+  // battery drained in sleep (about 100 mV a day); with it, flat (2026-12-08).
+  const int bus[] = {TFT_SCLK, TFT_MOSI, TFT_CS, TFT_DC, TFT_RST, TFT_BUSY};
+  for (int pin : bus) pinMode(pin, INPUT);
   for (gpio_num_t pin : OFF_IN_SLEEP) {
     pinMode(pin, OUTPUT);
     digitalWrite(pin, LOW);
