@@ -31,8 +31,8 @@ photo frame, no second panel was bought).
   `wall-image/README.md`. This replaces the "reuse photo_producer.py" plan
   below. EE02 pins (schematic): keys GPIO2/3/5, BAT_ADC 1, ADC_EN 6, panel
   power 43.
-- Keys since 2026-12-08 (KEY1 tab on the frame broke off): KEY1 hold, KEY2 next,
-  KEY3 previous.
+- Keys since 2026-12-08 (KEY1 tab on the frame broke off): KEY1 hold, KEY2
+  previous, KEY3 next.
 - Checked 2026-12-08: hourly changes ran overnight with none missed; all three
   keys reach the server.
 - **Outpainting to 4:3** is part of the sync (`wall-image/frame13_outpaint.py`,

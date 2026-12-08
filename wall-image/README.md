@@ -159,5 +159,5 @@ changes; keys wake it).
   replacement under the same name keeps its place in the rotation.
 - Redraw now: press RESET on the board.
 - From FleetDev: `kick.frame` collects new photos; `-1` hold/resume, `-2`
-  next, `-3` previous (shown after RESET or at the next hourly change).
+  previous, `-3` next (shown after RESET or at the next hourly change).
   Also `-hold`, `-resume`, `-next`, `-prev`, and `-list` to see the queue.

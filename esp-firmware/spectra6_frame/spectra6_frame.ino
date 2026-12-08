@@ -3,7 +3,7 @@
  * until the server's next change time or a key press. Works on USB or battery.
  *
  * Keys: KEY1 hold/resume (LED blinks twice when held, once when resumed),
- * KEY2 next, KEY3 previous. A press wakes the board; presses are ignored while it is
+ * KEY2 previous, KEY3 next. A press wakes the board; presses are ignored while it is
  * busy (about 30 s for a redraw). RESET redraws, moving on unless held.
  *
  * Each request carries the battery voltage (&mv=, in wall_server.log).
@@ -28,8 +28,8 @@
 #define AWAKE_AFTER_RESET_S 20
 // EE02 schematic: pulled up to 3V3, low when pressed
 #define KEY_HOLD 2  // KEY1
-#define KEY_NEXT 3  // KEY2
-#define KEY_PREV 5  // KEY3
+#define KEY_PREV 3  // KEY2
+#define KEY_NEXT 5  // KEY3
 #define BAT_ADC 1
 #define BAT_ADC_EN 6
 
