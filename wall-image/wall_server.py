@@ -334,9 +334,11 @@ FRAME13_BYTES = 1200 * 1600 // 2
 _frame13_lock = threading.Lock()
 
 
-def _frame13(go):
+def _frame13(go, remote=False):
     """go: auto (timer: advance unless held), next, prev, hold (toggle), or
-    anything else to look without moving. Returns (frame bytes, held)."""
+    anything else to look without moving. remote: from kick.frame, not the board,
+    so the board's next timer or RESET shows that picture instead of moving on.
+    Returns (frame bytes, held)."""
     frames = os.path.join(FRAME13_DIR, "frames")
     state_file = os.path.join(FRAME13_DIR, "state.json")
     with _frame13_lock:
@@ -356,7 +358,10 @@ def _frame13(go):
         # position of the current photo, or of whatever follows it if it's gone
         here = order.index(current) if current in order else 0
         here = sum(1 for n in order[:here] if n in names)
-        order = [n for n in order if n in names] + new
+        order = [n for n in order if n in names]
+        # newly added photos are shown next
+        at = here + 1 if current in order else here
+        order[at:at] = new
         if not order:
             return None, False
         here %= len(order)
@@ -364,15 +369,18 @@ def _frame13(go):
         held = state["held"]
         if go == "hold":
             held = not held
+        pinned = state.get("pinned", False)
         if current is not None:
-            step = 1 if go == "next" or (go == "auto" and not held) else -1 if go == "prev" else 0
+            step = 1 if go == "next" or (go == "auto" and not held and not pinned) else -1 if go == "prev" else 0
             if step == 1 and current not in order:
                 step = 0  # already standing on the following photo
             here = (here + step) % len(order)
         current = order[here]
+        if go in ("auto", "next", "prev"):
+            pinned = remote and go != "auto"
 
         with open(state_file + ".tmp", "w") as f:
-            json.dump({"order": order, "current": current, "held": held}, f)
+            json.dump({"order": order, "current": current, "held": held, "pinned": pinned}, f)
         os.replace(state_file + ".tmp", state_file)
         try:
             with open(os.path.join(frames, current), "rb") as f:
@@ -413,8 +421,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/frame13/"):
             url = urlsplit(self.path)
             # only frame.hash moves; frame.bin returns what the hash described
-            go = parse_qs(url.query).get("go", [""])[0] if url.path == "/frame13/frame.hash" else ""
-            data, held = _frame13(go)
+            query = parse_qs(url.query)
+            go = query.get("go", [""])[0] if url.path == "/frame13/frame.hash" else ""
+            data, held = _frame13(go, "remote" in query)
             if data is None:
                 self._send(503, b"no frame")
             elif url.path == "/frame13/frame.hash":

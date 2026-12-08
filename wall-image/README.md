@@ -155,4 +155,9 @@ changes; keys wake it).
 - `wall_server.py` serves `/frame13/frame.hash?go=auto|next|prev|hold` and
   `/frame13/frame.bin`; order and hold are in `~/spectra6-frame/state.json`.
   How often the picture changes is `FRAME13_PERIOD_S` there (1 hour).
+- A newly added photo is shown next (KEY2, or the next hourly change). A
+  replacement under the same name keeps its place in the rotation.
 - Redraw now: press RESET on the board.
+- From FleetDev: `kick.frame` collects new photos; `-1` hold/resume, `-2`
+  next, `-3` previous (shown after RESET or at the next hourly change).
+  Also `-hold`, `-resume`, `-next`, `-prev`, and `-list` to see the queue.

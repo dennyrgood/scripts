@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# kick.frame -- the 13.3" photo frame, from FleetDev. Same numbers as its keys.
+#   kick.frame      collect new photos from OneDrive now
+#   kick.frame -1   hold / resume the hourly changes (toggles)
+#   kick.frame -hold | -resume    the same, one way only
+#   kick.frame -2 | -next         next picture
+#   kick.frame -3 | -prev         previous picture
+#   kick.frame -list              the queue, and where you are in it
+# The board is asleep: after -2 or -3, press RESET on it (or wait for the hourly
+# change) to see the picture. See wall-image/README.md.
+state="$HOME/spectra6-frame/state.json"
+current() { python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$state" "$1"; }
+
+case "${1:-}" in
+    "") exec launchctl kickstart "gui/$(id -u)/com.dennis.wall-frame13-sync" ;;
+    -1) go=hold ;;
+    -hold)   go=hold; [ "$(current held)" = True ] && go=look ;;
+    -resume) go=hold; [ "$(current held)" = False ] && go=look ;;
+    -list) exec python3 - "$state" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))
+order, here = s["order"], s["order"].index(s["current"])
+mark = "lined up, press RESET" if s.get("pinned") else "on screen"
+if s["held"]:
+    mark += ", held"
+for i, name in enumerate(order):
+    away = (i - here) % len(order)
+    note = f"<== {mark}" if not away else "next" if away == 1 else f"in {away}"
+    print(f"{'>' if not away else ' '} {i + 1:3}  {name[:-4]:40} {note}")
+PY
+    ;;
+    -2|-next) go=next ;;
+    -3|-prev) go=prev ;;
+    *)  echo "usage: kick.frame [-1 | -hold | -resume | -2 | -next | -3 | -prev | -list]" >&2; exit 1 ;;
+esac
+headers=$(curl -sf -m 10 -D - -o /dev/null "http://127.0.0.1:8099/frame13/frame.hash?go=$go&remote=1") ||
+    { echo "no answer from wall-server (is this FleetDev?)" >&2; exit 1; }
+held=no
+grep -qi '^x-held: 1' <<<"$headers" && held=yes
+picture=$(current current)
+picture=${picture%.bin}
+if [ "$go" = next ] || [ "$go" = prev ]; then
+    echo "Lined up: $picture. Press RESET on the frame to show it now."
+elif [ "$held" = yes ]; then
+    echo "Held on $picture"
+else
+    echo "Not held: changes hourly"
+fi
