@@ -1,7 +1,7 @@
 """Draw fleet-git-check's output as a host x repo grid for the 800x480 4-grey
 panel. Reads inbox/gitpanel/check.txt, writes frame.bin (2 bpp) and panel.png.
-The frame is only rewritten when the grid changes, so the panel does not flash
-for nothing. Never touches the network."""
+The frame is rewritten when the grid changes, and otherwise about hourly to move
+the "checked" time, so the panel does not flash every cycle. Never touches the network."""
 import argparse
 import json
 import os
@@ -13,6 +13,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "inbox", "gitpanel")
 W, H = 800, 480
 BLACK, DARK, LIGHT, WHITE = 0, 85, 170, 255
+# With a check about every 16 min, the third unchanged one redraws (~50 min).
+RESTAMP_S = 45 * 60
 FONTS = "/System/Library/Fonts/Supplemental/"
 # repo directory name -> column title
 REPOS = {"fleet-configs": "fleet-configs", "scripts": "scripts",
@@ -138,8 +140,9 @@ def main():
     sig_file = os.path.join(OUT, "signature")
     if not (args.force or args.banner):
         try:
+            drawn = os.path.getmtime(os.path.join(OUT, "frame.bin"))
             with open(sig_file) as f:
-                if f.read() == sig:
+                if f.read() == sig and time.time() - drawn < RESTAMP_S:
                     return
         except OSError:
             pass
@@ -150,7 +153,12 @@ def main():
         d.rectangle((150, 200, 650, 280), fill=BLACK, outline=WHITE, width=3)
         f = font(30, True)
         d.text((400 - d.textlength(args.banner, font=f) / 2, 222), args.banner, font=f, fill=WHITE)
-    stamp = "as of " + time.strftime("%d %b %H:%M")
+    try:
+        with open(os.path.join(OUT, "checked")) as f:
+            checked = int(f.read())
+    except (OSError, ValueError):
+        checked = time.time()
+    stamp = "checked " + time.strftime("%d %b %H:%M", time.localtime(checked))
     d.text((W - 8 - d.textlength(stamp, font=font(15, True)), H - 29), stamp,
            font=font(15, True), fill=BLACK)
     if args.pulled:

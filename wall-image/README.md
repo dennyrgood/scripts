@@ -114,8 +114,9 @@ needs attention; the number is commits (`PULL`, `PUSH`) or changed items
 
 - **KEY1** runs `fleet-git-pull` (fast-forward only, dirty repos skipped).
 - **KEY2** checks now. Keys are not read while the screen is flashing.
-- Checks every 15 min and redraws only on a change, so `as of` is the last
-  change, not the last check. A new repo needs a column in
+- Checks every 15 min; redraws on a change, and otherwise about every 50 min to
+  move the `checked` time. A `checked` time over an hour old means something is
+  wrong. A new repo needs a column in
   `gitpanel_render.py` (`REPOS`); until then it is named at the bottom.
 - `gitpanel.sh` (LaunchAgent `com.dennis.gitpanel`) does the work;
   `wall_server.py` serves `/git/frame.*` and turns `POST /git/pull` and
