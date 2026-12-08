@@ -394,7 +394,7 @@ def queue_mail(results, added, removed):
         if r["image"] is not None:
             shown.append(r["image"])
         for image in shown:
-            cid = make_msgid()
+            cid = make_msgid(domain="frame13")  # short, so the header stays on one line
             pictures.append((cid, thumb(image)))
             html.append(f'<img src="cid:{cid[1:-1]}" style="max-width:48%;vertical-align:middle;margin-right:1%">')
         html.append("</p>")
