@@ -52,3 +52,4 @@ esp-firmware/esp-backups/ee02-*.bin
 esp-firmware/spectra6_photo/photo.h
 esp-firmware/spectra6_photo/preview.png
 esp-firmware/spectra6_frame/secrets.h
+esp-firmware/trmnl_gitpanel/secrets.h

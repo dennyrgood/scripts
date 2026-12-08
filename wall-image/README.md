@@ -105,6 +105,26 @@ Their scripts, plists and README are in `archive/`; the firmware is still in
 `esp-firmware/fleet_wall_image/`. `wall_server.py` still has their routes,
 which now serve nothing current.
 
+## Git panel (added 2026-12-08)
+
+The second TRMNL 7.5" kit, on a USB charger (no battery), showing
+`fleet-git-check` as one row per host and one column per repo. A black cell
+needs attention; the number is commits (`PULL`, `PUSH`) or changed items
+(`DIRTY`). `+` means there is more than one problem in that cell.
+
+- **KEY1** runs `fleet-git-pull` (fast-forward only, dirty repos skipped).
+- **KEY2** checks now. Keys are not read while the screen is flashing.
+- Checks every 15 min and redraws only on a change, so `as of` is the last
+  change, not the last check. A new repo needs a column in
+  `gitpanel_render.py` (`REPOS`); until then it is named at the bottom.
+- `gitpanel.sh` (LaunchAgent `com.dennis.gitpanel`) does the work;
+  `wall_server.py` serves `/git/frame.*` and turns `POST /git/pull` and
+  `/git/check` into request files. No password: anyone on the home network can
+  send them.
+- Firmware: `esp-firmware/trmnl_gitpanel/` (copy `secrets.h.example` to
+  `secrets.h`; build line is in the sketch). Always awake, so it can be
+  flashed over USB at any time.
+
 ## 13.3" colour photo frame (added 2026-12-08)
 
 Firmware: `esp-firmware/spectra6_frame/` (deep sleeps between

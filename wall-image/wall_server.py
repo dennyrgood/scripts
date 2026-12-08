@@ -382,6 +382,23 @@ def _frame13(go):
     return (data if len(data) == FRAME13_BYTES else None), held
 
 
+# Git panel (esp-firmware/trmnl_gitpanel). gitpanel.sh draws the frame and acts on
+# the request files; this server never runs anything itself.
+GIT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "inbox", "gitpanel")
+
+
+def _git_frame():
+    try:
+        # No frame if the loop has stopped (a fleet pull can take a few minutes).
+        if time.time() - os.path.getmtime(os.path.join(GIT_DIR, "alive")) > 1800:
+            return None
+        with open(os.path.join(GIT_DIR, "frame.bin"), "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+    return data if len(data) == 96000 else None
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype="text/plain", headers=None):
         self.send_response(code)
@@ -407,6 +424,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, data, "application/octet-stream")
             else:
                 self._send(404, b"not found")
+        elif self.path in ("/git/frame.hash", "/git/frame.bin"):
+            data = _git_frame()
+            if data is None:
+                self._send(503, b"no frame")
+            elif self.path == "/git/frame.hash":
+                self._send(200, f"{zlib.crc32(data):08x}".encode())
+            else:
+                self._send(200, data, "application/octet-stream")
         elif self.path.startswith("/epaper/"):
             _record_board(self.headers, self.client_address[0])
             data = _epaper_frame()
@@ -448,6 +473,11 @@ class Handler(BaseHTTPRequestHandler):
         return int(body["x"]), int(body["y"])
 
     def do_POST(self):
+        if self.path in ("/git/check", "/git/pull"):
+            os.makedirs(GIT_DIR, exist_ok=True)
+            open(os.path.join(GIT_DIR, "request_" + self.path[5:]), "w").close()
+            self._send(200, b"ok")
+            return
         if self.path not in ("/fleet/tap", "/display/tap"):
             self._send(404, b"not found")
             return
@@ -460,6 +490,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, json.dumps(result).encode(), "application/json")
 
     def log_message(self, fmt, *args):
+        if "GET /git/frame.hash" in fmt % args and " 200 " in fmt % args:
+            return  # the panel asks every few seconds
         print(f"{time.strftime('%H:%M:%S')} {self.client_address[0]} {fmt % args}", flush=True)
 
 

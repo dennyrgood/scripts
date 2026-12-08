@@ -89,6 +89,11 @@ WALL_SERVER_URL="http://127.0.0.1:8099/"
 WALL_EPAPER_PROC_PATTERN="epaper_hosts.sh"
 WALL_EPAPER_FILE="$HOME/repos/scripts/wall-image/inbox/epaper/alive"
 WALL_EPAPER_STALE_SECS=$((45 * 60))
+# Git panel loop (wall-image/gitpanel.sh, 2026-12-08): same alive-file check. A
+# fleet pull blocks the loop for a few minutes, well inside the threshold.
+WALL_GIT_PROC_PATTERN="gitpanel.sh"
+WALL_GIT_FILE="$HOME/repos/scripts/wall-image/inbox/gitpanel/alive"
+WALL_GIT_STALE_SECS=$((45 * 60))
 # The board itself sleeps and checks in once a day, reporting its battery
 # (wall_server writes board.json). Nothing to alert on until its first report.
 WALL_BOARD_FILE="$HOME/repos/scripts/wall-image/inbox/epaper/board.json"
@@ -105,7 +110,7 @@ NUT_UPSD_PROC_PATTERN="/opt/homebrew/opt/nut/sbin/upsd -u"
 NUT_UPSMON_PROC_PATTERN="/opt/homebrew/sbin/upsmon"
 
 # --- Load state (defaults to zero/inactive if file absent) ---
-for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_BOARD WALL_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
+for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
     eval "MISSING_${svc}_LAST_ALERT=0; MISSING_${svc}_ACTIVE=0; MISSING_${svc}_STREAK=0"
     eval "DOWN_${svc}_LAST_ALERT=0;    DOWN_${svc}_ACTIVE=0;    DOWN_${svc}_STREAK=0"
 done
@@ -180,6 +185,7 @@ check_service TMDB "$TMDB_PROC_PATTERN" "$TMDB_URL"
 check_service TRAVEL_HTTP "$TRAVEL_HTTP_PROC_PATTERN" "$TRAVEL_HTTP_URL"
 check_service WALL_SERVER "$WALL_SERVER_PROC_PATTERN" "$WALL_SERVER_URL"
 check_service WALL_EPAPER "$WALL_EPAPER_PROC_PATTERN" ""
+check_service WALL_GIT "$WALL_GIT_PROC_PATTERN" ""
 
 check_service NUT_DRIVER "$NUT_DRIVER_PROC_PATTERN" ""
 check_service NUT_UPSD "$NUT_UPSD_PROC_PATTERN" ""
@@ -214,6 +220,21 @@ if [ "${MISSING_TRIGGERED[WALL_EPAPER]}" -eq 0 ]; then
         if [ "$WE_AGE" -gt "$WALL_EPAPER_STALE_SECS" ]; then
             DOWN_TRIGGERED[WALL_EPAPER]=1
             DOWN_DETAIL_WALL_EPAPER="${WALL_EPAPER_FILE} last written $((WE_AGE / 60))m ago (threshold $((WALL_EPAPER_STALE_SECS / 60))m).\n"
+        fi
+    fi
+fi
+
+# --- Check: git panel loop freshness ---
+DOWN_DETAIL_WALL_GIT=""
+if [ "${MISSING_TRIGGERED[WALL_GIT]}" -eq 0 ]; then
+    if [ ! -f "$WALL_GIT_FILE" ]; then
+        DOWN_TRIGGERED[WALL_GIT]=1
+        DOWN_DETAIL_WALL_GIT="${WALL_GIT_FILE} does not exist.\n"
+    else
+        WG_AGE=$(( NOW - $(stat -f %m "$WALL_GIT_FILE") ))
+        if [ "$WG_AGE" -gt "$WALL_GIT_STALE_SECS" ]; then
+            DOWN_TRIGGERED[WALL_GIT]=1
+            DOWN_DETAIL_WALL_GIT="${WALL_GIT_FILE} last written $((WG_AGE / 60))m ago (threshold $((WALL_GIT_STALE_SECS / 60))m).\n"
         fi
     fi
 fi
@@ -345,7 +366,7 @@ check_condition_streak() {
 ALERT_BODY=""
 CLEAR_BODY=""
 
-for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_BOARD WALL_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
+for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
     # Missing (process not found)
     trig=${MISSING_TRIGGERED[$svc]}
     last=$(eval echo \$MISSING_${svc}_LAST_ALERT)
@@ -398,6 +419,8 @@ for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEAR
                     ALERT_BODY+="$(echo -e "$DOWN_DETAIL_COMFY_SCAN")\nCheck: grep -E 'scan complete|FAILED' ${COMFY_SCAN_LOG} | tail\n\n"
                 elif [ "$svc" = "WALL_EPAPER" ] && [ -n "$DOWN_DETAIL_WALL_EPAPER" ]; then
                     ALERT_BODY+="Present for ${new_streak} consecutive checks (~$((new_streak * 5)) min):\n$(echo -e "$DOWN_DETAIL_WALL_EPAPER")\n\n"
+                elif [ "$svc" = "WALL_GIT" ] && [ -n "$DOWN_DETAIL_WALL_GIT" ]; then
+                    ALERT_BODY+="Present for ${new_streak} consecutive checks (~$((new_streak * 5)) min):\n$(echo -e "$DOWN_DETAIL_WALL_GIT")\n\n"
                 elif [ "$svc" = "WALL_BOARD" ]; then
                     ALERT_BODY+="$(echo -e "$DOWN_DETAIL_WALL_BOARD")\n\n"
                 elif [ "$svc" = "WALL_BATTERY" ]; then
@@ -480,6 +503,13 @@ What to do:
   1. tail -30 ~/Library/Logs/wall_epaper_hosts.log
   2. launchctl kickstart -k gui/\$(id -u)/com.dennis.wall-epaper-hosts
 
+WALL_GIT MISSING / NOT RESPONDING:
+The loop behind the git panel is gone or has stalled for ${WALL_GIT_STALE_SECS}s.
+
+What to do:
+  1. tail -30 ~/Library/Logs/gitpanel.log
+  2. launchctl kickstart -k gui/\$(id -u)/com.dennis.gitpanel
+
 WALL_BOARD NOT RESPONDING:
 The e-ink panel on the whiteboard hasn't checked in for two days: flat battery,
 switch off, or Wi-Fi. Press its RESET button; charge it over USB.
@@ -514,7 +544,7 @@ What to do:
 
 # --- Save state ---
 {
-    for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_BOARD WALL_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
+    for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
         for k in MISSING_${svc}_LAST_ALERT MISSING_${svc}_ACTIVE MISSING_${svc}_STREAK \
                  DOWN_${svc}_LAST_ALERT DOWN_${svc}_ACTIVE DOWN_${svc}_STREAK; do
             echo "$k=$(eval echo \$$k)"
