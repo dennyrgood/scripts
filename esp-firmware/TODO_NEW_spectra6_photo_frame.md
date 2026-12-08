@@ -7,6 +7,56 @@ E26010501, $163.90). Plus **one spare standalone EE02 board** (SKU
 100067144, $14.90, bought by accident, kept as a spare — not a second
 photo frame, no second panel was bought).
 
+## Bring-up: panel works (2026-12-08)
+
+- Test sketch: `spectra6_test/` (Seeed_GFX, `BOARD_SCREEN_COMBO 510`,
+  `USE_XIAO_EPAPER_DISPLAY_BOARD_EE02`, XIAO_ESP32S3_Plus, `PSRAM=opi`).
+- Kit board MAC `7c:0c:5f:49:bc:94`. Factory firmware:
+  `esp-backups/ee02-7c0c5f49bc94-factory-2026-12-08.bin` (gitignored).
+- Ribbon: attach as shown on
+  https://wiki.seeedstudio.com/getting_started_with_ee02/ . With it wrong,
+  the screen stayed blank or the board did not power up.
+- A full refresh took 30 s. About 2.4 s means the panel is not responding:
+  the library still reports "done".
+- LED blinking = no battery connected (normal on USB).
+- The Wi-Fi antenna is not fitted out of the box (without it: -87 dBm and no
+  join). Frame firmware first fetched and drew over Wi-Fi 2026-12-08.
+- **Extension (joiner + flat cable) works** once seated correctly. Photo of
+  a working layout: https://www.cnx-software.com/wp-content/uploads/2026/02/E-Ink-Display-IKEA-Connect-the-60-pin-FFC-cable-frame.webp
+  The kit reportedly has two joiners and two cables.
+- Photo test: `spectra6_photo/` (`convert.py PHOTO [--rotate 90|270]`, then
+  flash the sketch). Ink RGB values are borrowed, not calibrated here.
+- Open: USB link to FleetDev dropped in and out on 2026-12-08.
+- **Frame software built** (USB powered): `spectra6_frame/` +
+  `wall-image/README.md`. This replaces the "reuse photo_producer.py" plan
+  below. EE02 pins (schematic): keys GPIO2/3/5, BAT_ADC 1, ADC_EN 6, panel
+  power 43.
+- Checked 2026-12-08: hourly changes ran overnight with none missed; all three
+  keys reach the server.
+- **Outpainting to 4:3** is part of the sync (`wall-image/frame13_outpaint.py`,
+  ImageBeast; folders and mail are described in `wall-image/README.md`). First
+  run: 17 passed, 1 held in `~/spectra6-frame/review/` (LEGO patisserie). The
+  check also passed one flawed picture (boys with chickens: white print border
+  in the middle). `~/spectra6-frame/outpainted/` and `trial-klein/` are unused
+  test leftovers; ask before deleting.
+
+## Open (2026-12-08)
+
+- **Battery:** deep sleep is in `spectra6_frame/` and flashed 2026-12-08 (pin
+  release as in `trmnl_hosts` commit 975762c, plus `TFT_CS1`). Drain on the
+  EE02 is **not yet measured**: needs a battery. Method: start on battery
+  alone, read `&mv=` in `~/Library/Logs/wall_server.log`, ignore the first
+  interval, no RESET during the run, compare mV not percent. Change interval
+  (`FRAME13_PERIOD_S`, 1 h) and battery size still to choose.
+- **Battery socket:** Seeed's EE02 wiki says "JST 2.0mm 2-pin". The TRMNL
+  kit's battery plug is much bigger than this socket (user, 2026-12-08), so
+  that battery can't be borrowed. Measure the socket (2.0 mm pin spacing
+  expected) and check polarity before ordering. No EE02 battery in hand.
+- **Colour:** brightness compared on the panel 2026-12-08 (four versions); the
+  existing settings looked richest and are kept. Ink RGB values are still
+  borrowed. Test sheets named `_*.bin` in `frames/` survive the sync.
+- **Case:** fit of the EE02 board and battery not yet verified.
+
 ## Decision history, briefly (don't re-litigate)
 
 Earlier considered a cheaper 7.3" Spectra 6 (B1) + EE04 as the budget DIY
@@ -51,6 +101,8 @@ on Makerworld (`models/1302211`) and Printables (`model/524813`) that
 could be adapted using the dimensions above if nothing better turns up.
 
 ## Battery
+
+**Measure the socket before ordering: see "Open" above.**
 
 EE02 has a JST-PH 2.0mm battery connector + charging IC + power switch
 (confirmed, same as EE04's spec sheet — both share this connector

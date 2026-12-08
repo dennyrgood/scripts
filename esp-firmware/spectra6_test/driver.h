@@ -1,0 +1,3 @@
+// 13.3in Spectra 6 on XIAO ePaper Display Board EE02 (XIAO ESP32-S3 Plus)
+#define BOARD_SCREEN_COMBO 510
+#define USE_XIAO_EPAPER_DISPLAY_BOARD_EE02

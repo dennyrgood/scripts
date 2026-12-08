@@ -36,10 +36,12 @@ Stdlib only (no Flask) so this can run standalone under launchd with no venv.
 import hashlib
 import json
 import os
+import random
 import threading
 import time
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 W, H = 800, 480
 FRAME_BYTES = W * H * 2
@@ -324,6 +326,62 @@ def _record_board(headers, ip):
         print(f"[wall_server] battery record failed: {e}", flush=True)
 
 
+# 13.3" colour photo frame (esp-firmware/spectra6_frame). frame13_sync.py fills
+# FRAME13_DIR/frames; this picks which one the board gets.
+FRAME13_DIR = os.path.expanduser("~/spectra6-frame")
+FRAME13_PERIOD_S = 3600  # how often the picture changes
+FRAME13_BYTES = 1200 * 1600 // 2
+_frame13_lock = threading.Lock()
+
+
+def _frame13(go):
+    """go: auto (timer: advance unless held), next, prev, hold (toggle), or
+    anything else to look without moving. Returns (frame bytes, held)."""
+    frames = os.path.join(FRAME13_DIR, "frames")
+    state_file = os.path.join(FRAME13_DIR, "state.json")
+    with _frame13_lock:
+        try:
+            names = {n for n in os.listdir(frames) if n.endswith(".bin")}
+        except OSError:
+            return None, False
+        try:
+            with open(state_file) as f:
+                state = json.load(f)
+        except (OSError, ValueError):
+            state = {"order": [], "current": None, "held": False}
+        order, current = state["order"], state["current"]
+
+        new = sorted(names - set(order))
+        random.shuffle(new)
+        # position of the current photo, or of whatever follows it if it's gone
+        here = order.index(current) if current in order else 0
+        here = sum(1 for n in order[:here] if n in names)
+        order = [n for n in order if n in names] + new
+        if not order:
+            return None, False
+        here %= len(order)
+
+        held = state["held"]
+        if go == "hold":
+            held = not held
+        if current is not None:
+            step = 1 if go == "next" or (go == "auto" and not held) else -1 if go == "prev" else 0
+            if step == 1 and current not in order:
+                step = 0  # already standing on the following photo
+            here = (here + step) % len(order)
+        current = order[here]
+
+        with open(state_file + ".tmp", "w") as f:
+            json.dump({"order": order, "current": current, "held": held}, f)
+        os.replace(state_file + ".tmp", state_file)
+        try:
+            with open(os.path.join(frames, current), "rb") as f:
+                data = f.read()
+        except OSError:
+            return None, held
+    return (data if len(data) == FRAME13_BYTES else None), held
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype="text/plain", headers=None):
         self.send_response(code)
@@ -335,7 +393,21 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path.startswith("/epaper/"):
+        if self.path.startswith("/frame13/"):
+            url = urlsplit(self.path)
+            # only frame.hash moves; frame.bin returns what the hash described
+            go = parse_qs(url.query).get("go", [""])[0] if url.path == "/frame13/frame.hash" else ""
+            data, held = _frame13(go)
+            if data is None:
+                self._send(503, b"no frame")
+            elif url.path == "/frame13/frame.hash":
+                self._send(200, f"{zlib.crc32(data):08x}".encode(), "text/plain",
+                           {"X-Sleep-Seconds": str(FRAME13_PERIOD_S), "X-Held": str(int(held))})
+            elif url.path == "/frame13/frame.bin":
+                self._send(200, data, "application/octet-stream")
+            else:
+                self._send(404, b"not found")
+        elif self.path.startswith("/epaper/"):
             _record_board(self.headers, self.client_address[0])
             data = _epaper_frame()
             if data is None:

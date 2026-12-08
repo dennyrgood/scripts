@@ -104,3 +104,34 @@ The fleet grid and photo frame for the 7" LCD board were retired 2026-12-02.
 Their scripts, plists and README are in `archive/`; the firmware is still in
 `esp-firmware/fleet_wall_image/`. `wall_server.py` still has their routes,
 which now serve nothing current.
+
+## 13.3" colour photo frame (added 2026-12-08)
+
+Firmware: `esp-firmware/spectra6_frame/` (deep sleeps between
+changes; keys wake it).
+
+- `frame13_sync.py` -- LaunchAgent `com.dennis.wall-frame13-sync`, every
+  15 min: mirrors OneDrive `.../0ComfyUI/SkyFolio/Generated` into
+  `~/spectra6-frame/originals` (source is only read; photos removed there are
+  removed locally too), converts to `~/spectra6-frame/frames/`. Rotation
+  and saturation are `SETTINGS` in the script. Photos within 3% of 4:3 are
+  cropped to fill the panel.
+  Log: `~/Library/Logs/wall_frame13_sync.log`.
+- `frame13_outpaint.py` (called by the sync) -- other photos are outpainted
+  to 4:3 on ImageBeast with the Flux 2 Klein flow from
+  `01 Laura - Outpaint.json`, then checked by `gemma4:31b-it-qat` in
+  ImageBeast's Ollama. Runs only if ImageBeast answers and ComfyUI's queue is
+  empty; otherwise the photo shows with bars until a later run. A failed check
+  gets one more attempt. In `~/spectra6-frame/`:
+  - `ready/` -- accepted versions, shown instead of the original. Delete one
+    to have it redone, or replace it with your own fix.
+  - `review/` -- failed twice. Move to `ready/` to use it anyway, or delete it
+    to try again.
+  - A before/after mail goes out through `msmtp` (iCloud, copied to Yahoo)
+    after any run that processed, added or removed photos; unsent mail waits in `outbox/`.
+  - The check is only a filter: it has passed flawed pictures and rejected a
+    good one.
+- `wall_server.py` serves `/frame13/frame.hash?go=auto|next|prev|hold` and
+  `/frame13/frame.bin`; order and hold are in `~/spectra6-frame/state.json`.
+  How often the picture changes is `FRAME13_PERIOD_S` there (1 hour).
+- Redraw now: press RESET on the board.
