@@ -68,7 +68,8 @@ MB_AGENTS="com.dennis.search-adv-web com.dennis.search-shows-web com.dennis.trav
 # wall-image/venv (Pillow). The old ESP wall panel's agents were retired the same day (wall-image/archive/). fleet-digest is loaded on mb and FleetDev both, as today; which one keeps it is
 # migrate_mb_mm_m4.md's open question.
 # fleetbar-live (2026-12-01): FleetDev only -- the strip's early-warning probe (Status/bar/live_probe.sh).
-FLEETDEV_AGENTS="com.dennis.wall-server com.dennis.wall-epaper-hosts com.dennis.fleetbar-live com.dennis.search-adv-web com.dennis.search-shows-web com.dennis.travel-http com.dennis.comfy-fleet-http com.dennis.comfy-fleet-scan $FLEET_ONLY com.dennis.tmdb-explorer com.dennis.fleetdev-health-monitor com.dennis.fleetdev-nightly-summary com.dennis.fleet-digest $MONEY_AGENTS com.dennis.money-take-copies com.dennis.money-copy-to-nas com.dennis.notes-to-self"
+# wall-frame13-sync (2026-12-08): FleetDev only -- photos for the 13.3" colour frame (wall-image/frame13_sync.py).
+FLEETDEV_AGENTS="com.dennis.wall-server com.dennis.wall-epaper-hosts com.dennis.wall-frame13-sync com.dennis.fleetbar-live com.dennis.search-adv-web com.dennis.search-shows-web com.dennis.travel-http com.dennis.comfy-fleet-http com.dennis.comfy-fleet-scan $FLEET_ONLY com.dennis.tmdb-explorer com.dennis.fleetdev-health-monitor com.dennis.fleetdev-nightly-summary com.dennis.fleet-digest $MONEY_AGENTS com.dennis.money-take-copies com.dennis.money-copy-to-nas com.dennis.notes-to-self"
 # MacMiniGC / mgc (2026-10-23 12:40 UTC): s3g's replacement in Gran Canaria. Fleet agents plus the monthly off-site
 # restic integrity check (port of Surface3GC/verify-restic-integrity-scheduled.ps1). Plex and Syncthing are not
 # LaunchAgents in this folder. Add com.dennis.mgc-health-monitor / mgc-nightly-summary here once those plists exist.
