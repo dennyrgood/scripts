@@ -15,6 +15,7 @@
 #define LOST_MS (5UL * 60UL * 1000UL)  // no answer this long: say so
 #define KEY_PULL 2
 #define KEY_CHECK 3
+#define KEY_PULL2 5  // KEY3: a second pull key
 
 EPaper epaper;
 static uint8_t *frame;
@@ -23,13 +24,21 @@ static bool grayReady = false;
 static bool lostShown = false;
 static uint32_t lastPoll = 0, lastGood = 0;
 
-// True once per press (still down 30 ms later, then released). Keys are not read
-// while the screen is redrawing.
-static bool pressed(int pin) {
-  if (digitalRead(pin) != LOW) return false;
-  delay(30);
-  if (digitalRead(pin) != LOW) return false;
-  while (digitalRead(pin) == LOW) delay(10);
+// A press is remembered by an interrupt, so one that lands during a redraw or a
+// slow request is acted on afterwards instead of being lost.
+static const int KEYS[] = {KEY_PULL, KEY_CHECK, KEY_PULL2};
+static volatile bool latched[3];
+static volatile uint32_t lastEdge[3];
+static void IRAM_ATTR onKey(void *arg) {
+  int i = (int)(intptr_t)arg;
+  uint32_t now = millis();
+  if (digitalRead(KEYS[i]) == LOW && now - lastEdge[i] > 150) latched[i] = true;
+  lastEdge[i] = now;
+}
+static bool pressed(int i) {
+  if (!latched[i]) return false;
+  latched[i] = false;
+  Serial.printf("key %d pressed\n", i + 1);
   return true;
 }
 
@@ -49,8 +58,10 @@ static bool post(const char *path) {
 
 // Set again after every redraw: the display start-up can take these pins over.
 static void setupKeys() {
-  pinMode(KEY_PULL, INPUT_PULLUP);
-  pinMode(KEY_CHECK, INPUT_PULLUP);
+  for (int i = 0; i < 3; i++) {
+    pinMode(KEYS[i], INPUT_PULLUP);
+    attachInterruptArg(KEYS[i], onKey, (void *)(intptr_t)i, FALLING);
+  }
 }
 
 static void draw(bool lost) {
@@ -110,8 +121,9 @@ void setup() {
 }
 
 void loop() {
-  if (pressed(KEY_PULL)) post("/git/pull");
-  if (pressed(KEY_CHECK)) post("/git/check");
+  bool pull1 = pressed(0), pull3 = pressed(2);
+  if (pull1 || pull3) post("/git/pull");
+  if (pressed(1)) post("/git/check");
   if (frame && millis() - lastPoll >= POLL_MS) {
     lastPoll = millis();
     // A dropped link must not stay dropped: redo the join every 30 s until it holds.

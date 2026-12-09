@@ -109,7 +109,7 @@ def grid(hosts, problems):
 
     d.text((8, H - 30), f"{attention} need attention" if attention else "all in sync",
            font=font(17, True), fill=BLACK)
-    d.text((200, H - 28), "KEY1 = pull   KEY2 = check now", font=font(13), fill=BLACK)
+    d.text((200, H - 28), "KEY1 or KEY3 = pull   KEY2 = check now", font=font(13), fill=BLACK)
     if other:
         d.text((8, H - 12), "not shown: " + ", ".join(other), font=font(11), fill=BLACK)
     return img
