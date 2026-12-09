@@ -115,7 +115,7 @@ def get_ram() -> tuple[float, float]:
     return total_gb, used_gb
 
 
-def get_mem_free_pct() -> int | None:
+def get_mem_free_pct():
     """macOS percent free, from the same sysctl Hammerspoon reads."""
     try:
         return int(subprocess.check_output(["sysctl", "-n", "kern.memorystatus_level"], timeout=15))
