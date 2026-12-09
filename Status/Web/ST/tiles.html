@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- Updated: 2026-12-09 UTC - Mac RAM row shows macOS percent free (matches Hammerspoon) -->
 <!-- tiles.html — FLEET_OPS LCARS tiles view — Last updated: 2026-06-17 10:45 UTC — sparkline staleness: dim opacity + si-stale label when history > 10min old -->
 <!-- Updated: 2026-06-28 UTC — add Immich check_type handler to renderPrimaryMetric and renderModalService; thread machine param for machine_info access -->
 <!-- Updated: 2026-07-14 16:19 UTC — Syncthing tile: show state + items/MB remaining instead of UP -->
@@ -1347,7 +1348,18 @@
         const ramUsed  = mi.ram_used_gb  ?? 0;
         const ramTotal = mi.ram_total_gb ?? 0;
         const ramPct   = ramTotal > 0 ? Math.round(ramUsed / ramTotal * 100) : 0;
-        const ramCls   = ramPct > 85 ? 'crit' : ramPct > 65 ? 'warn' : '';
+        let ramCls     = ramPct > 85 ? 'crit' : ramPct > 65 ? 'warn' : '';
+        let ramText    = `${ramUsed}/${ramTotal}GB`;
+        let ramBar     = ramPct;
+        let ramExtra   = `${ramPct}%`;
+        // Macs report macOS's own "% free" (same number as Hammerspoon). The bar
+        // fills as free memory drops. Colour is by percent free only.
+        if (mi.ram_free_pct != null) {
+          ramCls   = mi.ram_free_pct <= 15 ? 'crit' : mi.ram_free_pct <= 32 ? 'warn' : '';
+          ramText  = `${mi.ram_free_pct}% free`;
+          ramBar   = 100 - mi.ram_free_pct;
+          ramExtra = `${ramTotal}GB`;
+        }
         const cpu      = mi.cpu_percent ?? 0;
         const cpuCls   = cpu > 85 ? 'crit' : cpu > 65 ? 'warn' : '';
 
@@ -1368,11 +1380,11 @@
         if (ramTotal > 0) {
           html += `<div class="si-row">
             <span class="si-lbl">RAM</span>
-            <span class="si-val ${ramCls}">${ramUsed}/${ramTotal}GB</span>
+            <span class="si-val ${ramCls}">${ramText}</span>
             <div class="si-spark-wrap" data-metric="ram" data-cls="${ramCls}">
-              <div class="si-bar-wrap"><div class="si-bar-fill ${ramCls}" style="width:${ramPct}%"></div></div>
+              <div class="si-bar-wrap"><div class="si-bar-fill ${ramCls}" style="width:${ramBar}%"></div></div>
             </div>
-            <span class="si-extra">${ramPct}%</span>
+            <span class="si-extra">${ramExtra}</span>
           </div>`;
         }
 

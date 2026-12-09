@@ -15,6 +15,7 @@ Created: 2026-06-15 23:00 UTC
 Updated: 2026-12-09 UTC -- get_disks(): one internal "/" row (used = total - free);
                           skip /Volumes/Recovery and 0 GB mounts
 Updated: 2026-12-09 UTC -- HOSTNAME_MAP lookup ignores case
+Updated: 2026-12-09 UTC -- add ram_free_pct; history ram_pct = 100 - free
 Updated: 2026-06-16 14:12 UTC — add metrics_history append/trim on 30s tick; single loop with counter
 Updated: 2026-07-10 UTC — consolidate mac.py/macMM.py/macMBA2.py into one hostname-aware script
 """
@@ -112,6 +113,14 @@ def get_ram() -> tuple[float, float]:
     used_bytes = (active + wired + compressor) * page_size
     used_gb = round(used_bytes / (1024 ** 3), 1)
     return total_gb, used_gb
+
+
+def get_mem_free_pct() -> int | None:
+    """macOS percent free, from the same sysctl Hammerspoon reads."""
+    try:
+        return int(subprocess.check_output(["sysctl", "-n", "kern.memorystatus_level"], timeout=15))
+    except Exception:
+        return None
 
 
 def get_cpu_percent() -> float:
@@ -245,6 +254,7 @@ def write_heartbeat(output_dir: Path, host: str):
 
 def write_machine_info(output_dir: Path, host: str):
     ram_total, ram_used = get_ram()
+    ram_free_pct = get_mem_free_pct()
     cpu  = get_cpu_percent()
     disks = get_disks()
     last_reboot = get_last_reboot()
@@ -257,6 +267,7 @@ def write_machine_info(output_dir: Path, host: str):
         "timestamp_utc":  ts,
         "ram_total_gb":   ram_total,
         "ram_used_gb":    ram_used,
+        "ram_free_pct":   ram_free_pct,
         "cpu_percent":    cpu,
         "disks":          disks,
         "last_reboot":    last_reboot,
@@ -276,6 +287,9 @@ def write_history_entry(output_dir: Path, host: str):
     try:
         ram_total, ram_used = get_ram()
         ram_pct = round(ram_used / ram_total * 100) if ram_total > 0 else None
+        free_pct = get_mem_free_pct()
+        if free_pct is not None:
+            ram_pct = 100 - free_pct   # matches the "% free" the tile shows for Macs
 
         cpu_pct = get_cpu_percent()
         cpu_pct = round(cpu_pct) if cpu_pct is not None else None
