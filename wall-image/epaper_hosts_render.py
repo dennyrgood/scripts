@@ -82,8 +82,9 @@ def config():
         sheet_ips.add(c.get("C", ""))  # any row with this IP counts as listed
         if name.startswith("GL-") or c["A"].startswith("TP Link"):
             label = name if name.startswith("GL-") else "AP"
-            if not lan:  # Tailscale address only: its own line, in full
-                ts_only.append(f"{label} {c.get('C', '')}")
+            if c.get("C"):  # Tailscale address: its own line, in full
+                ts_only.append(f"{label} {c['C']}")
+            if not lan:
                 continue
             extras.append(f"{label} .{lan.rsplit('.', 1)[-1]}")
             continue
