@@ -114,6 +114,13 @@ void loop() {
   if (pressed(KEY_CHECK)) post("/git/check");
   if (frame && millis() - lastPoll >= POLL_MS) {
     lastPoll = millis();
+    // A dropped link must not stay dropped: redo the join every 30 s until it holds.
+    static uint32_t lastJoin = 0;
+    if (WiFi.status() != WL_CONNECTED && millis() - lastJoin > 30000) {
+      lastJoin = millis();
+      WiFi.disconnect();
+      WiFi.begin(FLEET_WALL_WIFI_SSID, FLEET_WALL_WIFI_PASS);
+    }
     poll();
     if (shown.length() && !lostShown && millis() - lastGood > LOST_MS) {
       draw(true);
