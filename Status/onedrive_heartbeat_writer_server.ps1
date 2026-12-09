@@ -5,7 +5,7 @@
 # (Filename keeps the "onedrive" prefix for Task Scheduler compatibility; OneDrive is no longer used.)
 # Main loop: 150s — heartbeat + machine_info
 # History: every 30s tick (every 5th tick = 150s triggers machine_info write)
-# Last updated: 2026-06-16 14:12 UTC
+# Last updated: 2026-12-09 UTC - skip the Google Drive virtual drive
 
 # ── Hostname resolution ────────────────────────────────────────
 
@@ -101,6 +101,7 @@ function Get-MachineInfo {
     $drives = Safe-Get { Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3 OR DriveType=2" }
     if ($drives) {
         foreach ($d in $drives) {
+            if ($d.VolumeName -eq "Google Drive") { continue }  # virtual drive
             $totalGB = [math]::Round($d.Size / 1GB, 1)
             $freeGB  = [math]::Round($d.FreeSpace / 1GB, 1)
             $usedGB  = [math]::Round($totalGB - $freeGB, 1)

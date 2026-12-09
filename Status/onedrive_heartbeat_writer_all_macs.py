@@ -12,6 +12,8 @@ same file runs unmodified on any of the three Macs instead of needing a
 per-machine copy with a hardcoded HOST constant.
 
 Created: 2026-06-15 23:00 UTC
+Updated: 2026-12-09 UTC -- get_disks(): one internal "/" row (used = total - free);
+                          skip /Volumes/Recovery and 0 GB mounts
 Updated: 2026-06-16 14:12 UTC — add metrics_history append/trim on 30s tick; single loop with counter
 Updated: 2026-07-10 UTC — consolidate mac.py/macMM.py/macMBA2.py into one hostname-aware script
 """
@@ -127,9 +129,15 @@ def get_cpu_percent() -> float:
 
 
 def get_disks() -> list[dict]:
-    """Returns list of disk dicts. Includes /, /System/Volumes/Data, /Volumes/*."""
+    """Returns list of disk dicts: one "/" row for the internal drive, plus /Volumes/*.
+
+    "/" and /System/Volumes/Data share one APFS container, so they are reported
+    as a single row with used = total - free. Skips /Volumes/Recovery and
+    anything df reports as 0 GB (mounted disk images, GLKVM).
+    """
     out = subprocess.check_output(["df", "-g"], timeout=15).decode()
     disks = []
+    internal = {}
     for line in out.splitlines()[1:]:
         parts = line.split()
         if len(parts) < 9:
@@ -143,12 +151,23 @@ def get_disks() -> list[dict]:
         total_gb = float(parts[1])
         used_gb  = float(parts[2])
         free_gb  = float(parts[3])
-        disks.append({
+        if total_gb == 0 or mount == "/Volumes/Recovery":
+            continue
+        disk = {
             "drive":    mount,
             "total_gb": round(total_gb, 1),
             "used_gb":  round(used_gb, 1),
             "free_gb":  round(free_gb, 1),
-        })
+        }
+        if mount in ("/", "/System/Volumes/Data"):
+            internal[mount] = disk
+        else:
+            disks.append(disk)
+    root = internal.get("/System/Volumes/Data") or internal.get("/")
+    if root:
+        root["drive"] = "/"
+        root["used_gb"] = round(root["total_gb"] - root["free_gb"], 1)
+        disks.insert(0, root)
     return disks
 
 

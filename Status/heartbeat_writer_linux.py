@@ -23,6 +23,8 @@
 #                           and were crowding out /overlay (real root usage) and /volume1
 #                           (actual data) on the ST tile. /overlay, /volume1/home, and the
 #                           USB mounts are unaffected.
+# Updated: 2026-12-09 UTC — get_disks() hides /boot* unless over 75% full, and other
+#                           mounts under 1 GB
 
 import argparse
 import json
@@ -83,13 +85,15 @@ def get_disks() -> list[dict]:
         if mount in SKIP_MOUNTS:
             continue
         total_kb, used_kb, free_kb = int(parts[1]), int(parts[2]), int(parts[3])
+        # Boot partitions (/boot, /boot/efi, /boot/firmware) only show once they
+        # pass 75% full; any other mount under 1 GB is never shown.
+        if mount.startswith("/boot"):
+            if used_kb <= total_kb * 0.75:
+                continue
+        elif total_kb < 1024 ** 2:
+            continue
         if total_kb < 100 * 1024:
-            # Only meant to kill genuinely tiny firmware/utility partitions (e.g.
-            # UGREEN's /mnt/factory is 8.7MB — total_kb=8729, not 0, so an
-            # exact-zero check missed it and it rounded to a useless "0.0/0.0GB"
-            # row instead). Kept low (100MB) on purpose: real small-but-growable
-            # partitions like /boot (~255MB here) are exactly the ones worth
-            # watching, not filtering out.
+            # Tiny firmware/utility partitions, including tiny full /boot ones.
             continue
         seen_sources.add(source)
         disks.append({
