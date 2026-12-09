@@ -14,6 +14,7 @@ per-machine copy with a hardcoded HOST constant.
 Created: 2026-06-15 23:00 UTC
 Updated: 2026-12-09 UTC -- get_disks(): one internal "/" row (used = total - free);
                           skip /Volumes/Recovery and 0 GB mounts
+Updated: 2026-12-09 UTC -- HOSTNAME_MAP lookup ignores case
 Updated: 2026-06-16 14:12 UTC — add metrics_history append/trim on 30s tick; single loop with counter
 Updated: 2026-07-10 UTC — consolidate mac.py/macMM.py/macMBA2.py into one hostname-aware script
 """
@@ -70,8 +71,10 @@ def _tailscale_self_host():
 
 def resolve_host() -> str:
     raw = socket.gethostname()
-    if raw in HOSTNAME_MAP:
-        return HOSTNAME_MAP[raw]
+    # Case-insensitive: macOS can change the capitalisation of its own hostname.
+    for known, canonical in HOSTNAME_MAP.items():
+        if known.lower() == raw.lower():
+            return canonical
     return _tailscale_self_host() or raw
 
 
