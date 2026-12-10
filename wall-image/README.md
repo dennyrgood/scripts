@@ -142,6 +142,9 @@ changes; keys wake it).
   08:00: mails the battery level estimated from `~/spectra6-frame/battery.log`
   (written by `wall_server.py` at each board check-in). `--print` shows it
   without sending. Set `WARN_ONLY = True` to mail only at 15% or lower.
+  `--status` feeds the FleetDev health monitor (alerts at 15% or lower, or no
+  check-in for 13 h) and nightly summary. The daily mail is temporary: unload it
+  once the battery has been watched for a few days.
 - `frame13_outpaint.py` (called by the sync) -- other photos are outpainted
   to 4:3 on ImageBeast with the Flux 2 Klein flow from
   `01 Laura - Outpaint.json`, then checked by `gemma4:31b-it-qat` in

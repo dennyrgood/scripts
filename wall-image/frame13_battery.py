@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Mails the photo frame's battery level, from the readings wall_server.py
-keeps in ~/spectra6-frame/battery.log (one per board check-in). Run daily by
-launchagents/com.dennis.wall-frame13-battery.plist."""
+"""The photo frame's battery level, from the readings wall_server.py keeps in
+~/spectra6-frame/battery.log (one per board check-in). Mailed daily by
+launchagents/com.dennis.wall-frame13-battery.plist; --status feeds the FleetDev
+health monitor and nightly summary."""
 import os
 import statistics
 import subprocess
@@ -44,6 +45,13 @@ def readings():
     return out
 
 
+def level(day):
+    """(mV, percent). Single readings jump by 0.1 V or more, so take the middle
+    of the latest few."""
+    mv = int(statistics.median(day[-8:]))
+    return mv, percent(mv)
+
+
 def message(rows, now):
     """(subject, body), or None when there is nothing to send."""
     date = time.strftime("%Y-%m-%d", time.localtime(now))
@@ -53,9 +61,7 @@ def message(rows, now):
         return (f"⚠️ Photo frame {date} — no check-in for 24 hours",
                 f"The frame has not checked in since: {last}.\n"
                 "The battery may be flat, or Wi-Fi or the wall server is down.\n")
-    # single readings jump by 0.1 V or more, so take the middle of the latest few
-    mv = int(statistics.median(day[-8:]))
-    pct = percent(mv)
+    mv, pct = level(day)
     low = pct <= WARN_PCT
     if WARN_ONLY and not low:
         return None
@@ -71,7 +77,19 @@ def message(rows, now):
     return subject, "\n".join(lines) + "\n"
 
 
+def status(rows, now):
+    """"percent mV seconds-since-check-in", for the FleetDev health monitor and
+    nightly summary; empty before the first reading."""
+    if not rows:
+        return ""
+    mv, pct = level([v for _, v in rows])
+    return f"{pct} {mv} {int(now - rows[-1][0])}"
+
+
 def main():
+    if "--status" in sys.argv:
+        print(status(readings(), time.time()))
+        return
     made = message(readings(), time.time())
     if made is None:
         return

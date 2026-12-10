@@ -99,6 +99,12 @@ WALL_GIT_STALE_SECS=$((45 * 60))
 WALL_BOARD_FILE="$HOME/repos/scripts/wall-image/inbox/epaper/board.json"
 WALL_BOARD_STALE_SECS=$((50 * 3600))   # two daily check-ins missed
 WALL_BATTERY_LOW_PCT=20
+# 13.3" photo frame (2026-12-10): checks in every change (hourly now). 13 h also
+# covers a 4-hour interval with two check-ins missed.
+FRAME_PY="$HOME/repos/scripts/wall-image/venv/bin/python3"
+FRAME_SCRIPT="$HOME/repos/scripts/wall-image/frame13_battery.py"
+FRAME_STALE_SECS=$((13 * 3600))
+FRAME_BATTERY_LOW_PCT=15
 
 # 2026-11-30: NUT server for UPS 3. Unlike mmm, a live `upsc` query is used rather
 # than the upsmon log: it goes to localhost, and was tested under launchd here
@@ -110,7 +116,7 @@ NUT_UPSD_PROC_PATTERN="/opt/homebrew/opt/nut/sbin/upsd -u"
 NUT_UPSMON_PROC_PATTERN="/opt/homebrew/sbin/upsmon"
 
 # --- Load state (defaults to zero/inactive if file absent) ---
-for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
+for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY FRAME_BOARD FRAME_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
     eval "MISSING_${svc}_LAST_ALERT=0; MISSING_${svc}_ACTIVE=0; MISSING_${svc}_STREAK=0"
     eval "DOWN_${svc}_LAST_ALERT=0;    DOWN_${svc}_ACTIVE=0;    DOWN_${svc}_STREAK=0"
 done
@@ -259,6 +265,25 @@ if [ -f "$WALL_BOARD_FILE" ]; then
     fi
 fi
 
+# --- Check: photo frame check-in and battery ---
+MISSING_TRIGGERED[FRAME_BOARD]=0
+MISSING_TRIGGERED[FRAME_BATTERY]=0
+DOWN_TRIGGERED[FRAME_BOARD]=0
+DOWN_TRIGGERED[FRAME_BATTERY]=0
+DOWN_DETAIL_FRAME_BOARD=""
+DOWN_DETAIL_FRAME_BATTERY=""
+read -r FR_PCT FR_MV FR_AGE <<< "$("$FRAME_PY" "$FRAME_SCRIPT" --status 2>/dev/null)"
+if [ -n "$FR_AGE" ]; then
+    if [ "$FR_AGE" -gt "$FRAME_STALE_SECS" ]; then
+        DOWN_TRIGGERED[FRAME_BOARD]=1
+        DOWN_DETAIL_FRAME_BOARD="Last check-in $((FR_AGE / 3600))h ago.\n"
+    fi
+    if [ "$FR_PCT" -le "$FRAME_BATTERY_LOW_PCT" ]; then
+        DOWN_TRIGGERED[FRAME_BATTERY]=1
+        DOWN_DETAIL_FRAME_BATTERY="Battery about ${FR_PCT}% (${FR_MV} mV).\n"
+    fi
+fi
+
 # --- Check: heartbeat-writer freshness (only meaningful if the basic check above
 # didn't already find it missing) — same shape as mmm's version: no HTTP endpoint
 # to probe, so a hang (process alive, stuck mid-loop) can only be caught by checking
@@ -366,7 +391,7 @@ check_condition_streak() {
 ALERT_BODY=""
 CLEAR_BODY=""
 
-for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
+for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY FRAME_BOARD FRAME_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
     # Missing (process not found)
     trig=${MISSING_TRIGGERED[$svc]}
     last=$(eval echo \$MISSING_${svc}_LAST_ALERT)
@@ -425,6 +450,10 @@ for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEAR
                     ALERT_BODY+="$(echo -e "$DOWN_DETAIL_WALL_BOARD")\n\n"
                 elif [ "$svc" = "WALL_BATTERY" ]; then
                     ALERT_BODY+="$(echo -e "$DOWN_DETAIL_WALL_BATTERY")\n\n"
+                elif [ "$svc" = "FRAME_BOARD" ]; then
+                    ALERT_BODY+="$(echo -e "$DOWN_DETAIL_FRAME_BOARD")\n\n"
+                elif [ "$svc" = "FRAME_BATTERY" ]; then
+                    ALERT_BODY+="$(echo -e "$DOWN_DETAIL_FRAME_BATTERY")\n\n"
                 elif [ "$svc" = "HEARTBEAT_WRITER" ] && [ -n "$DOWN_DETAIL_HEARTBEAT_WRITER" ]; then
                     ALERT_BODY+="Present for ${new_streak} consecutive checks (~$((new_streak * 5)) min):\n$(echo -e "$DOWN_DETAIL_HEARTBEAT_WRITER")\n\n"
                 elif [ "$svc" = "NUT_UPSD" ]; then
@@ -517,6 +546,13 @@ switch off, or Wi-Fi. Press its RESET button; charge it over USB.
 WALL_BATTERY NOT RESPONDING:
 The e-ink panel's battery is low. Charge it over USB.
 
+FRAME_BOARD NOT RESPONDING:
+The 13.3 inch photo frame has not checked in: flat battery, Wi-Fi, or the wall
+server. Press its RESET button; charge it over USB.
+
+FRAME_BATTERY NOT RESPONDING:
+The photo frame battery is low. Charge it over USB.
+
 NUT_DRIVER / NUT_UPSD / NUT_UPSMON MISSING, or NUT_UPSD NOT RESPONDING:
 UPS 3's NUT stack is broken. NUT_UPSMON missing means this box will not shut itself
 down; driver or upsd trouble also leaves ljm-play and ljm-work unable to learn of
@@ -544,7 +580,7 @@ What to do:
 
 # --- Save state ---
 {
-    for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
+    for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY FRAME_BOARD FRAME_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
         for k in MISSING_${svc}_LAST_ALERT MISSING_${svc}_ACTIVE MISSING_${svc}_STREAK \
                  DOWN_${svc}_LAST_ALERT DOWN_${svc}_ACTIVE DOWN_${svc}_STREAK; do
             echo "$k=$(eval echo \$$k)"

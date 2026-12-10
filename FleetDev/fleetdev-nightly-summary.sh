@@ -185,6 +185,19 @@ else
     TLDR+="  e-ink panel: no check-in recorded yet\n"
 fi
 
+# --- 13.3" photo frame: battery from its check-ins ---
+read -r FR_PCT FR_MV FR_AGE <<< "$("$HOME/repos/scripts/wall-image/venv/bin/python3" "$HOME/repos/scripts/wall-image/frame13_battery.py" --status 2>/dev/null)"
+if [ -n "$FR_AGE" ]; then
+    FR_MARK="✓"
+    if [ "$(svc_status FRAME_BATTERY)" != "✓" ] || [ "$(svc_status FRAME_BOARD)" != "✓" ]; then
+        FR_MARK="⚠️"
+        [ "$OK" -eq 1 ] && { OK=0; REASON="photo frame: battery low or not checking in"; }
+    fi
+    TLDR+="  photo frame: battery about ${FR_PCT}% (${FR_MV} mV), checked in $(fmt_age "$FR_AGE") ago ${FR_MARK}\n"
+else
+    TLDR+="  photo frame: no check-in recorded yet\n"
+fi
+
 # --- money: the standby and its copy to FleetNAS ---
 if [ -x "$MONEY_REPO/.venv/bin/money" ]; then
     MONEY_OUT=$("$MONEY_REPO/.venv/bin/money" --config "$MONEY_REPO/config.toml" health 2>&1)
