@@ -334,6 +334,17 @@ FRAME13_BYTES = 1200 * 1600 // 2
 _frame13_lock = threading.Lock()
 
 
+def _record_frame13_battery(mv):
+    """The photo frame's battery reading, for frame13_battery.py."""
+    if not mv.isdigit():
+        return
+    try:
+        with open(os.path.join(FRAME13_DIR, "battery.log"), "a") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {mv}\n")
+    except OSError as e:
+        print(f"[wall_server] battery record failed: {e}", flush=True)
+
+
 def _frame13(go, remote=False):
     """go: auto (timer: advance unless held), next, prev, hold (toggle), or
     anything else to look without moving. remote: from kick.frame, not the board,
@@ -424,6 +435,8 @@ class Handler(BaseHTTPRequestHandler):
             query = parse_qs(url.query)
             go = query.get("go", [""])[0] if url.path == "/frame13/frame.hash" else ""
             data, held = _frame13(go, "remote" in query)
+            if "mv" in query:  # only the board sends it
+                _record_frame13_battery(query["mv"][0])
             if data is None:
                 self._send(503, b"no frame")
             elif url.path == "/frame13/frame.hash":

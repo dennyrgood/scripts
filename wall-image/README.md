@@ -138,6 +138,10 @@ changes; keys wake it).
   and saturation are `SETTINGS` in the script. Photos within 3% of 4:3 are
   cropped to fill the panel.
   Log: `~/Library/Logs/wall_frame13_sync.log`.
+- `frame13_battery.py` -- LaunchAgent `com.dennis.wall-frame13-battery`, daily
+  08:00: mails the battery level estimated from `~/spectra6-frame/battery.log`
+  (written by `wall_server.py` at each board check-in). `--print` shows it
+  without sending. Set `WARN_ONLY = True` to mail only at 15% or lower.
 - `frame13_outpaint.py` (called by the sync) -- other photos are outpainted
   to 4:3 on ImageBeast with the Flux 2 Klein flow from
   `01 Laura - Outpaint.json`, then checked by `gemma4:31b-it-qat` in
