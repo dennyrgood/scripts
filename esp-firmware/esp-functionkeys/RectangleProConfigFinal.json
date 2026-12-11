@@ -40,9 +40,7 @@
     "appLayoutsHideOtherApps" : {
       "int" : 0
     },
-    "appSpecs" : {
-
-    },
+    "appSpecs" : {},
     "applyGapToEdges" : {
       "int" : 0
     },
@@ -82,9 +80,7 @@
     "contextMenuModifiers" : {
       "int" : 0
     },
-    "contextMenuShortcut" : {
-
-    },
+    "contextMenuShortcut" : {},
     "cornerSnapAreaSize" : {
       "float" : 20
     },
@@ -100,9 +96,7 @@
     "defaultLayoutExclusion" : {
       "int" : 98318
     },
-    "disabledApps" : {
-
-    },
+    "disabledApps" : {},
     "dockDetection" : {
       "int" : 0
     },
@@ -112,9 +106,7 @@
     "doubleClickTitleBar" : {
       "int" : 0
     },
-    "doubleClickTitleBarIgnoredApps" : {
-
-    },
+    "doubleClickTitleBarIgnoredApps" : {},
     "doubleClickTitleBarRestore" : {
       "int" : 0
     },
@@ -145,18 +137,14 @@
     "footprintBorderWidth" : {
       "float" : 2
     },
-    "footprintColor" : {
-
-    },
+    "footprintColor" : {},
     "footprintFade" : {
       "int" : 0
     },
     "gapSize" : {
       "double" : 0
     },
-    "gestures" : {
-
-    },
+    "gestures" : {},
     "hapticFeedbackOnSnap" : {
       "int" : 0
     },
@@ -190,9 +178,7 @@
     "keyboardShortcutsEnabled" : {
       "int" : 0
     },
-    "landscapeSnapAreas" : {
-
-    },
+    "landscapeSnapAreas" : {},
     "launchOnLogin" : {
       "bool" : true
     },
@@ -202,33 +188,23 @@
     "lockstepResizeOnScreenEdge" : {
       "int" : 0
     },
-    "longReticleSpec" : {
-
-    },
+    "longReticleSpec" : {},
     "longshotDist" : {
       "float" : 200
     },
-    "mainReticleSpec" : {
-
-    },
-    "manualSpecs" : {
-
-    },
+    "mainReticleSpec" : {},
+    "manualSpecs" : {},
     "maximizeAcrossDisplays" : {
       "int" : 0
     },
     "menuActionVisibility" : {
       "string" : "{\"120\":{\"shown\":false},\"19\":{\"shown\":false},\"110\":{\"shown\":false},\"3\":{\"shown\":false}}"
     },
-    "menuAppSpecVisibility" : {
-
-    },
+    "menuAppSpecVisibility" : {},
     "menuCategoryVisibility" : {
       "string" : "{\"9\":{\"shownAsSubmenu\":false,\"shown\":false},\"12\":{\"shownAsSubmenu\":false,\"shown\":true},\"11\":{\"shown\":true,\"shownAsSubmenu\":true},\"15\":{\"shownAsSubmenu\":true,\"shown\":true},\"3\":{\"shownAsSubmenu\":true,\"shown\":false},\"10\":{\"shown\":false,\"shownAsSubmenu\":false},\"22\":{\"shownAsSubmenu\":false,\"shown\":false},\"16\":{\"shownAsSubmenu\":true,\"shown\":true}}"
     },
-    "menuCustomSpecVisibility" : {
-
-    },
+    "menuCustomSpecVisibility" : {},
     "minimumWindowHeight" : {
       "float" : 0.1
     },
@@ -286,9 +262,7 @@
     "portraitLeftRightIsTopBottom" : {
       "int" : 0
     },
-    "portraitSnapAreas" : {
-
-    },
+    "portraitSnapAreas" : {},
     "preciseScrollTriggerIncrements" : {
       "float" : 10
     },
@@ -343,9 +317,7 @@
     "safeAreaSize" : {
       "int" : 35
     },
-    "saveLayoutShortcut" : {
-
-    },
+    "saveLayoutShortcut" : {},
     "screenEdgeGapBottom" : {
       "float" : 0
     },
@@ -409,9 +381,7 @@
     "snapModifiers" : {
       "int" : 0
     },
-    "snapPanelActions" : {
-
-    },
+    "snapPanelActions" : {},
     "specifiedHeight" : {
       "float" : 1050
     },
@@ -475,9 +445,7 @@
     "systemWideMouseDown" : {
       "int" : 0
     },
-    "systemWideMouseDownApps" : {
-
-    },
+    "systemWideMouseDownApps" : {},
     "throwFrontmost" : {
       "int" : 0
     },
@@ -490,9 +458,7 @@
     "todo" : {
       "int" : 0
     },
-    "todoApplication" : {
-
-    },
+    "todoApplication" : {},
     "todoMode" : {
       "bool" : false
     },
@@ -502,12 +468,8 @@
     "todoSidebarWidth" : {
       "double" : 400
     },
-    "togggleTodoShortcut" : {
-
-    },
-    "toggleShortcutsShortcut" : {
-
-    },
+    "togggleTodoShortcut" : {},
+    "toggleShortcutsShortcut" : {},
     "traverseSingleScreen" : {
       "int" : 0
     },
@@ -556,6 +518,11 @@
       "keyCode" : 64,
       "modifierFlags" : 131072
     },
+    "bottomCenterNinth" : {
+      "keyCode" : 109,
+      "modifierFlags" : 0,
+      "type" : 0
+    },
     "bottomCenterRightEighth" : {
       "keyCode" : 79,
       "modifierFlags" : 131072
@@ -576,6 +543,11 @@
       "keyCode" : 106,
       "modifierFlags" : 131072
     },
+    "bottomLeftNinth" : {
+      "keyCode" : 101,
+      "modifierFlags" : 0,
+      "type" : 0
+    },
     "bottomLeftSixth" : {
       "keyCode" : 105,
       "modifierFlags" : 131072
@@ -587,6 +559,11 @@
     "bottomRightEighth" : {
       "keyCode" : 80,
       "modifierFlags" : 131072
+    },
+    "bottomRightNinth" : {
+      "keyCode" : 103,
+      "modifierFlags" : 0,
+      "type" : 0
     },
     "bottomRightSixth" : {
       "keyCode" : 113,
@@ -635,6 +612,21 @@
     "maximizeHeight" : {
       "keyCode" : 126,
       "modifierFlags" : 917504
+    },
+    "middleCenterNinth" : {
+      "keyCode" : 109,
+      "modifierFlags" : 131072,
+      "type" : 0
+    },
+    "middleLeftNinth" : {
+      "keyCode" : 101,
+      "modifierFlags" : 131072,
+      "type" : 0
+    },
+    "middleRightNinth" : {
+      "keyCode" : 103,
+      "modifierFlags" : 131072,
+      "type" : 0
     },
     "moveLeft" : {
       "keyCode" : 105,
@@ -704,6 +696,11 @@
       "keyCode" : 64,
       "modifierFlags" : 262144
     },
+    "topCenterNinth" : {
+      "keyCode" : 109,
+      "modifierFlags" : 262144,
+      "type" : 0
+    },
     "topCenterRightEighth" : {
       "keyCode" : 79,
       "modifierFlags" : 262144
@@ -724,6 +721,11 @@
       "keyCode" : 106,
       "modifierFlags" : 262144
     },
+    "topLeftNinth" : {
+      "keyCode" : 101,
+      "modifierFlags" : 262144,
+      "type" : 0
+    },
     "topLeftSixth" : {
       "keyCode" : 105,
       "modifierFlags" : 262144
@@ -735,6 +737,11 @@
     "topRightEighth" : {
       "keyCode" : 80,
       "modifierFlags" : 262144
+    },
+    "topRightNinth" : {
+      "keyCode" : 103,
+      "modifierFlags" : 262144,
+      "type" : 0
     },
     "topRightSixth" : {
       "keyCode" : 113,

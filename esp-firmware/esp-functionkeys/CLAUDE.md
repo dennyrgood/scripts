@@ -76,6 +76,17 @@ reboot; any other boot, including moving the cable, starts in layout 2
 Key/color tables (FKEYS, FKEY_CODES, COL_FILL_HEX, COL_DARK_TEXT) are indexed
 by key set (KEY_SETS = 2), not by layout. GRID is the text, ICONS the icons.
 
+## Ninths and the top-row middle cells (2026-12-11)
+- F9/F10/F11 are the ninths in Rectangle Pro: column = F9/F10/F11, row =
+  Ctrl (top), Shift (middle), plain (bottom). Hammerspoon must NOT bind them.
+- Left half / maximize / right half are sent by the pad directly as
+  Ctrl+Option+Left/Return/Right (layout 1 cells, and the combined layout's
+  top-row cells 3 and 5). This replaces the F9-F11 mentions above.
+- Combined layout, top row: cell 3 = left half, cell 5 = right half (any
+  press length), cell 4 = ninths pop-up (3x3 icons; tap sends and closes,
+  hold LONG_PRESS_MS or more cancels). No long press on these three. Their
+  icons fill the cell to show they act on a plain press.
+
 ## What the grid means
 - Layout 0: column = F-key (F1..F7); row = modifier layer, top to bottom:
   Ctrl+Shift, Ctrl, Shift, Plain (ROW_CTRL[] / ROW_SHIFT[]).

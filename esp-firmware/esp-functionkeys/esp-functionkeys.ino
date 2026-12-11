@@ -271,7 +271,24 @@ static CellCtx CELL_CTX[N_ROWS][N_COLS];
 // key_row (see ROW_CTRL/ROW_SHIFT) plus the F-key for key_col. Held for
 // a few ms rather than an instant press+release, matching how a real
 // physical chord is timed (both keys down together, briefly, then up).
+// Sends one chord: optional Ctrl/Shift/Option plus a key.
+static void send_chord(bool ctrl, bool shift, bool alt, uint8_t key) {
+    if (ctrl)  Keyboard.press(KEY_LEFT_CTRL);
+    if (shift) Keyboard.press(KEY_LEFT_SHIFT);
+    if (alt)   Keyboard.press(KEY_LEFT_ALT);
+    Keyboard.press(key);
+    delay(15);
+    Keyboard.releaseAll();
+}
+
 static void send_keystroke(int key_set, int key_row, int key_col) {
+    // Left half / maximize / right half go straight to Rectangle Pro as
+    // Ctrl+Option+Left/Return/Right: F9-F11 themselves are the ninths now.
+    if (key_set == 1 && key_col >= K_F9) {
+        static const uint8_t HALF_KEYS[3] = {KEY_LEFT_ARROW, KEY_RETURN, KEY_RIGHT_ARROW};
+        send_chord(true, false, true, HALF_KEYS[key_col - K_F9]);
+        return;
+    }
     // Blank cells send too -- no line_count guard on purpose.
     if (ROW_CTRL[key_row])  Keyboard.press(KEY_LEFT_CTRL);
     if (ROW_SHIFT[key_row]) Keyboard.press(KEY_LEFT_SHIFT);
@@ -324,6 +341,13 @@ static void hold_feedback(lv_obj_t *cell, int tier) {
     lv_obj_set_style_border_color(cell, c, 0);
     lv_obj_set_style_border_width(cell, 6, 0);
     lv_obj_set_style_shadow_color(cell, c, 0);
+}
+
+static void show_ninths_async(void *);
+
+// The combined layout's top-row middle cell opens the ninths pop-up.
+static bool is_ninths_cell(const CellCtx *ctx) {
+    return g_layout == COMBO_LAYOUT && ctx->row == 0 && ctx->col == 3;
 }
 
 static void cell_event_cb(lv_event_t *e) {
@@ -383,7 +407,11 @@ static void cell_event_cb(lv_event_t *e) {
                     return;
                 }
             }
-            if (ctx->has_long && held >= LONG_PRESS_MS) {
+            if (is_ninths_cell(ctx)) {
+                lv_async_call(show_ninths_async, nullptr);
+            } else if (g_layout == COMBO_LAYOUT && ctx->row == 0 && (ctx->col == 2 || ctx->col == 4)) {
+                send_keystroke(1, ctx->long_row, ctx->long_col); // left / right half, any press
+            } else if (ctx->has_long && held >= LONG_PRESS_MS) {
                 send_keystroke(1, ctx->long_row, ctx->long_col);
             } else {
                 send_keystroke(ctx->key_set, ctx->key_row, ctx->key_col);
@@ -398,6 +426,7 @@ static void cell_event_cb(lv_event_t *e) {
 #define ICON_LINE 2
 #define SNAP_W    34
 #define SNAP_H    24
+#define NO_TILE   255 // TILE(.., NO_TILE, ..): grid lines only
 
 static void icon_rect(lv_layer_t *layer, lv_draw_rect_dsc_t *dsc, int x, int y, int w, int h) {
     lv_area_t a;
@@ -418,7 +447,8 @@ static void icon_draw_cb(lv_event_t *e) {
     lv_area_t box;
     lv_obj_get_coords(obj, &box);
     const int x0 = box.x1, y0 = box.y1;
-    const int span_w = ICON_W - ICON_LINE, span_h = ICON_H - ICON_LINE;
+    const int w = lv_area_get_width(&box), h = lv_area_get_height(&box);
+    const int span_w = w - ICON_LINE, span_h = h - ICON_LINE;
 
     lv_draw_rect_dsc_t dsc;
     lv_draw_rect_dsc_init(&dsc);
@@ -428,22 +458,22 @@ static void icon_draw_cb(lv_event_t *e) {
     if (!ic->snap) {
         dsc.bg_opa = LV_OPA_60;
         for (int i = 1; i < ic->cols; i++)
-            icon_rect(layer, &dsc, x0 + i * span_w / ic->cols, y0, ICON_LINE, ICON_H);
+            icon_rect(layer, &dsc, x0 + i * span_w / ic->cols, y0, ICON_LINE, h);
         for (int i = 1; i < ic->rows; i++)
-            icon_rect(layer, &dsc, x0, y0 + i * span_h / ic->rows, ICON_W, ICON_LINE);
+            icon_rect(layer, &dsc, x0, y0 + i * span_h / ic->rows, w, ICON_LINE);
     }
 
     // screen outline
     dsc.bg_opa = LV_OPA_COVER;
-    icon_rect(layer, &dsc, x0, y0, ICON_W, ICON_LINE);
-    icon_rect(layer, &dsc, x0, y0 + span_h, ICON_W, ICON_LINE);
-    icon_rect(layer, &dsc, x0, y0, ICON_LINE, ICON_H);
-    icon_rect(layer, &dsc, x0 + span_w, y0, ICON_LINE, ICON_H);
+    icon_rect(layer, &dsc, x0, y0, w, ICON_LINE);
+    icon_rect(layer, &dsc, x0, y0 + span_h, w, ICON_LINE);
+    icon_rect(layer, &dsc, x0, y0, ICON_LINE, h);
+    icon_rect(layer, &dsc, x0 + span_w, y0, ICON_LINE, h);
 
     if (ic->snap) {
-        icon_rect(layer, &dsc, x0 + ic->c * (ICON_W - SNAP_W) / 2,
-                  y0 + ic->r * (ICON_H - SNAP_H) / 2, SNAP_W, SNAP_H);
-    } else {
+        icon_rect(layer, &dsc, x0 + ic->c * (w - SNAP_W) / 2,
+                  y0 + ic->r * (h - SNAP_H) / 2, SNAP_W, SNAP_H);
+    } else if (ic->c != NO_TILE) {
         const int left = ic->c * span_w / ic->cols, right  = (ic->c + 1) * span_w / ic->cols;
         const int top  = ic->r * span_h / ic->rows, bottom = (ic->r + 1) * span_h / ic->rows;
         icon_rect(layer, &dsc, x0 + left, y0 + top,
@@ -477,6 +507,7 @@ static void build_ui(void) {
     for (int row = 0; row < N_ROWS; row++) {
         for (int col = 0; col < N_COLS; col++) {
             const bool combo = (g_layout == COMBO_LAYOUT);
+            static const IconSpec NINTHS_ICON = TILE(3, K_F10, 3, 3, NO_TILE, 0);
             const bool icons = (g_layout == ICON_LAYOUT) || combo;
             const CellSpec &spec = GRID[row][col]; // text (layouts 0 and 2)
             // Short-press keystroke: by position, except on layout 1.
@@ -529,8 +560,14 @@ static void build_ui(void) {
                 lv_obj_clear_flag(content, LV_OBJ_FLAG_CLICKABLE);
                 lv_obj_clear_flag(content, LV_OBJ_FLAG_SCROLLABLE);
                 lv_obj_align(content, LV_ALIGN_TOP_MID, 0, combo ? 2 : 8);
+                // The combined layout's top-row middle three act on a plain
+                // press, unlike the rest: their icons fill the cell to show it.
+                if (combo && row == 0 && col >= 2 && col <= 4) {
+                    lv_obj_set_size(content, LV_PCT(100), LV_PCT(100));
+                    lv_obj_center(content);
+                }
                 lv_obj_add_event_cb(content, icon_draw_cb, LV_EVENT_DRAW_MAIN,
-                                    (void *)&ICONS[row][col]);
+                                    (void *)((combo && row == 0 && col == 3) ? &NINTHS_ICON : &ICONS[row][col]));
                 if (combo && spec.line_count > 0) {
                     // Layout 0's label on one line under the icon.
                     char buf[40];
@@ -612,13 +649,98 @@ static void build_ui(void) {
             CELL_CTX[row][col].key_set = key_set;
             CELL_CTX[row][col].key_row = key_row;
             CELL_CTX[row][col].key_col = key_col;
-            CELL_CTX[row][col].has_long = combo;
+            CELL_CTX[row][col].has_long = combo && !(row == 0 && col >= 2 && col <= 4);
             CELL_CTX[row][col].long_row = ICONS[row][col].key_row;
             CELL_CTX[row][col].long_col = ICONS[row][col].key_col;
             lv_obj_add_event_cb(cell, cell_event_cb, LV_EVENT_PRESSED, &CELL_CTX[row][col]);
             lv_obj_add_event_cb(cell, cell_event_cb, LV_EVENT_PRESSING, &CELL_CTX[row][col]);
             lv_obj_add_event_cb(cell, cell_event_cb, LV_EVENT_RELEASED, &CELL_CTX[row][col]);
             lv_obj_add_event_cb(cell, cell_event_cb, LV_EVENT_PRESS_LOST, &CELL_CTX[row][col]);
+        }
+    }
+}
+
+// ---- Ninths pop-up (combined layout) ----
+// A full-screen 3x3. Tap a square: sends that ninth and closes. Hold a square
+// LONG_PRESS_MS or more: closes without sending. Column = F9/F10/F11; row =
+// Ctrl (top), Shift (middle), plain (bottom).
+static const IconSpec NINTH_ICONS[3][3] = {
+    {TILE(1, K_F9, 3, 3, 0, 0), TILE(1, K_F10, 3, 3, 1, 0), TILE(1, K_F11, 3, 3, 2, 0)},
+    {TILE(2, K_F9, 3, 3, 0, 1), TILE(2, K_F10, 3, 3, 1, 1), TILE(2, K_F11, 3, 3, 2, 1)},
+    {TILE(3, K_F9, 3, 3, 0, 2), TILE(3, K_F10, 3, 3, 1, 2), TILE(3, K_F11, 3, 3, 2, 2)},
+};
+
+static void ninth_event_cb(lv_event_t *e) {
+    lv_obj_t *cell = (lv_obj_t *)lv_event_get_target(e);
+    lv_event_code_t code = lv_event_get_code(e);
+    const IconSpec *ic = (const IconSpec *)lv_event_get_user_data(e);
+    if (code == LV_EVENT_PRESSED) {
+        g_press_ms = millis();
+        lv_obj_set_style_border_width(cell, 6, 0);
+    } else if (code == LV_EVENT_PRESSING) {
+        if (millis() - g_press_ms >= LONG_PRESS_MS)
+            lv_obj_set_style_border_color(cell, lv_color_hex(0xFF3B30), 0); // release = cancel
+    } else if (code == LV_EVENT_RELEASED) {
+        if (millis() - g_press_ms < LONG_PRESS_MS) {
+            send_chord(ROW_CTRL[ic->key_row], ROW_SHIFT[ic->key_row], false,
+                       FKEY_CODES[1][ic->key_col]);
+        }
+        lv_async_call(rebuild_ui_async, nullptr);
+    } else if (code == LV_EVENT_PRESS_LOST) {
+        lv_obj_set_style_border_width(cell, 2, 0);
+    }
+}
+
+static void show_ninths_async(void *) {
+    lv_obj_t *scr = lv_scr_act();
+    lv_obj_clean(scr);
+
+    static lv_coord_t dsc[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+    lv_obj_t *grid = lv_obj_create(scr);
+    lv_obj_set_size(grid, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_grid_dsc_array(grid, dsc, dsc);
+    lv_obj_set_style_bg_opa(grid, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(grid, 0, 0);
+    lv_obj_set_style_pad_all(grid, 0, 0);
+    lv_obj_set_style_pad_gap(grid, 6, 0);
+    lv_obj_clear_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_color_t fill = lv_color_hex(COL_FILL_HEX[1][K_F10]);
+    lv_color_t brd  = lv_color_mix(lv_color_white(), fill, 60);
+    lv_color_t txt  = lv_color_white();
+    if (g_theme != THEME_COLOR) {
+        const MonoPalette &pal = MONO_PALETTES[g_theme];
+        fill = lv_color_hex(pal.cell);
+        brd  = lv_color_hex(pal.border);
+        txt  = lv_color_hex(pal.text);
+    }
+
+    for (int row = 0; row < 3; row++) {
+        for (int col = 0; col < 3; col++) {
+            const IconSpec *ic = &NINTH_ICONS[row][col];
+            lv_obj_t *cell = lv_obj_create(grid);
+            lv_obj_set_grid_cell(cell, LV_GRID_ALIGN_STRETCH, col, 1, LV_GRID_ALIGN_STRETCH, row, 1);
+            lv_obj_set_style_bg_color(cell, fill, 0);
+            lv_obj_set_style_bg_opa(cell, LV_OPA_COVER, 0);
+            lv_obj_set_style_border_color(cell, brd, 0);
+            lv_obj_set_style_border_width(cell, 2, 0);
+            lv_obj_set_style_radius(cell, 8, 0);
+            lv_obj_set_style_pad_all(cell, 0, 0);
+            lv_obj_clear_flag(cell, LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_add_flag(cell, LV_OBJ_FLAG_CLICKABLE);
+
+            lv_obj_t *icon = lv_obj_create(cell);
+            lv_obj_remove_style_all(icon);
+            lv_obj_set_size(icon, 152, 98);
+            lv_obj_set_style_text_color(icon, txt, 0);
+            lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_center(icon);
+            lv_obj_add_event_cb(icon, icon_draw_cb, LV_EVENT_DRAW_MAIN, (void *)ic);
+
+            lv_obj_add_event_cb(cell, ninth_event_cb, LV_EVENT_PRESSED, (void *)ic);
+            lv_obj_add_event_cb(cell, ninth_event_cb, LV_EVENT_PRESSING, (void *)ic);
+            lv_obj_add_event_cb(cell, ninth_event_cb, LV_EVENT_RELEASED, (void *)ic);
+            lv_obj_add_event_cb(cell, ninth_event_cb, LV_EVENT_PRESS_LOST, (void *)ic);
         }
     }
 }
