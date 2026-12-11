@@ -345,14 +345,27 @@ def _record_frame13_battery(mv):
         print(f"[wall_server] battery record failed: {e}", flush=True)
 
 
+def _frame13_dir():
+    """The library being shown: 0 is the OneDrive folder, 1 the Immich
+    favorites (frame13_immich.py). kick.frame -lib writes the choice."""
+    try:
+        with open(os.path.join(FRAME13_DIR, "library")) as f:
+            if f.read().strip() == "1":
+                return os.path.join(FRAME13_DIR, "lib1")
+    except OSError:
+        pass
+    return FRAME13_DIR
+
+
 def _frame13(go, remote=False):
     """go: auto (timer: advance unless held), next, prev, hold (toggle), or
     anything else to look without moving. remote: from kick.frame, not the board,
     so the board's next timer or RESET shows that picture instead of moving on.
     Returns (frame bytes, held)."""
-    frames = os.path.join(FRAME13_DIR, "frames")
-    state_file = os.path.join(FRAME13_DIR, "state.json")
     with _frame13_lock:
+        library = _frame13_dir()
+        frames = os.path.join(library, "frames")
+        state_file = os.path.join(library, "state.json")
         try:
             names = {n for n in os.listdir(frames) if n.endswith(".bin")}
         except OSError:

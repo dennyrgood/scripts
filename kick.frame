@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # kick.frame -- the 13.3" photo frame, from FleetDev. Same numbers as its keys.
-#   kick.frame      collect new photos from OneDrive now
+#   kick.frame      collect new photos from OneDrive and Immich now
+#   kick.frame -lib [0|1]         which library is showing, or switch:
+#                                 0 OneDrive folder, 1 Immich favorites
 #   kick.frame -1   hold / resume the hourly changes (toggles)
 #   kick.frame -hold | -resume    the same, one way only
 #   kick.frame -2 | -prev         previous picture
@@ -8,11 +10,32 @@
 #   kick.frame -list              the queue, and where you are in it
 # The board is asleep: after -2 or -3, press RESET on it (or wait for the hourly
 # change) to see the picture. See wall-image/README.md.
-state="$HOME/spectra6-frame/state.json"
+root="$HOME/spectra6-frame"
+lib=$(cat "$root/library" 2>/dev/null || echo 0)
+dirs=("$root" "$root/lib1")
+names=("OneDrive folder" "Immich favorites")
+
+if [ "${1:-}" = -lib ]; then
+    case "${2:-}" in
+        "") ;;
+        0|1)
+            ls "${dirs[$2]}"/frames/*.bin >/dev/null 2>&1 ||
+                { echo "Library$2 has no pictures yet" >&2; exit 1; }
+            echo "$2" > "$root/library"
+            lib=$2 ;;
+        *) echo "usage: kick.frame -lib [0|1]" >&2; exit 1 ;;
+    esac
+    set -- "$lib" "${2:-}"
+    echo "Library$lib (${names[$lib]}), $(ls "${dirs[$lib]}"/frames/*.bin | wc -l | tr -d ' ') pictures"
+    [ -n "$2" ] && echo "Press RESET on the frame to show one now."
+    exit 0
+fi
+state="${dirs[$lib]}/state.json"
 current() { python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$state" "$1"; }
 
 case "${1:-}" in
-    "") exec launchctl kickstart "gui/$(id -u)/com.dennis.wall-frame13-sync" ;;
+    "") for job in sync immich; do launchctl kickstart "gui/$(id -u)/com.dennis.wall-frame13-$job"; done
+        exit ;;
     -1) go=hold ;;
     -hold)   go=hold; [ "$(current held)" = True ] && go=look ;;
     -resume) go=hold; [ "$(current held)" = False ] && go=look ;;
@@ -31,7 +54,7 @@ PY
     ;;
     -2|-prev) go=prev ;;
     -3|-next) go=next ;;
-    *)  echo "usage: kick.frame [-1 | -hold | -resume | -2 | -prev | -3 | -next | -list]" >&2; exit 1 ;;
+    *)  echo "usage: kick.frame [-lib [0|1] | -1 | -hold | -resume | -2 | -prev | -3 | -next | -list]" >&2; exit 1 ;;
 esac
 headers=$(curl -sf -m 10 -D - -o /dev/null "http://127.0.0.1:8099/frame13/frame.hash?go=$go&remote=1") ||
     { echo "no answer from wall-server (is this FleetDev?)" >&2; exit 1; }

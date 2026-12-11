@@ -168,3 +168,16 @@ changes; keys wake it).
 - From FleetDev: `kick.frame` collects new photos; `-1` hold/resume, `-2`
   previous, `-3` next (shown after RESET or at the next hourly change).
   Also `-hold`, `-resume`, `-next`, `-prev`, and `-list` to see the queue.
+
+### Libraries
+
+`kick.frame -lib 0` shows the OneDrive folder (above), `-lib 1` the Immich
+favorites; `-lib` alone says which. Each keeps its own queue and position, and
+`-next`, `-prev`, `-hold`, `-list` act on the one showing. A switch appears at
+the board's next check-in or after RESET.
+
+Library1 is filled hourly by `frame13_immich.py` (LaunchAgent
+`com.dennis.wall-frame13-immich`) into `~/spectra6-frame/lib1/`: portraits
+paired side by side, landscapes cropped around faces, no outpainting. It needs
+an Immich API key (`asset.read`, `asset.view`) in
+`~/.config/frame13/immich.key`. Log: `~/Library/Logs/wall_frame13_immich.log`.
