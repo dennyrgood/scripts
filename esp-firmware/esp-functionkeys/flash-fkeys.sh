@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# flash-fkeys.sh -- compile and upload esp-functionkeys to ESP#2
+# flash-fkeys.sh -- compile and upload esp-functionkeys to ESP#1 or ESP#2
 # (Waveshare ESP32-S3-Touch-LCD-7).
 # Usage: ./flash-fkeys.sh [/dev/cu.usbmodemXXXX]
+# With no argument it flashes whichever pad's UART1 port is plugged in.
 #
 # Flashes ONLY through the UART1 connector (USB-serial chip, auto-reset
 # works, no BOOT/RESET needed). The native USB connector is the keyboard
@@ -16,15 +17,31 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-UART1_PORT=/dev/cu.usbmodem5B5E0664711   # flash here
-USB_PORT=/dev/cu.usbmodem1CDBD443C58C2   # keyboard mode, never flash here
+UART1_PORT_ESP1=/dev/cu.usbmodem5B5E0656511  # ESP#1, flash here
+UART1_PORT_ESP2=/dev/cu.usbmodem5B5E0664711  # ESP#2, flash here
 USB_PORT_ESP1=/dev/cu.usbmodem1CDBD443B9CC2  # ESP#1 keyboard mode, never flash here
-# ESP#1 UART1 (/dev/cu.usbmodem5B5E0656511) is allowed too: that board is
-# reflashed between fleet wall and function keys as needed.
+USB_PORT_ESP2=/dev/cu.usbmodem1CDBD443C58C2  # ESP#2 keyboard mode, never flash here
 
-PORT="${1:-$UART1_PORT}"
+PORT="${1:-}"
+if [ -z "$PORT" ]; then
+  if [ -e "$UART1_PORT_ESP1" ] && [ -e "$UART1_PORT_ESP2" ]; then
+    echo "Both pads are on UART1. Say which one:"
+    echo "  ESP#1: $0 $UART1_PORT_ESP1"
+    echo "  ESP#2: $0 $UART1_PORT_ESP2"
+    exit 1
+  elif [ -e "$UART1_PORT_ESP1" ]; then
+    PORT="$UART1_PORT_ESP1"
+  elif [ -e "$UART1_PORT_ESP2" ]; then
+    PORT="$UART1_PORT_ESP2"
+  else
+    echo "No pad found on UART1. Move the cable to the UART1 connector."
+    echo "Ports present now:"
+    ls /dev/cu.usbmodem* 2>/dev/null || echo "  (none)"
+    exit 1
+  fi
+fi
 
-if [ "$PORT" = "$USB_PORT" ] || [ "$PORT" = "$USB_PORT_ESP1" ]; then
+if [ "$PORT" = "$USB_PORT_ESP2" ] || [ "$PORT" = "$USB_PORT_ESP1" ]; then
   echo "Refusing: $PORT is the native USB (keyboard) connector."
   echo "Move the cable to UART1 and run again."
   exit 1

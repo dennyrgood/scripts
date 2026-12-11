@@ -250,12 +250,13 @@ connector is currently in use.
 - Command (from this directory):
   arduino-cli compile --upload -p /dev/cu.usbmodem5B5E0664711 \
     --fqbn "esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB,USBMode=default,CDCOnBoot=cdc" .
-  (./flash-fkeys.sh does the same: it defaults to the UART1 port, has
-  no BOOT/RESET prompt, and refuses both boards' native USB ports.)
+  (./flash-fkeys.sh does the same for either pad: with no argument it
+  picks whichever pad's UART1 port is plugged in, has no BOOT/RESET
+  prompt, and refuses both boards' native USB ports.)
 - ESP#1 (UART1 port /dev/cu.usbmodem5B5E0656511) is the former fleet wall
   board. Since 2026-12-01 it is a second function-key pad running this same
   firmware (wall and photo duties moved to new devices, so it is not expected
-  to go back). Flash it with: ./flash-fkeys.sh /dev/cu.usbmodem5B5E0656511
+  to go back). Flash it with: ./flash-fkeys.sh
   Its native USB (keyboard) port is /dev/cu.usbmodem1CDBD443B9CC2 (confirmed
   2026-12-01 by unplugging it; the script refuses it).
   The old wall source is still in ../fleet_wall_image/ (it uses the default
@@ -283,4 +284,4 @@ Not covered by the script:
 - Hammerspoon ~/.hammerspoon/init.lua (the key-to-action mapping).
 If a change builds on fd but not on mb2, check those first.
 To keep both pads the same, flash each one after a pull: ./flash-fkeys.sh
-for ESP#2, ./flash-fkeys.sh /dev/cu.usbmodem5B5E0656511 for ESP#1.
+with that pad's cable in UART1.
