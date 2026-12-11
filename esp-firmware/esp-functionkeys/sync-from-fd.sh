@@ -14,7 +14,7 @@ LIBS="$HOME/Documents/Arduino/libraries"
 CHECK=0
 [ "${1:-}" = "--check" ] && CHECK=1
 
-if [ "$(hostname -s)" = "$FD" ]; then
+if [ "$(hostname -s | tr '[:upper:]' '[:lower:]')" = "$FD" ]; then
   echo "This is fd itself; nothing to sync."; exit 0
 fi
 if ! ssh -o ConnectTimeout=8 -o BatchMode=yes "$FD" true 2>/dev/null; then
@@ -56,4 +56,4 @@ else
 fi
 
 [ $CHECK -eq 1 ] && echo "(--check: nothing changed)"
-echo "Next: ./flash-fkeys.sh"
+echo "Sync done."

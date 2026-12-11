@@ -3,6 +3,8 @@
 # (Waveshare ESP32-S3-Touch-LCD-7).
 # Usage: ./flash-fkeys.sh [/dev/cu.usbmodemXXXX]
 # With no argument it flashes whichever pad's UART1 port is plugged in.
+# On any Mac but fd it first runs git pull and ./sync-from-fd.sh, so this is
+# the only command needed there.
 #
 # Flashes ONLY through the UART1 connector (USB-serial chip, auto-reset
 # works, no BOOT/RESET needed). The native USB connector is the keyboard
@@ -16,6 +18,15 @@
 # alongside HID as one composite USB device.
 set -euo pipefail
 cd "$(dirname "$0")"
+
+if [ "$(hostname -s | tr '[:upper:]' '[:lower:]')" != fleetdev ]; then
+  if [ -z "${FKEYS_PULLED:-}" ]; then
+    git pull --ff-only || echo "WARNING: git pull failed; flashing the code already here."
+    # Restart so a freshly pulled copy of this script is the one that runs.
+    FKEYS_PULLED=1 exec bash "./$(basename "$0")" "$@"
+  fi
+  ./sync-from-fd.sh || echo "WARNING: sync from fd failed; using local libraries and core."
+fi
 
 UART1_PORT_ESP1=/dev/cu.usbmodem5B5E0656511  # ESP#1, flash here
 UART1_PORT_ESP2=/dev/cu.usbmodem5B5E0664711  # ESP#2, flash here

@@ -272,8 +272,8 @@ fd (FleetDev) is the master copy where the firmware is developed. mb2
 arduino-cli (Homebrew), core esp32:esp32@3.3.11 (same as fd), and a copy of
 fd's ~/Documents/Arduino/libraries (same pinned versions plus the custom
 lv_conf.h).
-Workflow: edit on fd, commit and push; on mb2 pull, ./sync-from-fd.sh,
-then ./flash-fkeys.sh.
+Workflow: edit on fd, commit and push; on mb2 run ./flash-fkeys.sh. It does
+git pull and ./sync-from-fd.sh itself before flashing.
 Git carries only this sketch folder. These do NOT come across with a pull:
 - Libraries and lv_conf.h (~/Documents/Arduino/libraries).
 - The ESP32 core version.
@@ -283,5 +283,5 @@ version if they differ. --check reports only. Needs ssh to fleetdev.
 Not covered by the script:
 - Hammerspoon ~/.hammerspoon/init.lua (the key-to-action mapping).
 If a change builds on fd but not on mb2, check those first.
-To keep both pads the same, flash each one after a pull: ./flash-fkeys.sh
-with that pad's cable in UART1.
+To keep both pads the same, run ./flash-fkeys.sh for each one with that
+pad's cable in UART1.
