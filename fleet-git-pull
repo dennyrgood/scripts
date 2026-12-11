@@ -73,7 +73,7 @@ resolve_hosts() {
       ib) lc=imagebeast ;; mb2) lc=denniss-2nd-macbook-air ;; mb) lc=denniss-macbook-air ;;
       mmm) lc=mathes-mac-mini ;; mgc) lc=macminigc ;; nas) lc=fleetnas ;; rws) lc=remotews ;;
       s3g) lc=surface3-gc ;; tb) lc=travelbeast ;; wbu) lc=workbenchunix ;;
-      pi400) lc=spuiraspberry ;;
+      pi400) lc=spuiraspberry ;; fd) lc=fleetdev ;; 9046) lc=9046unix ;;
     esac
     found=0
     case "$lc" in windows) lc=win ;; macos) lc=mac ;; esac
