@@ -330,6 +330,8 @@ def _record_board(headers, ip):
 # FRAME13_DIR/frames; this picks which one the board gets.
 FRAME13_DIR = os.path.expanduser("~/spectra6-frame")
 FRAME13_PERIOD_S = 3600  # how often the picture changes
+# no changes from the first hour up to the second (local time): asleep
+FRAME13_QUIET_HOURS = (0, 8)
 FRAME13_BYTES = 1200 * 1600 // 2
 _frame13_lock = threading.Lock()
 
@@ -343,6 +345,21 @@ def _record_frame13_battery(mv):
             f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {mv}\n")
     except OSError as e:
         print(f"[wall_server] battery record failed: {e}", flush=True)
+
+
+def _frame13_sleep_s(now=None):
+    """Seconds the board sleeps. A change that would land in the quiet hours is
+    put off until they end; a key press or RESET still works."""
+    now = now or time.time()
+    first, last = FRAME13_QUIET_HOURS
+    if first <= time.localtime(now + FRAME13_PERIOD_S).tm_hour < last:
+        t = time.localtime(now)
+        for day in range(2):
+            # mktime normalises the day overflow and applies that date's DST
+            wake = time.mktime((t.tm_year, t.tm_mon, t.tm_mday + day, last, 0, 0, 0, 0, -1))
+            if wake > now + FRAME13_PERIOD_S - 3600:
+                return int(wake - now)
+    return FRAME13_PERIOD_S
 
 
 def _frame13_dir():
@@ -454,7 +471,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(503, b"no frame")
             elif url.path == "/frame13/frame.hash":
                 self._send(200, f"{zlib.crc32(data):08x}".encode(), "text/plain",
-                           {"X-Sleep-Seconds": str(FRAME13_PERIOD_S), "X-Held": str(int(held))})
+                           {"X-Sleep-Seconds": str(_frame13_sleep_s()), "X-Held": str(int(held))})
             elif url.path == "/frame13/frame.bin":
                 self._send(200, data, "application/octet-stream")
             else:

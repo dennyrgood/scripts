@@ -169,6 +169,10 @@ changes; keys wake it).
   previous, `-3` next (shown after RESET or at the next hourly change).
   Also `-hold`, `-resume`, `-next`, `-prev`, and `-list` to see the queue.
 
+The frame does not change between midnight and 08:00 (`FRAME13_QUIET_HOURS` in
+`wall_server.py`): the last check-in before midnight puts the next one off until
+08:00. Keys and RESET still work.
+
 ### Libraries
 
 `kick.frame -lib 0` shows the OneDrive folder (above), `-lib 1` the Immich
