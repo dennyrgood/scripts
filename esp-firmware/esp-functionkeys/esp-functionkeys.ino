@@ -408,7 +408,10 @@ static void cell_event_cb(lv_event_t *e) {
                 }
             }
             if (is_ninths_cell(ctx)) {
-                lv_async_call(show_ninths_async, nullptr);
+                if (held >= LONG_PRESS_MS)
+                    send_chord(true, true, false, FKEY_CODES[1][K_F10]); // Ctrl+Shift+F10
+                else
+                    lv_async_call(show_ninths_async, nullptr);
             } else if (g_layout == COMBO_LAYOUT && ctx->row == 0 && (ctx->col == 2 || ctx->col == 4)) {
                 send_keystroke(1, ctx->long_row, ctx->long_col); // left / right half, any press
             } else if (ctx->has_long && held >= LONG_PRESS_MS) {
@@ -649,7 +652,7 @@ static void build_ui(void) {
             CELL_CTX[row][col].key_set = key_set;
             CELL_CTX[row][col].key_row = key_row;
             CELL_CTX[row][col].key_col = key_col;
-            CELL_CTX[row][col].has_long = combo && !(row == 0 && col >= 2 && col <= 4);
+            CELL_CTX[row][col].has_long = combo && !(row == 0 && (col == 2 || col == 4));
             CELL_CTX[row][col].long_row = ICONS[row][col].key_row;
             CELL_CTX[row][col].long_col = ICONS[row][col].key_col;
             lv_obj_add_event_cb(cell, cell_event_cb, LV_EVENT_PRESSED, &CELL_CTX[row][col]);

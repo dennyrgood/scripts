@@ -1,0 +1,108 @@
+Key,Modifier,Action,Handled by,Where it lives
+F1,plain,Shottr: area grab,Hammerspoon,ESP pad (layout 0)
+F1,shift,Shottr: delayed grab (3s),Hammerspoon,ESP pad (layout 0)
+F1,opt,Same as F13: Left third,Hammerspoon (Option swap),any keyboard
+F1,opt+shift,Same as F13 shift: Sixth: bottom-left,Hammerspoon (Option swap),any keyboard
+F1,opt+ctrl,Same as F13 ctrl: Sixth: top-left,Hammerspoon (Option swap),any keyboard
+F1,opt+ctrl+shift,Same as F13 ctrl+shift: Snap left,Hammerspoon (Option swap),any keyboard
+F2,plain,Shottr: fullscreen grab,Hammerspoon,ESP pad (layout 0)
+F2,shift,Shottr: scrolling grab,Hammerspoon,ESP pad (layout 0)
+F2,opt,Same as F14: Center third,Hammerspoon (Option swap),any keyboard
+F2,opt+shift,Same as F14 shift: Sixth: bottom-center,Hammerspoon (Option swap),any keyboard
+F2,opt+ctrl,Same as F14 ctrl: Sixth: top-center,Hammerspoon (Option swap),any keyboard
+F2,opt+ctrl+shift,Same as F14 ctrl+shift: Snap up,Hammerspoon (Option swap),any keyboard
+F3,plain,Terminal: cycle windows (launch if not running),Hammerspoon,ESP pad (layout 0)
+F3,shift,Terminal: new window,Hammerspoon,ESP pad (layout 0)
+F3,opt,Same as F15: Right third,Hammerspoon (Option swap),any keyboard
+F3,opt+shift,Same as F15 shift: Sixth: bottom-right,Hammerspoon (Option swap),any keyboard
+F3,opt+ctrl,Same as F15 ctrl: Sixth: top-right,Hammerspoon (Option swap),any keyboard
+F3,opt+ctrl+shift,Same as F15 ctrl+shift: Snap right,Hammerspoon (Option swap),any keyboard
+F4,plain,iTerm: cycle windows,Hammerspoon,ESP pad (layout 0)
+F4,shift,iTerm: new window,Hammerspoon,ESP pad (layout 0)
+F4,opt,Same as F16: Quarter: top-left,Hammerspoon (Option swap),any keyboard
+F4,opt+shift,Same as F16 shift: Eighth: bottom-left,Hammerspoon (Option swap),any keyboard
+F4,opt+ctrl,Same as F16 ctrl: Eighth: top-left,Hammerspoon (Option swap),any keyboard
+F4,opt+ctrl+shift,Same as F16 ctrl+shift: Snap top-left,Hammerspoon (Option swap),any keyboard
+F5,plain,Finder: cycle windows,Hammerspoon,ESP pad (layout 0)
+F5,shift,Finder: new window,Hammerspoon,ESP pad (layout 0)
+F5,ctrl,iTerm: new window cd'd to selected Finder folder,Hammerspoon,ESP pad (layout 0)
+F5,opt,Same as F17: Quarter: top-right,Hammerspoon (Option swap),any keyboard
+F5,opt+shift,Same as F17 shift: Eighth: bottom-center-left,Hammerspoon (Option swap),any keyboard
+F5,opt+ctrl,Same as F17 ctrl: Eighth: top-center-left,Hammerspoon (Option swap),any keyboard
+F5,opt+ctrl+shift,Same as F17 ctrl+shift: Snap top-right,Hammerspoon (Option swap),any keyboard
+F6,plain,Window: maximize / restore toggle,Hammerspoon,ESP pad (layout 0)
+F6,shift,Window: minimize (stacked),Hammerspoon,ESP pad (layout 0)
+F6,ctrl,Window: un-minimize most recent,Hammerspoon,ESP pad (layout 0)
+F6,opt,Same as F18: Quarter: bottom-left,Hammerspoon (Option swap),any keyboard
+F6,opt+shift,Same as F18 shift: Eighth: bottom-center-right,Hammerspoon (Option swap),any keyboard
+F6,opt+ctrl,Same as F18 ctrl: Eighth: top-center-right,Hammerspoon (Option swap),any keyboard
+F6,opt+ctrl+shift,Same as F18 ctrl+shift: Snap bottom-left,Hammerspoon (Option swap),any keyboard
+F7,plain,Window: move to other screen,Hammerspoon,ESP pad (layout 0)
+F7,shift,Firefox: tear tab to new window on other screen,Hammerspoon,ESP pad (layout 0)
+F7,ctrl,Jump Desktop: cycle windows,Hammerspoon,ESP pad (layout 0)
+F7,ctrl+shift,Jump Desktop: Computers list,Hammerspoon,ESP pad (layout 0)
+F7,opt,Same as F19: Quarter: bottom-right,Hammerspoon (Option swap),any keyboard
+F7,opt+shift,Same as F19 shift: Eighth: bottom-right,Hammerspoon (Option swap),any keyboard
+F7,opt+ctrl,Same as F19 ctrl: Eighth: top-right,Hammerspoon (Option swap),any keyboard
+F7,opt+ctrl+shift,Same as F19 ctrl+shift: Snap bottom-right,Hammerspoon (Option swap),any keyboard
+F8,plain,Firefox: cycle windows,Hammerspoon,laptop keyboard
+F8,shift,Firefox: new window,Hammerspoon,laptop keyboard
+F9,plain,Ninth: bottom left,Rectangle Pro,laptop keyboard
+F9,shift,Ninth: middle left,Rectangle Pro,laptop keyboard
+F9,ctrl,Ninth: top left,Rectangle Pro,laptop keyboard
+F10,plain,Ninth: bottom center,Rectangle Pro,laptop keyboard
+F10,shift,Ninth: middle center,Rectangle Pro,laptop keyboard
+F10,ctrl,Ninth: top center,Rectangle Pro,laptop keyboard
+F11,plain,Ninth: bottom right,Rectangle Pro,laptop keyboard
+F11,shift,Ninth: middle right,Rectangle Pro,laptop keyboard
+F11,ctrl,Ninth: top right,Rectangle Pro,laptop keyboard
+F12,plain,Type Keychain secret: pat,Hammerspoon,laptop keyboard
+F12,shift,Type Keychain secret: ug,Hammerspoon,laptop keyboard
+F12,ctrl,Type Keychain secret: live,Hammerspoon,laptop keyboard
+F12,ctrl+shift,Type Keychain secret: email,Hammerspoon,laptop keyboard
+F13,plain,Left third (Hammerspoon sends Ctrl+Opt+D),Hammerspoon -> Rectangle Pro,extended keyboard / pad layout 1
+F13,shift,Sixth: bottom-left,Rectangle Pro,extended keyboard / pad layout 1
+F13,ctrl,Sixth: top-left,Rectangle Pro,extended keyboard / pad layout 1
+F13,ctrl+shift,Snap left,Rectangle Pro,extended keyboard / pad layout 1
+F13,opt,Same as F1: Shottr: area grab,Hammerspoon (Option swap),any keyboard
+F13,opt+shift,Same as F1 shift: Shottr: delayed grab (3s),Hammerspoon (Option swap),any keyboard
+F14,plain,Center third (Hammerspoon sends Ctrl+Opt+F),Hammerspoon -> Rectangle Pro,extended keyboard / pad layout 1
+F14,shift,Sixth: bottom-center,Rectangle Pro,extended keyboard / pad layout 1
+F14,ctrl,Sixth: top-center,Rectangle Pro,extended keyboard / pad layout 1
+F14,ctrl+shift,Snap up,Rectangle Pro,extended keyboard / pad layout 1
+F14,opt,Same as F2: Shottr: fullscreen grab,Hammerspoon (Option swap),any keyboard
+F14,opt+shift,Same as F2 shift: Shottr: scrolling grab,Hammerspoon (Option swap),any keyboard
+F15,plain,Right third (Hammerspoon sends Ctrl+Opt+G),Hammerspoon -> Rectangle Pro,extended keyboard / pad layout 1
+F15,shift,Sixth: bottom-right,Rectangle Pro,extended keyboard / pad layout 1
+F15,ctrl,Sixth: top-right,Rectangle Pro,extended keyboard / pad layout 1
+F15,ctrl+shift,Snap right,Rectangle Pro,extended keyboard / pad layout 1
+F15,opt,Same as F3: Terminal: cycle windows (launch if not running),Hammerspoon (Option swap),any keyboard
+F15,opt+shift,Same as F3 shift: Terminal: new window,Hammerspoon (Option swap),any keyboard
+F16,plain,Quarter: top-left (Hammerspoon sends Ctrl+Opt+U),Hammerspoon -> Rectangle Pro,extended keyboard / pad layout 1
+F16,shift,Eighth: bottom-left,Rectangle Pro,extended keyboard / pad layout 1
+F16,ctrl,Eighth: top-left,Rectangle Pro,extended keyboard / pad layout 1
+F16,ctrl+shift,Snap top-left,Rectangle Pro,extended keyboard / pad layout 1
+F16,opt,Same as F4: iTerm: cycle windows,Hammerspoon (Option swap),any keyboard
+F16,opt+shift,Same as F4 shift: iTerm: new window,Hammerspoon (Option swap),any keyboard
+F17,plain,Quarter: top-right (Hammerspoon sends Ctrl+Opt+I),Hammerspoon -> Rectangle Pro,extended keyboard / pad layout 1
+F17,shift,Eighth: bottom-center-left,Rectangle Pro,extended keyboard / pad layout 1
+F17,ctrl,Eighth: top-center-left,Rectangle Pro,extended keyboard / pad layout 1
+F17,ctrl+shift,Snap top-right,Rectangle Pro,extended keyboard / pad layout 1
+F17,opt,Same as F5: Finder: cycle windows,Hammerspoon (Option swap),any keyboard
+F17,opt+shift,Same as F5 shift: Finder: new window,Hammerspoon (Option swap),any keyboard
+F17,opt+ctrl,Same as F5 ctrl: iTerm: new window cd'd to selected Finder folder,Hammerspoon (Option swap),any keyboard
+F18,plain,Quarter: bottom-left (Hammerspoon sends Ctrl+Opt+J),Hammerspoon -> Rectangle Pro,extended keyboard / pad layout 1
+F18,shift,Eighth: bottom-center-right,Rectangle Pro,extended keyboard / pad layout 1
+F18,ctrl,Eighth: top-center-right,Rectangle Pro,extended keyboard / pad layout 1
+F18,ctrl+shift,Snap bottom-left,Rectangle Pro,extended keyboard / pad layout 1
+F18,opt,Same as F6: Window: maximize / restore toggle,Hammerspoon (Option swap),any keyboard
+F18,opt+shift,Same as F6 shift: Window: minimize (stacked),Hammerspoon (Option swap),any keyboard
+F18,opt+ctrl,Same as F6 ctrl: Window: un-minimize most recent,Hammerspoon (Option swap),any keyboard
+F19,plain,Quarter: bottom-right (Hammerspoon sends Ctrl+Opt+K),Hammerspoon -> Rectangle Pro,extended keyboard / pad layout 1
+F19,shift,Eighth: bottom-right,Rectangle Pro,extended keyboard / pad layout 1
+F19,ctrl,Eighth: top-right,Rectangle Pro,extended keyboard / pad layout 1
+F19,ctrl+shift,Snap bottom-right,Rectangle Pro,extended keyboard / pad layout 1
+F19,opt,Same as F7: Window: move to other screen,Hammerspoon (Option swap),any keyboard
+F19,opt+shift,Same as F7 shift: Firefox: tear tab to new window on other screen,Hammerspoon (Option swap),any keyboard
+F19,opt+ctrl,Same as F7 ctrl: Jump Desktop: cycle windows,Hammerspoon (Option swap),any keyboard
+F19,opt+ctrl+shift,Same as F7 ctrl+shift: Jump Desktop: Computers list,Hammerspoon (Option swap),any keyboard

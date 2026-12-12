@@ -1,0 +1,29 @@
+Row (from top),Column,Short press key,Short press action,Long press key (>=500 ms),Long press action,Notes
+1,1,ctrl+shift+F1,(nothing bound),ctrl+shift+F16,Snap top-left,Hold 1.5-3 s = next layout; hold 3 s+ = next theme and reboot
+1,2,ctrl+shift+F2,(nothing bound),F16,Quarter: top-left,
+1,3,(same as long),-,Ctrl+Opt+Left,Left half,Any press length sends the long-press key (left/right half)
+1,4,(tap),Opens the 3x3 ninths pop-up,Ctrl+Shift+F10,(hold >=500 ms; action in Rectangle Pro not documented here),Pop-up squares send plain/Shift/Ctrl + F9-F11 (bottom/middle/top ninths)
+1,5,(same as long),-,Ctrl+Opt+Right,Right half,Any press length sends the long-press key (left/right half)
+1,6,ctrl+shift+F6,(nothing bound),F17,Quarter: top-right,
+1,7,ctrl+shift+F7,Jump Desktop: Computers list,ctrl+shift+F17,Snap top-right,
+2,1,ctrl+F1,(nothing bound),ctrl+F16,Eighth: top-left,
+2,2,ctrl+F2,(nothing bound),ctrl+F13,Sixth: top-left,
+2,3,ctrl+F3,(nothing bound),ctrl+F17,Eighth: top-center-left,
+2,4,ctrl+F4,(nothing bound),ctrl+F14,Sixth: top-center,
+2,5,ctrl+F5,iTerm: new window cd'd to selected Finder folder,ctrl+F18,Eighth: top-center-right,
+2,6,ctrl+F6,Window: un-minimize most recent,ctrl+F15,Sixth: top-right,
+2,7,ctrl+F7,Jump Desktop: cycle windows,ctrl+F19,Eighth: top-right,
+3,1,shift+F1,Shottr: delayed grab (3s),shift+F16,Eighth: bottom-left,
+3,2,shift+F2,Shottr: scrolling grab,shift+F13,Sixth: bottom-left,
+3,3,shift+F3,Terminal: new window,shift+F17,Eighth: bottom-center-left,
+3,4,shift+F4,iTerm: new window,shift+F14,Sixth: bottom-center,
+3,5,shift+F5,Finder: new window,shift+F18,Eighth: bottom-center-right,
+3,6,shift+F6,Window: minimize (stacked),shift+F15,Sixth: bottom-right,
+3,7,shift+F7,Firefox: tear tab to new window on other screen,shift+F19,Eighth: bottom-right,
+4,1,F1,Shottr: area grab,ctrl+shift+F18,Snap bottom-left,
+4,2,F2,Shottr: fullscreen grab,F18,Quarter: bottom-left,
+4,3,F3,Terminal: cycle windows (launch if not running),F13,Left third,
+4,4,F4,iTerm: cycle windows,F14,Center third,
+4,5,F5,Finder: cycle windows,F15,Right third,
+4,6,F6,Window: maximize / restore toggle,F19,Quarter: bottom-right,
+4,7,F7,Window: move to other screen,ctrl+shift+F19,Snap bottom-right,

@@ -577,6 +577,11 @@
       "keyCode" : 8,
       "modifierFlags" : 786432
     },
+    "centerHalf" : {
+      "keyCode" : 109,
+      "modifierFlags" : 393216,
+      "type" : 0
+    },
     "centerThird" : {
       "keyCode" : 3,
       "modifierFlags" : 786432
