@@ -235,6 +235,11 @@ def main():
         sys.exit(f"no API key: {e}")
     meta = mirror(key)
     if meta:
+        try:  # hand-made fixes from lib1/my-fixes
+            import frame13_restore
+            frame13_restore.take_fixes(meta)
+        except Exception as e:
+            log(f"my-fixes failed: {e}")
         convert_all(meta)
 
 

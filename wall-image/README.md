@@ -202,3 +202,8 @@ A file still there replaces the original (the unrestored one is kept in
 `photos` to redo it. Log: `~/Library/Logs/wall_frame13_restore.log`.
 A longer prompt ("..., keep facial features the same") invented a person and
 added colour, so don't add to it. Blurry faces still get redrawn.
+
+A fix made by hand in ComfyUI: drop the PNG as saved (or any image with the
+photo's id in its name) into `~/spectra6-frame/lib1/my-fixes/`. The hourly sync
+reads which photo it came from, backs that up, uses yours and moves the file to
+`my-fixes/done/`. A file it can't use stays put and is mailed about once. Works for any photo in the library; waits while a restore runs.

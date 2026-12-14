@@ -14,6 +14,9 @@ Ollama vision model marks suspect ones. Delete what you don't want, then apply:
 files still there replace lib1/originals, and a deleted one goes back to (or
 stays) unrestored. Nothing changes in the library until you apply.
 
+A fix made by hand: drop it into lib1/my-fixes and the hourly sync uses it
+(ComfyUI's PNG as saved, which says which photo it came from).
+
 lib1/restore.json records what was done; delete an entry under "photos" to have
 that photo restored again. Replaced photos are kept in lib1/originals-unrestored.
 """
@@ -24,6 +27,7 @@ import io
 import json
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -45,6 +49,7 @@ BACKUP = os.path.join(LIB, "originals-unrestored")
 REVIEW = os.path.join(LIB, "restore-review")
 FRAMES = os.path.join(LIB, "frames")
 STATE = os.path.join(LIB, "restore.json")
+FIXES = os.path.join(LIB, "my-fixes")
 op.OUTBOX = os.path.join(LIB, "outbox")  # not Library0's, so mail isn't sent twice
 
 CUTOFF = "2005"      # only photos taken before this year
@@ -247,6 +252,14 @@ def queue_mail(state):
     new = [p for p in state["photos"].values()
            if p["status"] == "pending" and not p["mailed"]
            and os.path.exists(os.path.join(REVIEW, p["file"]))]
+    gave_up = [p for p in state["photos"].values()
+               if p["status"] == "error" and p["errors"] >= MAX_ERRORS and not p.get("mailed")]
+    if gave_up:
+        queue_note(f"Photo restore: gave up on {len(gave_up)} photo(s)",
+                   [f"{p['file']}: {p['note']}" for p in gave_up])
+        for p in gave_up:
+            p["mailed"] = True
+        write_state(state)
     order = ["flagged", "unchecked", None, "ok"]
     new.sort(key=lambda p: (order.index(p["check"]), p["file"]))
     flagged = sum(p["check"] == "flagged" for p in new)
@@ -344,6 +357,94 @@ def apply(state, go):
             os.remove(os.path.join(FRAMES, frame))
     print(f"changed {len(changed)} photos, redrawing {len(redraw)} screens")
     subprocess.run([sys.executable, os.path.join(BASE, "frame13_immich.py")], check=True)
+
+
+def queue_note(subject, lines):
+    """A plain mail about something that didn't work; send_outbox() delivers it."""
+    msg = EmailMessage()
+    msg["From"] = op.MAIL_TO
+    msg["To"] = op.MAIL_TO
+    msg["Cc"] = op.MAIL_CC
+    msg["Subject"] = subject
+    msg.set_content("\n".join(lines))
+    os.makedirs(op.OUTBOX, exist_ok=True)
+    with open(os.path.join(op.OUTBOX, f"{time.strftime('%Y%m%d-%H%M%S')}-note.eml"), "wb") as f:
+        f.write(bytes(msg))
+
+
+def fix_target(path, meta):
+    """The library photo a hand-made fix belongs to: ComfyUI's PNG names the
+    file it loaded; failing that, the fix's own file name."""
+    uuid_re = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+    with Image.open(path) as im:
+        graph = json.loads(im.info.get("prompt") or "{}")
+    loaded = [str(node["inputs"].get("image", "")) for node in graph.values()
+              if node.get("class_type") == "LoadImage"]
+    for names in (loaded, [os.path.basename(path)]):
+        found = {a for n in names for a in re.findall(uuid_re, n) if a in meta}
+        if len(found) == 1:
+            return found.pop()
+    raise ValueError("can't tell which library photo this is")
+
+
+def take_fixes(meta):
+    """Put what was dropped in lib1/my-fixes into the library. Called by the
+    hourly sync, which holds sync.lock and redraws the screens removed here."""
+    if not os.path.isdir(FIXES):
+        return
+    dropped = [os.path.join(FIXES, n) for n in os.listdir(FIXES)
+               if not n.startswith(".") and n.lower().endswith((".png", ".jpg", ".jpeg"))]
+    waiting = os.path.isdir(op.OUTBOX) and any(n.endswith(".eml") for n in os.listdir(op.OUTBOX))
+    if not dropped and not waiting:
+        return
+    with open(os.path.join(LIB, "restore.lock"), "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            log("a restore is running, my-fixes waits for the next sync")
+            return
+        state = read_state()
+        reported = state.setdefault("reported", {})  # one mail per unusable file
+        bad = []
+        done = os.path.join(FIXES, "done")
+        os.makedirs(done, exist_ok=True)
+        os.makedirs(BACKUP, exist_ok=True)
+        for path in sorted(dropped, key=os.path.getmtime):  # the newest wins
+            name = os.path.basename(path)
+            try:
+                asset = fix_target(path, meta)
+                current = os.path.join(ORIGINALS, asset + ".jpg")
+                saved = os.path.join(BACKUP, asset + ".jpg")
+                op.load(path).save(current + ".tmp", "JPEG", quality=95)
+                before = source(asset, state)
+                digest = sha(before)
+                if before == current:  # still unrestored: keep it
+                    if os.path.exists(saved) and sha(saved) != digest:
+                        os.rename(saved, saved[:-4] + f".{time.strftime('%Y%m%d%H%M%S')}.old.jpg")
+                    shutil.copyfile(current, saved)
+                os.replace(current + ".tmp", current)
+                state["applied"][asset] = sha(current)
+                state["photos"][asset] = {"src": digest, "file": name, "status": "applied", "errors": 0,
+                                          "check": None, "note": "from my-fixes", "mailed": True}
+                write_state(state)
+                for frame in os.listdir(FRAMES):
+                    if frame.endswith(".bin") and asset[:8] in frame:
+                        os.remove(os.path.join(FRAMES, frame))
+                target = os.path.join(done, name)
+                if os.path.exists(target):
+                    target = os.path.join(done, f"{time.strftime('%Y%m%d%H%M%S')} {name}")
+                os.rename(path, target)
+                log(f"my-fixes: {name} replaces {asset}")
+            except Exception as e:  # left in place, tried again next time
+                log(f"my-fixes: {name} not used: {e}")
+                if reported.get(name) != os.path.getmtime(path):
+                    reported[name] = os.path.getmtime(path)
+                    bad.append(f"{name}: {e}")
+        if bad:
+            write_state(state)
+            queue_note(f"Photo frame: {len(bad)} of your fixes not used",
+                       bad + ["", f"They are still in {FIXES} on FleetDev."])
+        op.send_outbox()
 
 
 def main():
