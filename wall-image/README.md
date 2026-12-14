@@ -185,3 +185,20 @@ Library1 is filled hourly by `frame13_immich.py` (LaunchAgent
 paired side by side, landscapes cropped around faces, no outpainting. It needs
 an Immich API key (`asset.read`, `asset.view`) in
 `~/.config/frame13/immich.key`. Log: `~/Library/Logs/wall_frame13_immich.log`.
+
+### Restoring old photos (added 2026-12-14)
+
+`frame13_restore.py` (LaunchAgent `com.dennis.wall-frame13-restore`, 02:30, or
+`kick.restore`) restores Library1 favorites dated before 2005 on ImageBeast
+(Ideogram 4.6 image edit, prompt "restore image"), has Ollama mark suspect ones
+and mails before and after. Nothing is used until you say so:
+
+1. In `~/spectra6-frame/lib1/restore-review/` delete the ones you don't want.
+2. `kick.restore apply` says what would change; `kick.restore apply --go` does it.
+
+A file still there replaces the original (the unrestored one is kept in
+`originals-unrestored/`); a deleted one stays, or goes back to, unrestored.
+`lib1/restore.json` records what was done; delete a photo's entry under
+`photos` to redo it. Log: `~/Library/Logs/wall_frame13_restore.log`.
+A longer prompt ("..., keep facial features the same") invented a person and
+added colour, so don't add to it. Blurry faces still get redrawn.

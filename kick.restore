@@ -1,0 +1,7 @@
+#!/bin/sh
+# Photo restore for the 13.3" frame, on FleetDev. See wall-image/frame13_restore.py.
+#   kick.restore               restore anything new now, and mail it
+#   kick.restore apply         say what would change
+#   kick.restore apply --go    use what's left in lib1/restore-review
+dir="$HOME/repos/scripts/wall-image"
+exec "$dir/venv/bin/python3" "$dir/frame13_restore.py" "$@"
