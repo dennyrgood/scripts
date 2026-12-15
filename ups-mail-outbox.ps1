@@ -32,11 +32,16 @@ if (-not (Test-Path $sentDir)) { New-Item -ItemType Directory -Path $sentDir -Fo
 foreach ($f in (Get-ChildItem -Path $outbox -Filter *.json -File | Sort-Object Name)) {
     try {
         $m = Get-Content -Path $f.FullName -Raw | ConvertFrom-Json
-        if (Send-FleetMail -Subject $m.Subject -Body $m.Body) {
+        # 3>&1 folds Send-FleetMail's Write-Warning (its stated reason for a failure)
+        # into the result, so the log says WHY and not just "failed".
+        $res = @(Send-FleetMail -Subject $m.Subject -Body $m.Body 3>&1)
+        $ok  = ($res.Count -gt 0) -and ($res[-1] -is [bool]) -and [bool]$res[-1]
+        if ($ok) {
             Move-Item -Path $f.FullName -Destination $sentDir -Force
             Log "sent: $($m.Subject)"
         } else {
-            Log "FAILED, left in outbox: $($m.Subject)"
+            $why = (@($res | Where-Object { $_ -isnot [bool] } | ForEach-Object { "$_".Trim() }) -join " | ")
+            Log "FAILED ($why), left in outbox: $($m.Subject)"
         }
     } catch {
         Log "ERROR on $($f.Name): $($_.Exception.Message)"

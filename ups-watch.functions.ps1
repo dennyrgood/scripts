@@ -170,38 +170,41 @@ function Stop-VMAndWait([string]$Name, [int]$TimeoutSeconds, [string]$SSHUser, [
 #>
 function Send-UpsMail([string]$Subject, [string]$Body) {
     try {
-        $mailLib = Join-Path $Script:UpsWatchRoot "$env:COMPUTERNAME\Send-FleetMail.ps1"
-        if (-not (Test-Path $mailLib)) {
-            Write-Log "MAIL NOT SENT (no $mailLib): $Subject"
-            return $false
-        }
-
-        $cred = Join-Path $env:LOCALAPPDATA "fleet-scripts\icloud-mail-cred.xml"
-        if (Test-Path $cred) {
-            $job = Start-Job -ScriptBlock {
-                param($lib, $s, $b)
-                . $lib
-                Send-FleetMail -Subject $s -Body $b
-            } -ArgumentList $mailLib, $Subject, $Body
-            $done = Wait-Job $job -Timeout 15
-            if (-not $done) {
-                Stop-Job $job
-                Remove-Job $job -Force
-                Write-Log "MAIL NOT SENT (SMTP did not answer in 15s): $Subject"
-                return $false
-            }
-            $ok = [bool](Receive-Job $job 2>$null | Select-Object -Last 1)
-            Remove-Job $job -Force
-            if ($ok) { Write-Log "Mail sent: $Subject" } else { Write-Log "MAIL NOT SENT (Send-FleetMail failed): $Subject" }
-            return $ok
-        }
-
-        # No credential for this account (SYSTEM): queue it for the user-owned task.
+        # Every message goes through the outbox, whichever account we run as. A separate
+        # powershell.exe (ups-mail-outbox.ps1) does the sending, so a hung SMTP server
+        # can be killed after 20s and a failure leaves the message queued, not lost.
+        # (An in-process Start-Job version reported "failed" on ChatWorkhorse 2026-12-15
+        # although the mail was delivered; the sender script is the path proven on
+        # ImageBeast, and it logs the real reason for a failure.)
         $outbox = Join-Path $StateDir "outbox"
         if (-not (Test-Path $outbox)) { New-Item -ItemType Directory -Path $outbox -Force | Out-Null }
         $name = "{0}-{1}.json" -f (Get-Date).ToUniversalTime().ToString("yyyyMMddHHmmssfff"), [guid]::NewGuid().ToString("N").Substring(0,6)
-        @{ Subject = $Subject; Body = $Body } | ConvertTo-Json | Set-Content -Path (Join-Path $outbox $name) -Encoding UTF8
+        $file = Join-Path $outbox $name
+        @{ Subject = $Subject; Body = $Body } | ConvertTo-Json | Set-Content -Path $file -Encoding UTF8
 
+        $cred = Join-Path $env:LOCALAPPDATA "fleet-scripts\icloud-mail-cred.xml"
+        if (Test-Path $cred) {
+            $sender = Join-Path $Script:UpsWatchRoot "ups-mail-outbox.ps1"
+            $p = Start-Process -FilePath "powershell.exe" -WindowStyle Hidden -PassThru `
+                -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$sender`"")
+            if (-not $p.WaitForExit(20000)) {
+                try { $p.Kill() } catch { }
+                Write-Log "MAIL NOT SENT (sender did not finish in 20s; left queued in $outbox): $Subject"
+                return $false
+            }
+            if (Test-Path $file) {
+                $why = ""
+                try { $why = (Get-Content (Join-Path $StateDir "ups-mail-outbox.log") -Tail 1 -ErrorAction Stop) } catch { }
+                Write-Log "MAIL NOT SENT (left queued; sender log: $why): $Subject"
+                return $false
+            }
+            Write-Log "Mail sent: $Subject"
+            return $true
+        }
+
+        # No credential for this account (SYSTEM): hand off to the task that runs the
+        # sender as the credential's owner. If that task does not exist the message
+        # stays queued and the log says so - nothing is lost silently.
         $taskName = "UPS-Mail-$env:COMPUTERNAME"
         & schtasks.exe /Query /TN $taskName *> $null
         if ($LASTEXITCODE -ne 0) {
