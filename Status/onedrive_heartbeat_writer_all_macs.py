@@ -196,12 +196,35 @@ def get_last_reboot() -> str:
     return "unknown"
 
 
+# `softwareupdate -l` does a full update scan, and each one leaks ~0.4 MB in macOS's suhelperd
+# (SIP-protected, only a reboot frees it). Run every 150 s it reached 3.5 GB on mgc (2026-12-04),
+# so scan every 6 h and reuse the answer in between. A failed scan also waits for the next slot.
+UPDATE_SCAN_SECS = 6 * 3600
+_update_scan = {"at": None, "pending": False}
+
+
+def get_pending_reboot() -> bool:
+    now = time.time()
+    if _update_scan["at"] is not None and 0 <= now - _update_scan["at"] < UPDATE_SCAN_SECS:
+        return _update_scan["pending"]
+    _update_scan["at"] = now
+    try:
+        out = subprocess.check_output(
+            ["softwareupdate", "-l"],
+            stderr=subprocess.STDOUT,
+            timeout=25,
+        ).decode().lower()
+        _update_scan["pending"] = "restart" in out or "recommended" in out
+    except Exception:
+        pass   # keep the last known answer
+    return _update_scan["pending"]
+
+
 def get_os_info() -> tuple[str, str, str, bool]:
     """Returns (last_wu_date, last_wu_kb, last_wu_reboot, pending_reboot)."""
     last_wu_date   = "unknown"
     last_wu_kb     = "unknown"
     last_wu_reboot = "unknown"
-    pending_reboot = False
 
     try:
         out = subprocess.check_output(
@@ -221,18 +244,7 @@ def get_os_info() -> tuple[str, str, str, bool]:
     except Exception:
         pass
 
-    try:
-        out = subprocess.check_output(
-            ["softwareupdate", "-l"],
-            stderr=subprocess.STDOUT,
-            timeout=25,
-        ).decode()
-        if "restart" in out.lower() or "recommended" in out.lower():
-            pending_reboot = True
-    except Exception:
-        pass
-
-    return last_wu_date, last_wu_kb, last_wu_reboot, pending_reboot
+    return last_wu_date, last_wu_kb, last_wu_reboot, get_pending_reboot()
 
 
 def get_os_build() -> str:
