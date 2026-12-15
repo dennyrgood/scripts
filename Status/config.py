@@ -171,24 +171,6 @@ SYNCTHING_CONFIG = {
     },
 }
 
-def _immich_key():
-    """Immich API key for the status checks, read from a file outside git.
-    Missing file -> empty string -> the checker just does the unauthenticated ping."""
-    p = Path(os.environ.get("IMMICH_KEY_FILE", Path.home() / ".config" / "immich" / "fleet.key"))
-    try:
-        return p.read_text().strip()
-    except OSError:
-        return ""
-
-
-IMMICH_CONFIG = {
-    "workbenchunix": {
-        "api_key": _immich_key(),
-    },
-    "chatworkhorseunix": {
-        "api_key": _immich_key(),
-    },
-}
 
 
 # ---------------------------------------------------------------------------
