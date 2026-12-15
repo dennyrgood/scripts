@@ -19,6 +19,7 @@
 # error file. Nothing is printed to the screen except a final summary line.
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -28,7 +29,19 @@ from pathlib import Path
 import requests
 
 IMMICH_URL = "http://localhost:2283"
-API_KEY = "iuCCTHgYgbSaGQ2USs1xW4rk9bfZwHvQWhsi1agIU"
+def _load_api_key():
+    """Immich API key from $IMMICH_API_KEY or ~/.config/immich/tools.key (never hardcoded)."""
+    k = os.environ.get("IMMICH_API_KEY", "").strip()
+    if not k:
+        p = Path(os.environ.get("IMMICH_KEY_FILE", Path.home() / ".config" / "immich" / "tools.key"))
+        if p.is_file():
+            k = p.read_text().strip()
+    if not k:
+        sys.exit("No Immich API key: set IMMICH_API_KEY or create ~/.config/immich/tools.key")
+    return k
+
+
+API_KEY = _load_api_key()
 IMMICH_ORIGINALS_PATH = Path("/mnt/immich-data/immich/images/upload")
 HEADERS = {"x-api-key": API_KEY}
 
