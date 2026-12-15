@@ -21,7 +21,10 @@ $sentDir = Join-Path $outbox "sent"
 $log     = Join-Path $env:ProgramData "ups-watch\ups-mail-outbox.log"
 $mailLib = Join-Path $PSScriptRoot "$env:COMPUTERNAME\Send-FleetMail.ps1"
 
-function Log([string]$m) { Add-Content -Path $log -Value ("{0}Z  {1}" -f (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss"), $m) }
+# A log write must never abort a send: two senders appending at once can collide.
+function Log([string]$m) {
+    try { Add-Content -Path $log -Value ("{0}Z  {1}" -f (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss"), $m) -ErrorAction Stop } catch { }
+}
 
 if (-not (Test-Path $outbox)) { exit 0 }
 if (-not (Test-Path $mailLib)) { Log "no $mailLib - cannot send"; exit 1 }
@@ -29,6 +32,23 @@ if (-not (Test-Path $mailLib)) { Log "no $mailLib - cannot send"; exit 1 }
 
 if (-not (Test-Path $sentDir)) { New-Item -ItemType Directory -Path $sentDir -Force | Out-Null }
 
+# One sender at a time. Without this, two overlapping runs (the task plus a console
+# test, or ups-watch firing twice) both read the same queued file and both send it:
+# seen 2026-12-15 on ImageBeast, 3 mails for 2 messages. An exclusive file lock works
+# across sessions and accounts, which a Local mutex does not. A waiting sender takes
+# the lock after the holder finishes and drains whatever is still queued, so it finds
+# nothing already sent. Gives up after 15s, leaving the files queued for the next run.
+$lockPath   = Join-Path $env:ProgramData "ups-watch\outbox.lock"
+$lockStream = $null
+for ($i = 0; $i -lt 30 -and -not $lockStream; $i++) {
+    try {
+        $lockStream = [System.IO.File]::Open($lockPath, [System.IO.FileMode]::OpenOrCreate,
+            [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+    } catch { Start-Sleep -Milliseconds 500 }
+}
+if (-not $lockStream) { Log "another sender held the lock for 15s - leaving the queue for the next run"; exit 0 }
+
+try {
 foreach ($f in (Get-ChildItem -Path $outbox -Filter *.json -File | Sort-Object Name)) {
     try {
         $m = Get-Content -Path $f.FullName -Raw | ConvertFrom-Json
@@ -46,4 +66,7 @@ foreach ($f in (Get-ChildItem -Path $outbox -Filter *.json -File | Sort-Object N
     } catch {
         Log "ERROR on $($f.Name): $($_.Exception.Message)"
     }
+}
+} finally {
+    $lockStream.Close()
 }
