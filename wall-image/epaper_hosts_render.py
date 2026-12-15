@@ -90,7 +90,11 @@ def config():
             continue
         if name in HIDE:
             continue
+        # "fleetnas \n(UGreen DXP6800pro)": the model, without the maker, goes after the name
+        model = re.search(r"\(([^)]*)\)", c["A"])
+        model = model.group(1).split()[-1] if model and model.group(1).split() else ""
         h = {"alias": c.get("B", "-"), "name": name, "lan": short_lan(lan),
+             "label": f"{name} ({model})" if model else name,
              "lans": [p for p in re.split(r"[\s/,]+", lan) if p],
              "sheet_ts": c.get("C", ""), "static": not c.get("C")}
         if h["sheet_ts"] and not h["sheet_ts"].startswith("100."):
@@ -190,7 +194,7 @@ def main():
                 age = age_hours(info)
                 if age is not None and age > STALE_H:
                     cells = cells[:2] + [(f"{age / 24:.0f}d old", True)]
-        rows.append((h["alias"], name, (tsip, ts_bad), (lan, lan_bad), cells))
+        rows.append((h["alias"], h["label"], (tsip, ts_bad), (lan, lan_bad), cells))
     write(seen_path, json.dumps(lan_seen).encode())
     known = {h["name"] for h in cfg["hosts"]} | HIDE | IGNORE_NEW
     new = sorted(n for n in set(peers) - known
