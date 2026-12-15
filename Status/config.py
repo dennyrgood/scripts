@@ -217,6 +217,14 @@ FLEET = [
                 "check_type": "ollama",
                 "public_url": None,
             },    
+            {
+                "name": "Heartbeat",
+                "port": 0,  # Not applicable for heartbeat check
+                "priority": "P",
+                "check_type": "http_heartbeat",
+                "public_url": None,
+                "check_params": {"target_host": "imagebeast"},
+            },
         ],
     },
     {
@@ -285,6 +293,14 @@ FLEET = [
                 "check_type": "ollama",
                 "public_url": None,
             },
+            {
+                "name": "Heartbeat",
+                "port": 0,  # Not applicable for heartbeat check
+                "priority": "P",
+                "check_type": "http_heartbeat",
+                "public_url": None,
+                "check_params": {"target_host": "travelbeast"},
+            },
         ],
     },
     {
@@ -345,7 +361,16 @@ FLEET = [
         "tailscale_ip": "100.72.187.19",
         "primary_role": "LaptopDev",
         "probe_port": 22,
-        "services": [],
+        "services": [
+            {
+                "name": "Heartbeat",
+                "port": 0,  # Not applicable for heartbeat check
+                "priority": "P",
+                "check_type": "http_heartbeat",
+                "public_url": None,
+                "check_params": {"target_host": "denniss-macbook-air"},
+            },
+        ],
     },
     {
         "display_name": "Plex Server GC",
@@ -367,6 +392,14 @@ FLEET = [
                 "priority": "P",
                 "check_type": "syncthing",
                 "public_url": None,
+            },
+            {
+                "name": "Heartbeat",
+                "port": 0,  # Not applicable for heartbeat check
+                "priority": "P",
+                "check_type": "http_heartbeat",
+                "public_url": None,
+                "check_params": {"target_host": "surface3-gc"},
             },
         ],
     },
@@ -427,6 +460,14 @@ FLEET = [
                 "check_type": "syncthing",
                 "public_url": None,
             },
+            {
+                "name": "Heartbeat",
+                "port": 0,  # Not applicable for heartbeat check
+                "priority": "P",
+                "check_type": "http_heartbeat",
+                "public_url": None,
+                "check_params": {"target_host": "mathes-mac-mini"},
+            },
         ],
     },
     {
@@ -457,6 +498,14 @@ FLEET = [
                 "check_type": "syncthing",
                 "public_url": None,
             },
+            {
+                "name": "Heartbeat",
+                "port": 0,  # Not applicable for heartbeat check
+                "priority": "P",
+                "check_type": "http_heartbeat",
+                "public_url": None,
+                "check_params": {"target_host": "denniss-2nd-macbook-air"},
+            },
         ],
 },
     {
@@ -480,6 +529,14 @@ FLEET = [
                 "check_type": "syncthing",
                 "public_url": None,
             },
+            {
+                "name": "Heartbeat",
+                "port": 0,  # Not applicable for heartbeat check
+                "priority": "P",
+                "check_type": "http_heartbeat",
+                "public_url": None,
+                "check_params": {"target_host": "remotews"},
+            },
         ],
     },
     {
@@ -499,6 +556,14 @@ FLEET = [
                 "priority": "S",
                 "check_type": "tcp",
                 "public_url": None,
+            },
+            {
+                "name": "Heartbeat",
+                "port": 0,  # Not applicable for heartbeat check
+                "priority": "P",
+                "check_type": "http_heartbeat",
+                "public_url": None,
+                "check_params": {"target_host": "fleetdev"},
             },
         ],
     },
@@ -527,6 +592,14 @@ FLEET = [
                 "check_type": "tcp",
                 "public_url": None,
             },
+            {
+                "name": "Heartbeat",
+                "port": 0,  # Not applicable for heartbeat check
+                "priority": "P",
+                "check_type": "http_heartbeat",
+                "public_url": None,
+                "check_params": {"target_host": "workbenchunix"},
+            },
         ],
     },
     {
@@ -542,6 +615,14 @@ FLEET = [
                 "priority": "P",
                 "check_type": "immich",
                 "public_url": None,
+            },
+            {
+                "name": "Heartbeat",
+                "port": 0,  # Not applicable for heartbeat check
+                "priority": "P",
+                "check_type": "http_heartbeat",
+                "public_url": None,
+                "check_params": {"target_host": "chatworkhorseunix"},
             },
         ],
     },
