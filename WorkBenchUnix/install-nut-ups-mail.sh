@@ -2,6 +2,10 @@
 # Installs UPS power-event email on WorkBenchUnix. Created 2026-11-09 UTC.
 # Run from the repo checkout as a normal user (it calls sudo itself):
 #   ./WorkBenchUnix/install-nut-ups-mail.sh
+#
+# Also valid on ChatWorkhorseUnix (added 2026-12-15): it only installs the helper, its
+# sudoers rule and the shared upssched-cmd, and touches neither upsmon.conf nor
+# upssched.conf. The helper reads the UPS name from that box's own upsmon.conf.
 set -e
 cd "$(dirname "$0")"
 

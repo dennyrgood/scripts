@@ -295,4 +295,17 @@ sync
 log "=== Teardown complete — issuing $ACTION ==="
 [ -n "$PROJECTS" ] && log "On boot, dockerd restarts these containers automatically (restart: always)."
 
+# "It went down cleanly" email. Only where the UPS mail helper is installed (WBU,
+# CWHU - see WorkBenchUnix/nut-ups-mail.sh); a silent no-op elsewhere. Sent now, after
+# the stacks are stopped and filesystems synced, because after `systemctl` there is no
+# later point at which this box can send anything. Capped at 20s and never fatal: a
+# dead network must not stop the poweroff. The body is this run's own log.
+if [ -x /etc/nut/ups-mail ]; then
+    UPS_MAIL_NOTE="$(tail -n 40 "$LOG_FILE" 2>/dev/null)"
+    [ -n "$UNCLEAN" ] && UPS_MAIL_NOTE+=$'\n'"WARNING containers killed:"$'\n'"$UNCLEAN"
+    UPS_MAIL_NOTE="$UPS_MAIL_NOTE" UPS_MAIL_ACTION="$ACTION" \
+        timeout 20 /etc/nut/ups-mail teardown >/dev/null 2>&1 \
+        || log "WARNING: teardown email not sent (exit $?)"
+fi
+
 exec sudo systemctl "$ACTION"

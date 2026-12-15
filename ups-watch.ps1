@@ -38,6 +38,10 @@
         ChatWorkhorse  8   (waits for the VM regardless)
         WorkBenchUnix 20   (its own upssched timer; runs the NUT server, so last)
 
+.PARAMETER MailTest
+    Send one test email through the real power-event mail path and exit. Changes no
+    state and shuts nothing down.
+
 .PARAMETER VMName
     Optional VirtualBox VM to stop before shutting down. Used on ChatWorkhorse for
     ChatWorkhorseUnix. Leave empty elsewhere.
@@ -84,7 +88,8 @@ param(
     [string]$SSHUser          = "dhm",
     [string]$SSHKeyPath       = (Join-Path $env:USERPROFILE ".ssh\cwh_ups_watch_ed25519"),
     [int]   $SSHConnectTimeoutSeconds = 10,
-    [switch]$WhatIf
+    [switch]$WhatIf,
+    [switch]$MailTest     # send one test email through the real mail path, then exit
 )
 
 $ErrorActionPreference = "Stop"
@@ -100,6 +105,19 @@ if (-not (Test-Path $StateDir)) { New-Item -ItemType Directory -Path $StateDir -
 # ups-watch.functions.ps1, shared with ChatWorkHorse/TakeDown_VM.ps1. Must be
 # dot-sourced AFTER $StateDir/$LogFile are set above - both functions use them.
 . (Join-Path $PSScriptRoot "ups-watch.functions.ps1")
+
+# -MailTest: exercises exactly the path a real outage uses (Send-UpsMail), touching
+# no countdown state and shutting nothing down. Run it as the same account the
+# Scheduled Task uses: as the credential's owner it sends directly; as SYSTEM it
+# queues to the outbox and starts the UPS-Mail-<host> task. Over SSH it will fail
+# with "Key not valid for use in specified state" - Windows DPAPI cannot decrypt the
+# mail credential in a network logon. Use a real console/RDP session or a task.
+if ($MailTest) {
+    $ok = [bool](@(Send-UpsMail -Subject "[$env:COMPUTERNAME] UPS mail TEST (no power event) - $(Get-Date -Format 'yyyy-MM-dd HH:mm')" `
+        -Body (Get-UpsMailBody -Headline "TEST of the UPS shutdown-mail path. No power event; nothing is shutting down.")) | Select-Object -Last 1)
+    if ($ok) { Write-Host "Test mail sent or handed to the outbox task. Check the inbox." } else { Write-Host "Test mail NOT sent - see $LogFile" }
+    exit ([int](-not $ok))
+}
 
 <#
     Reads one variable from upsd. Returns $null on any failure — caller must treat
@@ -148,9 +166,25 @@ function Invoke-FleetShutdown([string]$Reason) {
 
     Set-Content -Path $TriggerFile -Value ((Get-Date).ToUniversalTime().ToString("o"))
 
+    # Mail 1 - sent BEFORE anything is stopped, so it exists even if the power dies
+    # during the VM wait.
+    $vmNote = if ($VMName) { "Will stop VM '$VMName' first (clean SSH shutdown, ACPI fallback), then shut Windows down." } else { "Shutting Windows down now." }
+    [void](Send-UpsMail -Subject "[$env:COMPUTERNAME] GOING DOWN - UPS on battery, NUT shutdown triggered - $(Get-Date -Format 'yyyy-MM-dd HH:mm')" `
+        -Body (Get-UpsMailBody -Headline "$env:COMPUTERNAME is shutting down: $Reason" -Extra $vmNote))
+
     if ($VMName) {
-        [void](Stop-VMAndWait -Name $VMName -TimeoutSeconds $VMWaitSeconds `
-            -SSHUser $SSHUser -SSHKeyPath $SSHKeyPath -SSHConnectTimeoutSeconds $SSHConnectTimeoutSeconds)
+        # Write-Log also writes to the output stream, so the function returns its log
+        # lines followed by the real bool. Take the last item, not the whole array.
+        $vmDown = [bool](@(Stop-VMAndWait -Name $VMName -TimeoutSeconds $VMWaitSeconds `
+            -SSHUser $SSHUser -SSHKeyPath $SSHKeyPath -SSHConnectTimeoutSeconds $SSHConnectTimeoutSeconds) | Select-Object -Last 1)
+
+        # Mail 2 - what happened to the VM. The body is the tail of ups-watch.log, which
+        # names the path taken (clean SSH shutdown / ACPI fallback / already down) and
+        # how long it took to reach poweroff.
+        $tail = (Get-Content -Path $LogFile -Tail 12 -ErrorAction SilentlyContinue) -join "`r`n"
+        $word = if ($vmDown) { "STOPPED (confirmed down)" } else { "NOT CONFIRMED DOWN - proceeding anyway" }
+        [void](Send-UpsMail -Subject "[$env:COMPUTERNAME] VM $VMName $word - $(Get-Date -Format 'yyyy-MM-dd HH:mm')" `
+            -Body (Get-UpsMailBody -Headline "VM '$VMName': $word. Windows shutdown starts now." -Extra "Recent ups-watch.log:`r`n$tail"))
     }
 
     Write-Log "Shutting down Windows."
@@ -214,6 +248,10 @@ if (" $status " -notlike "* OB *") {
     if (Test-Path $StateFile) {
         Remove-Item $StateFile -Force
         Write-Log "Power restored (status: $status) - countdown cancelled."
+        if (-not $WhatIf) {
+            [void](Send-UpsMail -Subject "[$env:COMPUTERNAME] UPS power restored - shutdown countdown cancelled - $(Get-Date -Format 'yyyy-MM-dd HH:mm')" `
+                -Body (Get-UpsMailBody -Headline "$env:COMPUTERNAME saw mains return (status: $status). Countdown cancelled."))
+        }
     }
     # Clearing the latch MUST happen here, after the UPS has been read, and not be
     # guarded by an early exit at the top of main.
@@ -243,6 +281,10 @@ if (Test-Path $TriggerFile) { exit 0 }
 if (-not (Test-Path $StateFile)) {
     Set-Content -Path $StateFile -Value ((Get-Date).ToUniversalTime().ToString("o"))
     Write-Log "ON BATTERY (status: $status) - ${MinutesOnBattery}min countdown started."
+    if (-not $WhatIf) {
+        [void](Send-UpsMail -Subject "[$env:COMPUTERNAME] UPS ON BATTERY - ${MinutesOnBattery}min shutdown countdown started - $(Get-Date -Format 'yyyy-MM-dd HH:mm')" `
+            -Body (Get-UpsMailBody -Headline "$env:COMPUTERNAME saw the UPS go on battery (status: $status)." -Extra "Shutdown fires in ${MinutesOnBattery} min unless power returns."))
+    }
 }
 
 $since   = [datetime]::Parse((Get-Content $StateFile -Raw).Trim()).ToUniversalTime()

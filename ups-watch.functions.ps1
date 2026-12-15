@@ -9,15 +9,22 @@
     Write-Log and Invoke-CleanShutdownViaSSH both write to $LogFile, and the
     latter also drops ssh-clean-shutdown.{out,err}.log under $StateDir.
 
-    Contains ONLY function definitions - safe to dot-source (no top-level
-    executable code, no `exit` calls that would terminate the caller's session).
+    Contains function definitions plus one variable ($Script:UpsWatchRoot) - safe
+    to dot-source (no `exit` calls that would terminate the caller's session).
 #>
+
+$Script:UpsWatchRoot = $PSScriptRoot
 
 function Write-Log([string]$Message) {
     $stamp = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss") + "Z"
     $line  = "$stamp  $Message"
     Add-Content -Path $LogFile -Value $line
-    Write-Output $line
+    # Write-Host, NOT Write-Output: output-stream text becomes part of a function's
+    # RETURN VALUE. Every function here that logs and then `return $false` was handing
+    # its caller @("log line", $false) - a non-empty array, which is truthy. So
+    # `if (-not $clean)` in Stop-VMAndWait was false even when the SSH clean shutdown
+    # failed, and the ACPI fallback was silently skipped. Found 2026-12-15.
+    Write-Host $line
 }
 
 <#
@@ -143,4 +150,85 @@ function Stop-VMAndWait([string]$Name, [int]$TimeoutSeconds, [string]$SSHUser, [
     # to shut Windows down and let the hypervisor's own stop handling take over.
     Write-Log "WARNING: VM '$Name' still '$state' after ${TimeoutSeconds}s - proceeding anyway."
     return $false
+}
+
+<#
+    Sends a power-event email. NEVER throws and never blocks longer than ~15s, because
+    it is called on the way to a shutdown and a dead network must not stop that.
+    Returns $true if the mail was sent or handed to the outbox task.
+
+    Uses the per-box Send-FleetMail.ps1 (ImageBeast\, ChatWorkHorse\ ...), whose
+    iCloud credential is DPAPI-encrypted to ONE Windows user and cannot be read by
+    any other. So:
+
+      * Task runs as the credential's owner (ChatWorkhorse: Pc) -> sends directly.
+      * Task runs as SYSTEM (ImageBeast) -> SYSTEM has no credential, so the message
+        is queued in $StateDir\outbox and the Scheduled Task "UPS-Mail-<host>" is
+        started. That task runs ups-mail-outbox.ps1 as the credential's owner and
+        sends whatever is queued. If that task does not exist the message stays in
+        the outbox and the log says so - nothing is lost silently.
+#>
+function Send-UpsMail([string]$Subject, [string]$Body) {
+    try {
+        $mailLib = Join-Path $Script:UpsWatchRoot "$env:COMPUTERNAME\Send-FleetMail.ps1"
+        if (-not (Test-Path $mailLib)) {
+            Write-Log "MAIL NOT SENT (no $mailLib): $Subject"
+            return $false
+        }
+
+        $cred = Join-Path $env:LOCALAPPDATA "fleet-scripts\icloud-mail-cred.xml"
+        if (Test-Path $cred) {
+            $job = Start-Job -ScriptBlock {
+                param($lib, $s, $b)
+                . $lib
+                Send-FleetMail -Subject $s -Body $b
+            } -ArgumentList $mailLib, $Subject, $Body
+            $done = Wait-Job $job -Timeout 15
+            if (-not $done) {
+                Stop-Job $job
+                Remove-Job $job -Force
+                Write-Log "MAIL NOT SENT (SMTP did not answer in 15s): $Subject"
+                return $false
+            }
+            $ok = [bool](Receive-Job $job 2>$null | Select-Object -Last 1)
+            Remove-Job $job -Force
+            if ($ok) { Write-Log "Mail sent: $Subject" } else { Write-Log "MAIL NOT SENT (Send-FleetMail failed): $Subject" }
+            return $ok
+        }
+
+        # No credential for this account (SYSTEM): queue it for the user-owned task.
+        $outbox = Join-Path $StateDir "outbox"
+        if (-not (Test-Path $outbox)) { New-Item -ItemType Directory -Path $outbox -Force | Out-Null }
+        $name = "{0}-{1}.json" -f (Get-Date).ToUniversalTime().ToString("yyyyMMddHHmmssfff"), [guid]::NewGuid().ToString("N").Substring(0,6)
+        @{ Subject = $Subject; Body = $Body } | ConvertTo-Json | Set-Content -Path (Join-Path $outbox $name) -Encoding UTF8
+
+        $taskName = "UPS-Mail-$env:COMPUTERNAME"
+        & schtasks.exe /Query /TN $taskName *> $null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Log "MAIL QUEUED BUT NOT SENT - no credential for $env:USERNAME and no task '$taskName'. Queued: $Subject"
+            return $false
+        }
+        & schtasks.exe /Run /TN $taskName *> $null
+        Write-Log "Mail handed to task '$taskName': $Subject"
+        return $true
+    }
+    catch {
+        try { Write-Log "MAIL NOT SENT (error: $($_.Exception.Message)): $Subject" } catch { }
+        return $false
+    }
+}
+
+# Plain-text body shared by every power-event mail from this script.
+function Get-UpsMailBody([string]$Headline, [string]$Extra = "") {
+    $lines = @(
+        $Headline,
+        "",
+        "Host:      $env:COMPUTERNAME",
+        "UPS:       $UpsName@$UpsHost",
+        "Countdown: ${MinutesOnBattery} min on battery",
+        "Time:      $((Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss'))Z"
+    )
+    if ($Extra) { $lines += @("", $Extra) }
+    $lines += @("", "Log: $LogFile")
+    return ($lines -join "`r`n")
 }
