@@ -15,6 +15,7 @@ __pycache__/
 # Output
 tasks_export.txt
 *.txt
+!requirements.txt
 *.csv
 
 # macOS
