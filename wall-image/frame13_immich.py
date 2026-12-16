@@ -22,6 +22,7 @@ import os
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 
 from PIL import Image
@@ -35,6 +36,8 @@ KEY_FILE = os.path.expanduser("~/.config/frame13/immich.key")
 LIB = os.path.expanduser("~/spectra6-frame/lib1")
 ORIGINALS = os.path.join(LIB, "originals")
 FRAMES = os.path.join(LIB, "frames")
+COLOR = os.path.join(LIB, "color")  # full-colour copy of each screen, for the web page
+THUMB = os.path.join(LIB, "thumb")  # small one, for the page's queue
 
 W, H, GAP = 1600, 1200, 16
 HALF = (W - GAP) // 2
@@ -69,8 +72,31 @@ def api(path, key, body=None):
     req = urllib.request.Request(
         IMMICH + path, None if body is None else json.dumps(body).encode(),
         {"x-api-key": key, "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read()
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:  # say why, e.g. which permission the key lacks
+        try:
+            why = json.loads(e.read()).get("message", "")
+        except ValueError:
+            why = ""
+        raise OSError(f"HTTP {e.code} {why}".strip())
+
+
+def note(error=None):
+    """The FleetDev health monitor reads these: last_ok is touched when Immich
+    answered, last_error holds why it didn't."""
+    try:
+        if error is None:
+            with open(os.path.join(LIB, "last_ok"), "w") as f:
+                f.write(time.strftime("%F %T\n"))
+            if os.path.exists(os.path.join(LIB, "last_error")):
+                os.remove(os.path.join(LIB, "last_error"))
+        else:
+            with open(os.path.join(LIB, "last_error"), "w") as f:
+                f.write(f"{time.strftime('%F %T')} {error}\n")
+    except OSError:
+        pass
 
 
 def favorites(key):
@@ -102,7 +128,9 @@ def mirror(key):
         wanted = favorites(key)
     except (OSError, ValueError, KeyError) as e:
         log(f"Immich unavailable, keeping local copies: {e}")
+        note(str(e))
         return meta
+    note()
     if not wanted:
         log("Immich reports no favorites, keeping local copies")
         return meta
@@ -196,17 +224,26 @@ def convert_all(meta):
     # newest first, so there is something to show while the rest is drawn
     for name in sorted(wanted, reverse=True):
         dst = os.path.join(FRAMES, name)
-        if not redo and os.path.exists(dst):
+        color = os.path.join(COLOR, name + ".jpg")
+        need_frame = redo or not os.path.exists(dst)
+        thumb = os.path.join(THUMB, name + ".jpg")
+        if not need_frame and os.path.exists(color) and os.path.exists(thumb):
             continue
         try:
-            with tempfile.NamedTemporaryFile(suffix=".png", dir=LIB) as tmp:
-                compose(wanted[name], meta).save(tmp.name, compress_level=1)
-                packed, _ = render(tmp.name, **SETTINGS)
-            with open(dst + ".tmp", "wb") as f:
-                f.write(packed)
-            os.replace(dst + ".tmp", dst)
-            made += 1
-            if made % 50 == 0:
+            canvas = compose(wanted[name], meta)
+            if need_frame:
+                with tempfile.NamedTemporaryFile(suffix=".png", dir=LIB) as tmp:
+                    canvas.save(tmp.name, compress_level=1)
+                    packed, _ = render(tmp.name, **SETTINGS)
+                with open(dst + ".tmp", "wb") as f:
+                    f.write(packed)
+                os.replace(dst + ".tmp", dst)
+                made += 1
+            canvas.save(color + ".tmp.jpg", quality=85)
+            os.replace(color + ".tmp.jpg", color)
+            canvas.resize((240, 180), Image.LANCZOS).save(thumb + ".tmp.jpg", quality=70)
+            os.replace(thumb + ".tmp.jpg", thumb)
+            if made and made % 50 == 0:
                 log(f"drawn {made}")
         except Exception as e:
             failed = True
@@ -214,6 +251,10 @@ def convert_all(meta):
     stale = [n for n in os.listdir(FRAMES) if n.endswith(".bin") and n not in wanted]
     for name in stale:
         os.remove(os.path.join(FRAMES, name))
+    for folder in (COLOR, THUMB):  # copies of screens that are gone
+        for name in os.listdir(folder):
+            if name.endswith(".jpg") and not name.endswith(".tmp.jpg") and name[:-4] not in wanted:
+                os.remove(os.path.join(folder, name))
     if not failed:
         save("settings.json", settings)
     if made or stale:
@@ -223,6 +264,8 @@ def convert_all(meta):
 def main():
     os.makedirs(ORIGINALS, exist_ok=True)
     os.makedirs(FRAMES, exist_ok=True)
+    os.makedirs(COLOR, exist_ok=True)
+    os.makedirs(THUMB, exist_ok=True)
     lock = open(os.path.join(LIB, "sync.lock"), "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -232,6 +275,7 @@ def main():
         with open(KEY_FILE) as f:
             key = f.read().strip()
     except OSError as e:
+        note(f"no API key: {e}")
         sys.exit(f"no API key: {e}")
     meta = mirror(key)
     if meta:

@@ -24,6 +24,7 @@ import time
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(BASE, "..", "esp-firmware", "spectra6_photo"))
 from convert import render  # noqa: E402
+from PIL import Image, ImageOps  # noqa: E402
 
 import frame13_outpaint as outpaint  # noqa: E402
 
@@ -32,6 +33,8 @@ SOURCE = os.path.expanduser(
 LOCAL = os.path.expanduser("~/spectra6-frame")
 ORIGINALS = os.path.join(LOCAL, "originals")
 FRAMES = os.path.join(LOCAL, "frames")
+COLOR = os.path.join(LOCAL, "color")  # full-colour copy of each screen, for the web page
+THUMB = os.path.join(LOCAL, "thumb")  # small one, for the page's queue
 EXTS = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff")
 
 # Changing any of these reconverts every photo on the next run.
@@ -109,6 +112,31 @@ def convert_all():
             failed = True
             log(f"convert failed: {name}: {e}")
 
+    for name in sorted(originals):  # the web page's full-colour view
+        dst = os.path.join(COLOR, name + ".bin.jpg")
+        thumb = os.path.join(THUMB, name + ".bin.jpg")
+        try:
+            src, crop = outpaint.source_for(name)
+            if os.path.exists(thumb) and os.path.exists(dst) and int(os.path.getmtime(dst)) >= int(os.path.getmtime(src)):
+                continue
+            im = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
+            if crop:
+                im = ImageOps.fit(im, (1600, 1200), Image.LANCZOS)
+            else:
+                im = ImageOps.contain(im, (1600, 1200), Image.LANCZOS)
+            canvas = Image.new("RGB", (1600, 1200), (255, 255, 255))
+            canvas.paste(im, ((1600 - im.width) // 2, (1200 - im.height) // 2))
+            canvas.save(dst + ".tmp.jpg", quality=85)
+            os.replace(dst + ".tmp.jpg", dst)
+            canvas.resize((240, 180), Image.LANCZOS).save(thumb + ".tmp.jpg", quality=70)
+            os.replace(thumb + ".tmp.jpg", thumb)
+        except Exception as e:
+            log(f"colour copy failed: {name}: {e}")
+    for folder in (COLOR, THUMB):  # copies of photos that are gone
+        for entry in os.listdir(folder):
+            if entry.endswith(".bin.jpg") and entry[:-8] not in originals:
+                os.remove(os.path.join(folder, entry))
+
     for entry in sorted(os.listdir(FRAMES)):
         # names starting "_" are hand-made test sheets, not photos
         if entry.endswith(".bin") and not entry.startswith("_") and entry[:-4] not in originals:
@@ -123,6 +151,8 @@ def convert_all():
 if __name__ == "__main__":
     os.makedirs(ORIGINALS, exist_ok=True)
     os.makedirs(FRAMES, exist_ok=True)
+    os.makedirs(COLOR, exist_ok=True)
+    os.makedirs(THUMB, exist_ok=True)
     lock = open(os.path.join(LOCAL, "sync.lock"), "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

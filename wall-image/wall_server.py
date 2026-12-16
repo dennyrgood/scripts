@@ -43,6 +43,8 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
+import frame13_view
+
 W, H = 800, 480
 FRAME_BYTES = W * H * 2
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -416,8 +418,10 @@ def _frame13(go, remote=False):
             if step == 1 and current not in order:
                 step = 0  # already standing on the following photo
             here = (here + step) % len(order)
+        if go.startswith("to:") and go[3:] in order:  # the page's queue
+            here = order.index(go[3:])
         current = order[here]
-        if go in ("auto", "next", "prev"):
+        if go in ("auto", "next", "prev") or go.startswith("to:"):
             pinned = remote and go != "auto"
 
         with open(state_file + ".tmp", "w") as f:
@@ -528,6 +532,38 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 self._send(404, b"no picture yet")
             return
+        if route == "/frame/":
+            self._send(200, frame13_view.PAGE.encode(), "text/html; charset=utf-8")
+            return
+        if route == "/frame/status.json":
+            self._send(200, json.dumps(frame13_view.status(FRAME13_DIR)).encode(), "application/json",
+                       {"Cache-Control": "no-store"})
+            return
+        if route == "/frame/queue.json":
+            self._send(200, json.dumps(frame13_view.queue(FRAME13_DIR)).encode(), "application/json",
+                       {"Cache-Control": "no-store"})
+            return
+        if route == "/frame/thumb":
+            jpg = frame13_view.thumb(FRAME13_DIR, parse_qs(urlsplit(self.path).query).get("n", [""])[0])
+            if jpg is None:
+                self._send(404, b"no thumbnail")
+            else:
+                self._send(200, jpg, "image/jpeg", {"Cache-Control": "max-age=86400"})
+            return
+        if route == "/frame/full.jpg":
+            jpg = frame13_view.full_colour(FRAME13_DIR)
+            if jpg is None:
+                self._send(404, b"no colour copy yet")
+            else:
+                self._send(200, jpg, "image/jpeg", {"Cache-Control": "no-store"})
+            return
+        if route == "/frame/picture.png":
+            png = frame13_view.picture(FRAME13_DIR)
+            if png is None:
+                self._send(404, b"no picture yet")
+            else:
+                self._send(200, png, "image/png", {"Cache-Control": "no-store"})
+            return
         if self.path.startswith("/frame13/"):
             url = urlsplit(self.path)
             # only frame.hash moves; frame.bin returns what the hash described
@@ -598,6 +634,12 @@ class Handler(BaseHTTPRequestHandler):
             os.makedirs(GIT_DIR, exist_ok=True)
             open(os.path.join(GIT_DIR, "request_" + self.path[5:]), "w").close()
             self._send(200, b"ok")
+            return
+        if self.path.startswith("/frame/"):
+            url = urlsplit(self.path)
+            result = frame13_view.command(FRAME13_DIR, url.path[7:], lambda go: _frame13(go, remote=True),
+                                          parse_qs(url.query).get("n", [""])[0])
+            self._send(200, json.dumps(result).encode(), "application/json")
             return
         if self.path not in ("/fleet/tap", "/display/tap"):
             self._send(404, b"not found")

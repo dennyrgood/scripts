@@ -10,7 +10,6 @@ import sys
 import time
 from email.message import EmailMessage
 
-from frame13_outpaint import MAIL_CC, MAIL_TO, MSMTP
 
 LOG = os.path.expanduser("~/spectra6-frame/battery.log")
 WARN_PCT = 15
@@ -30,9 +29,13 @@ def percent(mv):
 
 
 def readings():
+    return readings_from(LOG)
+
+
+def readings_from(path):
     out = []
     try:
-        with open(LOG) as f:
+        with open(path) as f:
             for line in f:
                 try:
                     day, clock, mv = line.split()
@@ -87,6 +90,7 @@ def status(rows, now):
 
 
 def main():
+    from frame13_outpaint import MAIL_CC, MAIL_TO, MSMTP  # needs Pillow; the web page doesn't
     if "--status" in sys.argv:
         print(status(readings(), time.time()))
         return

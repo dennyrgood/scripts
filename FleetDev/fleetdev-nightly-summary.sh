@@ -198,6 +198,16 @@ else
     TLDR+="  photo frame: no check-in recorded yet\n"
 fi
 
+FS_DIR="$HOME/spectra6-frame/lib1"
+if [ -f "$FS_DIR/last_ok" ]; then
+    FS_MARK="✓"
+    if [ "$(svc_status FRAME_SYNC)" != "✓" ]; then
+        FS_MARK="⚠️ $(cat "$FS_DIR/last_error" 2>/dev/null)"
+        [ "$OK" -eq 1 ] && { OK=0; REASON="photo frame: Immich favorites not refreshing"; }
+    fi
+    TLDR+="  photo frame favorites: refreshed $(fmt_age $(( $(date +%s) - $(stat -f %m "$FS_DIR/last_ok") ))) ago ${FS_MARK}\n"
+fi
+
 # --- money: the standby and its copy to FleetNAS ---
 if [ -x "$MONEY_REPO/.venv/bin/money" ]; then
     MONEY_OUT=$("$MONEY_REPO/.venv/bin/money" --config "$MONEY_REPO/config.toml" health 2>&1)

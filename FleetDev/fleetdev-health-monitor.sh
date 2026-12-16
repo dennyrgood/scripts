@@ -105,6 +105,10 @@ FRAME_PY="$HOME/repos/scripts/wall-image/venv/bin/python3"
 FRAME_SCRIPT="$HOME/repos/scripts/wall-image/frame13_battery.py"
 FRAME_STALE_SECS=$((13 * 3600))
 FRAME_BATTERY_LOW_PCT=15
+# the frame's Immich favorites refresh (wall-image/frame13_immich.py, hourly) must have
+# worked within this long; it keeps the old pictures when it fails, so nothing else shows it
+FRAME_SYNC_DIR="$HOME/spectra6-frame/lib1"
+FRAME_SYNC_STALE_SECS=$((6 * 3600))
 
 # 2026-11-30: NUT server for UPS 3. Unlike mmm, a live `upsc` query is used rather
 # than the upsmon log: it goes to localhost, and was tested under launchd here
@@ -116,7 +120,7 @@ NUT_UPSD_PROC_PATTERN="/opt/homebrew/opt/nut/sbin/upsd -u"
 NUT_UPSMON_PROC_PATTERN="/opt/homebrew/sbin/upsmon"
 
 # --- Load state (defaults to zero/inactive if file absent) ---
-for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY FRAME_BOARD FRAME_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
+for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY FRAME_BOARD FRAME_BATTERY FRAME_SYNC NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
     eval "MISSING_${svc}_LAST_ALERT=0; MISSING_${svc}_ACTIVE=0; MISSING_${svc}_STREAK=0"
     eval "DOWN_${svc}_LAST_ALERT=0;    DOWN_${svc}_ACTIVE=0;    DOWN_${svc}_STREAK=0"
 done
@@ -284,6 +288,17 @@ if [ -n "$FR_AGE" ]; then
     fi
 fi
 
+MISSING_TRIGGERED[FRAME_SYNC]=0
+DOWN_TRIGGERED[FRAME_SYNC]=0
+DOWN_DETAIL_FRAME_SYNC=""
+if [ -f "$FRAME_SYNC_DIR/last_ok" ]; then
+    FS_AGE=$(( NOW - $(stat -f %m "$FRAME_SYNC_DIR/last_ok") ))
+    if [ "$FS_AGE" -gt "$FRAME_SYNC_STALE_SECS" ]; then
+        DOWN_TRIGGERED[FRAME_SYNC]=1
+        DOWN_DETAIL_FRAME_SYNC="Last good refresh $((FS_AGE / 3600))h ago.\nLast error: $(cat "$FRAME_SYNC_DIR/last_error" 2>/dev/null || echo none recorded)\n"
+    fi
+fi
+
 # --- Check: heartbeat-writer freshness (only meaningful if the basic check above
 # didn't already find it missing) — same shape as mmm's version: no HTTP endpoint
 # to probe, so a hang (process alive, stuck mid-loop) can only be caught by checking
@@ -391,7 +406,7 @@ check_condition_streak() {
 ALERT_BODY=""
 CLEAR_BODY=""
 
-for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY FRAME_BOARD FRAME_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
+for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY FRAME_BOARD FRAME_BATTERY FRAME_SYNC NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
     # Missing (process not found)
     trig=${MISSING_TRIGGERED[$svc]}
     last=$(eval echo \$MISSING_${svc}_LAST_ALERT)
@@ -454,6 +469,8 @@ for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEAR
                     ALERT_BODY+="$(echo -e "$DOWN_DETAIL_FRAME_BOARD")\n\n"
                 elif [ "$svc" = "FRAME_BATTERY" ]; then
                     ALERT_BODY+="$(echo -e "$DOWN_DETAIL_FRAME_BATTERY")\n\n"
+                elif [ "$svc" = "FRAME_SYNC" ]; then
+                    ALERT_BODY+="$(echo -e "$DOWN_DETAIL_FRAME_SYNC")\n\n"
                 elif [ "$svc" = "HEARTBEAT_WRITER" ] && [ -n "$DOWN_DETAIL_HEARTBEAT_WRITER" ]; then
                     ALERT_BODY+="Present for ${new_streak} consecutive checks (~$((new_streak * 5)) min):\n$(echo -e "$DOWN_DETAIL_HEARTBEAT_WRITER")\n\n"
                 elif [ "$svc" = "NUT_UPSD" ]; then
@@ -553,6 +570,15 @@ server. Press its RESET button; charge it over USB.
 FRAME_BATTERY NOT RESPONDING:
 The photo frame battery is low. Charge it over USB.
 
+FRAME_SYNC NOT RESPONDING:
+The photo frame's Immich favorites have not refreshed (Library1 keeps showing what it
+has). Usual cause: the API key in ~/.config/frame13/immich.key needs asset.read and
+asset.view, or wbu is down.
+
+What to do:
+  1. tail -20 ~/Library/Logs/wall_frame13_immich.log
+  2. launchctl kickstart gui/\$(id -u)/com.dennis.wall-frame13-immich
+
 NUT_DRIVER / NUT_UPSD / NUT_UPSMON MISSING, or NUT_UPSD NOT RESPONDING:
 UPS 3's NUT stack is broken. NUT_UPSMON missing means this box will not shut itself
 down; driver or upsd trouble also leaves ljm-play and ljm-work unable to learn of
@@ -580,7 +606,7 @@ What to do:
 
 # --- Save state ---
 {
-    for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY FRAME_BOARD FRAME_BATTERY NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
+    for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY FRAME_BOARD FRAME_BATTERY FRAME_SYNC NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
         for k in MISSING_${svc}_LAST_ALERT MISSING_${svc}_ACTIVE MISSING_${svc}_STREAK \
                  DOWN_${svc}_LAST_ALERT DOWN_${svc}_ACTIVE DOWN_${svc}_STREAK; do
             echo "$k=$(eval echo \$$k)"
