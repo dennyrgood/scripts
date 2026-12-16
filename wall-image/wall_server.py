@@ -460,6 +460,7 @@ VIEW_PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="w
 .row{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.box{flex:1 1 560px;max-width:900px}
 img{width:100%;image-rendering:pixelated;background:#fff;border:1px solid #666}
 .age{margin:4px 0 8px}.stale{color:#ff6b6b;font-weight:bold}button{font-size:16px;padding:6px 14px;margin-right:8px}</style>
+<div style="margin-bottom:8px"><a href="/frame/" style="color:#9cf">Photo frame</a></div>
 <div class=row>
 <div class=box><div>Host sheet</div><img id=h><div class=age id=ha></div></div>
 <div class=box><div>Git panel</div><img id=g><div class=age id=ga></div>
