@@ -34,6 +34,8 @@ KIND = {"day": "daytime", "eve": "evening"}
 rows, d = [], max(START, CLONE.date())
 while d <= END:
     for part in ("day", "eve"):
+        # skip a slot that hasn't ended yet (daytime ends 18:00, evening 05:00 next day)
+        if dt.datetime.combine(d, dt.time(18)) + (dt.timedelta(hours=11) if part == "eve" else dt.timedelta()) > dt.datetime.now(): continue
         m, h = E.get((d, part), {}), sorted(HID.get((d, part), []))
         standard = part == "eve" and d.weekday() in (3, 4, 5, 6)
         active = (m.get("screen_min", 0) >= 5 or m.get("app_min", 0) >= 5 or m.get("ff_keys", 0) > 0

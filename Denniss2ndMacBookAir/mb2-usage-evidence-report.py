@@ -297,6 +297,8 @@ else:
 
 # ---------- assemble ----------
 rows, d = [], START
+# An evening is only reported once it is over (05:00 next morning): the noon run must not list tonight as "no use".
+END = min(END, (dt.datetime.now() - dt.timedelta(hours=5)).date() - dt.timedelta(days=1))
 while d <= END:
     if d.weekday() in (3, 4, 5, 6):
         m, h = E.get(d, {}), sorted(HID.get(d, []))
