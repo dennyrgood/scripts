@@ -169,6 +169,10 @@ SYNCTHING_CONFIG = {
         "syncthing_url": "http://macminigc:8384",
         "api_key": "WsW5WPZLzbXketiqHuAYqaW4Uf5nV7Ky",
     },
+    "workbenchunix": {
+        "syncthing_url": "http://workbenchunix:8384",
+        "api_key": "7MaKys5nbknG2z2TdZ6wsjnU39ZgLaMy",  # TODO: paste wbu's Syncthing API key here before restarting the checkers; blank shows "down"
+    },
 }
 
 
@@ -579,6 +583,13 @@ FLEET = [
                 "port": 2283,
                 "priority": "P",
                 "check_type": "immich",
+                "public_url": None,
+            },
+            {
+                "name": "Syncthing",
+                "port": 8384,
+                "priority": "P",
+                "check_type": "syncthing",
                 "public_url": None,
             },
             {
