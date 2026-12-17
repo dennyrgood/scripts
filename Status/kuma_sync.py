@@ -162,8 +162,11 @@ def build_plan(skip_lan=False):
                     url=url, accepted=OK_ONLY, maxretries=retries_for(target))
             elif ct in HTTP_PATHS:
                 path, lenient = HTTP_PATHS[ct]
+                # Syncthing GUI may be https with a self-signed cert (wbu): follow config.py's scheme.
+                tls = ct == "syncthing" and getattr(config, "SYNCTHING_CONFIG", {}).get(
+                    host, {}).get("syncthing_url", "").startswith("https://")
                 add(dn, type="http", name=f"{dn} · {sname} :{port}", check_type=ct,
-                    url=f"http://{ip}:{port}{path}",
+                    url=f"{'https' if tls else 'http'}://{ip}:{port}{path}", ignore_tls=tls,
                     accepted=ANY_BELOW_500 if lenient else OK_ONLY, maxretries=r)
             else:  # "tcp" and anything unknown
                 add(dn, type="port", name=f"{dn} · {sname} :{port}", check_type=ct,
@@ -294,7 +297,8 @@ def sync(url, user, password, groups, monitors, maints):
                       maxretries=m["maxretries"], description=MANAGED_NOTE,
                       notificationIDList=[])  # alerts come from the group
             if m["type"] == "http":
-                kw.update(url=m["url"], accepted_statuscodes=m["accepted"])
+                kw.update(url=m["url"], accepted_statuscodes=m["accepted"],
+                          ignoreTls=m.get("ignore_tls", False))
             else:
                 kw.update(hostname=m["hostname"])
                 if m["type"] == "port":

@@ -170,7 +170,7 @@ SYNCTHING_CONFIG = {
         "api_key": "WsW5WPZLzbXketiqHuAYqaW4Uf5nV7Ky",
     },
     "workbenchunix": {
-        "syncthing_url": "http://workbenchunix:8384",
+        "syncthing_url": "https://workbenchunix:8384",
         "api_key": "7MaKys5nbknG2z2TdZ6wsjnU39ZgLaMy",  # TODO: paste wbu's Syncthing API key here before restarting the checkers; blank shows "down"
     },
 }
