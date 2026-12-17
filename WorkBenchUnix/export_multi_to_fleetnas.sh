@@ -44,7 +44,11 @@ DEST="$DEST_RSYNC"
 # large deletion count here usually means a regeneration changed the layout rather than
 # a genuine purge. Either way it wants a human to look before --delete replays it onto
 # the backup.
-MAX_DELETE=500
+# Raised 2026-12-17 from 500: rebuild_exports.sh now empties and rebuilds the export
+# monthly, so orphan deletions here are expected. The real guard against mirroring a
+# broken export is the completion-marker check below, not this cap.
+MAX_DELETE=100000
+EXPORT_MARKER="/mnt/immich-data/immich/.export_complete"
 IOWAIT_THRESHOLD=20
 
 LOG_DIR="/home/dhm/.cache/fleetnas-sync"
@@ -79,6 +83,14 @@ if [ "$IOWAIT_PCT" -gt "$IOWAIT_THRESHOLD" ] && [ "$DSTATE" -gt 0 ]; then
     exit 0
 fi
 
+# Only push a finished export: rebuild_exports.sh deletes this marker before it empties
+# the export trees and writes it back only after a complete rebuild. Without it, a
+# --delete mirror of a half-built export would wipe most of FleetNAS's copy.
+if [ ! -f "$EXPORT_MARKER" ]; then
+    log "SKIPPED: no completion marker ($EXPORT_MARKER) — last rebuild did not finish. FleetNAS is untouched."
+    exit 3
+fi
+log "Export marker: $(cat "$EXPORT_MARKER")"
 ssh -n -i "$SSH_KEY" $SSH_TIMEOUT_OPTS "$DEST_HOST" "mkdir -p '$DEST_PATH'"
 
 log "Syncing export_multi (--delete, --max-delete=$MAX_DELETE)..."
