@@ -55,12 +55,12 @@ The exact mapping is whatever `names.json` says.
   needs only `asset.read` + `asset.update`, so a narrower key than `all` should replace `tools.key`.
 - Prefetching the next photo (each photo costs three GETs on arrival).
 
-## TODO: deploy to mb and mb2
+## Deploying to another Mac
 
-Checked 2026-12-18: both have `/usr/local/bin/python3.13` with Tk 8.6 and `~/repos/scripts`, but
-neither has `~/.config/immich/`, `Immich/venv/`, or (until committed + pulled) this folder.
+Deployed to mb and mb2 on 2026-12-18. For any other Mac (needs `/usr/local/bin/python3.13` with Tk,
+and `~/repos/scripts`), commit + push from fd, then from fd:
 
-1. Commit + push from fd, then pull on mb and mb2 (use the fleet git routine).
-2. Create `~/.config/immich/` (mode 700) and copy `tools.key` into it (mode 600). Never paste the key into chat or git.
-3. Run the three Set up commands above.
-4. Confirm `venv/bin/python immich_viewer.py --selftest` prints the timeline lines.
+    Immich/deploy.sh <ssh-host> [<ssh-host> ...]
+
+It pulls the repo, copies `~/.config/immich/tools.key` (mode 600, never printed), builds `venv/`
+and runs `--selftest`.
