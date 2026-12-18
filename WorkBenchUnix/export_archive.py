@@ -231,24 +231,23 @@ def detect_real_extension(src: Path, logger: Logger) -> str:
     return stdout.strip().lower()
 
 
-def apply_known_extension(dst: Path, real_ext: str, logger: Logger, dry_run: bool) -> Path:
-    """Rename the destination copy to match a real_ext already determined
-    once per asset by detect_real_extension(). No exiftool call here --
-    this is a pure filesystem rename, applied identically to every fan-out
-    copy of the same source asset."""
-    if dry_run:
-        return dst  # nothing on disk yet to rename in dry-run mode
+def with_real_extension(dst: Path, real_ext: str, logger: Logger) -> Path:
+    """Return dst with its extension corrected to real_ext (determined once per
+    asset by detect_real_extension()), BEFORE anything is written.
 
+    2026-12-18: this used to be apply_known_extension(), which copied the file
+    under its claimed name and renamed it afterwards. resolve_dest() only checked
+    the claimed name, and Path.rename() silently replaces an existing file, so two
+    different photos with the same date+name (e.g. two IMG_7343.PNG that are really
+    JPEGs) both landed on ..._IMG_7343.jpg and the second overwrote the first --
+    15 photos missing from export_flat and 13 from export_multi on the 2026-12-18
+    rebuild, with no error logged. Fixing the name first means resolve_dest()
+    sees the real final name and gives a collision its _<id6> suffix instead."""
     current_ext = dst.suffix.lstrip(".").lower()
     if real_ext and real_ext != current_ext:
         new_dst = dst.with_suffix(f".{real_ext}")
-        try:
-            dst.rename(new_dst)
-            logger.log(f"FIXEXT {dst} -> {new_dst} (extension said {current_ext}, actually {real_ext})")
-            return new_dst
-        except OSError as e:
-            logger.error(f"Could not rename {dst} to fix extension: {e}")
-            return dst
+        logger.log(f"FIXEXT {dst} -> {new_dst} (extension said {current_ext}, actually {real_ext})")
+        return new_dst
     return dst
 
 
@@ -260,6 +259,7 @@ def write_metadata(path: Path, description: str, keywords: list[str], logger: Lo
         return True
     cmd = [
         "exiftool", "-overwrite_original", "-m",
+        "-api", "LargeFileSupport=1",   # big videos (e.g. 360 .mp4) fail without it
         f"-EXIF:ImageDescription={description}",
         f"-IPTC:Caption-Abstract={description}",
         f"-XMP-dc:Description={description}",
@@ -354,11 +354,10 @@ def publish_multi(asset: dict, people: list[str], albums: list[str], src: Path,
         targets.append(multi_root / UNMATCHED_DIRNAME / dest_filename)
 
     for dst in targets:
-        dst = resolve_dest(dst, asset["id"])
+        dst = resolve_dest(with_real_extension(dst, real_ext, logger), asset["id"])
         prefix = "[DRY RUN] " if dry_run else ""
         ok = safe_copy(src, dst, multi_root, logger, dry_run)
         if ok:
-            dst = apply_known_extension(dst, real_ext, logger, dry_run)
             metadata_ok = write_metadata(dst, desc, keywords, logger, dry_run)
             if metadata_ok:
                 logger.log(f"{prefix}MULTI  {dst}  | keywords: {', '.join(keywords) if keywords else '(none)'}")
@@ -368,11 +367,10 @@ def publish_flat(asset: dict, src: Path, dest_filename: str, real_ext: str, desc
                   keywords: list[str], flat_root: Path, logger: Logger, dry_run: bool):
     date_str = dest_filename[:4] if dest_filename[:4].isdigit() else "0000"
     dst = flat_root / "Archive" / date_str / dest_filename
-    dst = resolve_dest(dst, asset["id"])
+    dst = resolve_dest(with_real_extension(dst, real_ext, logger), asset["id"])
     prefix = "[DRY RUN] " if dry_run else ""
     ok = safe_copy(src, dst, flat_root, logger, dry_run)
     if ok:
-        dst = apply_known_extension(dst, real_ext, logger, dry_run)
         metadata_ok = write_metadata(dst, desc, keywords, logger, dry_run)
         if metadata_ok:
             logger.log(f"{prefix}FLAT   {dst}  | keywords: {', '.join(keywords) if keywords else '(none)'}")
@@ -448,7 +446,7 @@ def stamp_filesystem_dates(output_roots: list[Path], logger: Logger, dry_run: bo
         logger.log(f"{prefix}STAMP  Running filesystem date-stamp pass on {root}")
         if dry_run:
             continue
-        cmd = ["exiftool", "-FileModifyDate<DateTimeOriginal", "-r", str(root)]
+        cmd = ["exiftool", "-api", "LargeFileSupport=1", "-FileModifyDate<DateTimeOriginal", "-r", str(root)]
         try:
             result = subprocess.run(cmd, check=True, capture_output=True, text=True)
             logger.log(f"STAMP  exiftool output: {result.stdout.strip()}")
