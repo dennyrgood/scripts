@@ -18,7 +18,6 @@ Typing: every key types normally (digits, punctuation, everything).
   Shift+Return = previous photo.  Arrow keys move the cursor.
   Esc = undo the last save (--save): restores that photo's old description and goes back to it.
   The on-screen buttons add a name too, and < / > move between photos.
-  The function-key pad types names as text, so it needs no key map at all.
 "Next photo" is the older one by default; --next-newer flips it.
 """
 import argparse

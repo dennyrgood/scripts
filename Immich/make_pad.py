@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the function-key pad's "tagger" layout from people.json.
+"""PATH NOT TAKEN (dropped 2026-12-18, see README): generate the function-key pad's "tagger" layout from people.json.
 
 The pad firmware is static: to change the names on it, edit people.json, run this,
 hand tagger_pad.h to the firmware (esp-firmware/esp-functionkeys) and reflash.

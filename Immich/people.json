@@ -1,10 +1,10 @@
 {
-    "_comment": "Single source of truth for names. 'names' is in priority order: it is the autocomplete order in immich_viewer.py AND the cell order on the function-key pad (make_pad.py). Changing the pad means re-running make_pad.py and reflashing.",
+    "_comment": "Single source of truth for names. 'names' is in priority order: it is the autocomplete order in immich_viewer.py. (It was also the cell order for the abandoned function-key pad, see README 'Path not taken'.)",
     "names": [
         "Dennis", "Laura", "Bekah", "Deb", "Steph", "Sarah", "Charlotte", "Joe", "Relila",
         "Eli", "Billy Keefer", "Cindy", "Jeff", "Holly", "Ben Gayman", "Tim", "Creighton", "Graeme"
     ],
-    "_labels_comment": "Short text for pad cells where the full name does not fit (display only; the pad still types the full name).",
+    "_labels_comment": "Only used by the abandoned pad generator (make_pad.py): short cell labels. The viewer ignores it.",
     "labels": {
         "Billy Keefer": "Billy K.",
         "Ben Gayman": "Ben G.",

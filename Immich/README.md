@@ -15,9 +15,9 @@ Immich stores the description in `exifInfo.description` (verified on v2.7.5 with
 |---|---|
 | `immich_viewer.py` | The viewer / tagger window. |
 | `immich_poc.py` | Earlier read-only proof of concept (connection, recent photos, people, one asset's description). |
-| `people.json` | The names: priority order (autocomplete order AND pad cell order), pad labels, and Immich-name -> description-name map. The one file to edit. |
+| `people.json` | The names: priority order (the autocomplete order) and the Immich-name -> description-name map. The one file to edit. (Its `labels` block only served the abandoned pad, see "Path not taken".) |
 | `immich_undo.py` | Undo saved descriptions from the save log. Dry run by default; `--last N` / `--id ID`, then `--apply`. Skips a photo whose description changed since the save (`--force` overrides). Without arguments it lists what can be undone. |
-| `make_pad.py` | Generates `tagger_pad.h` (C table for the function-key pad firmware) and `tagger-pad-mockup.png` from `people.json`. Pad changes = edit `people.json`, run this, hand the header to the firmware, reflash. |
+| `make_pad.py`, `tagger_pad.h`, `tagger-pad-mockup.png` | Path not taken: a function-key pad layout (see below). Unused; kept for reference. |
 
 ## Set up on a Mac (mb / mb2 still TODO, see below)
 
@@ -55,7 +55,7 @@ Every key types normally, digits and punctuation included; arrow keys move the c
 type its first letters: the rest of the name appears in grey right after the cursor, with a hint line under
 the box (first match in `people.json` order, so `S` = Steph, `Sa` = Sarah). **Tab** accepts it and stays; **Return** accepts it and goes to the next photo (with no
 suggestion showing, Return just advances). Names already in the box are not offered again. The name
-buttons under the box add a name too. The function-key pad types names as text, so no key map is shared.
+buttons under the box add a name too.
 
 ## Colours in the box
 
@@ -65,7 +65,6 @@ buttons under the box add a name too. The function-key pad types names as text, 
 
 ## Not built yet
 
-- The pad firmware side (layout 3 using `tagger_pad.h`) - to be done in the esp-functionkeys session.
 - A narrower API key: `tools.key` is permission `all`; the viewer needs only reads plus `asset.update`.
 - Prefetching the next photo (each photo costs three GETs on arrival).
 
@@ -78,3 +77,13 @@ and `~/repos/scripts`), commit + push from fd, then from fd:
 
 It pulls the repo, copies `~/.config/immich/tools.key` (mode 600, never printed), builds `venv/`
 and runs `--selftest`.
+
+## Path not taken: the ESP32 function-key pad
+
+The idea was a new "tagger" layout (layout 3) on the esp-functionkeys touchscreen pad: one cell per name that
+types the name as text (hold = type it and press Return), plus prev / next / Undo (Esc) / Clear cells.
+`make_pad.py` generated a C table (`tagger_pad.h`) and a mock-up (`tagger-pad-mockup.png`) from `people.json`;
+nothing under `esp-firmware/` was ever changed and the firmware was never flashed. Dropped 2026-12-18: with
+prefix autocomplete and Return-to-advance, keyboard-only is fast enough, and a static pad would need a
+reflash for every names change. If it is ever revived: `venv/bin/python make_pad.py`, then hand
+`tagger_pad.h` to the esp-functionkeys sketch (its CLAUDE.md describes the layouts and flashing).
