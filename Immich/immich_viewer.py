@@ -1,34 +1,43 @@
 #!/usr/bin/env python3
-"""Immich tagger viewer -- READ-ONLY prototype. SAVING IS OFF.
+"""Immich tagger viewer.
 
-Our own window onto Immich: the photo, plus a description box you edit with the
-original tagger's keys. Drafts live in memory only; nothing is ever written to
-Immich (GET requests only). On exit, the drafts that differ are printed.
+Our own window onto Immich: the photo, plus a description box. By default it is
+READ-ONLY (GET requests only; drafts live in memory). With --save, the draft is
+written to Immich (PUT /assets/{id}, description only) when you leave a photo, and
+only if it changed. On exit, any drafts that differ from what Immich holds are printed.
 
-Run:  venv/bin/python immich_viewer.py [--start YYYY-MM-DD] [--albums]
+Run:  venv/bin/python immich_viewer.py [--start YYYY-MM-DD | --newest] [--save] [--albums] [--next-newer]
+      With no --start it reopens on the last photo shown (remembered per machine in
+      ~/.local/share/immich-tagger/position.json); the first time, or with --newest, the newest photo.
       venv/bin/python immich_viewer.py --selftest [--start YYYY-MM-DD]   (no window)
 
-Keys (names.json + keystroke_handler.py, copied from the retired google-photos tagger):
-  Ctrl+letter  append that name          Ctrl+SHIFT+letter  append + next photo
-  1..0         append a group            shifted 1..0       append group + next
-  Tab          append "Dennis " + next   =  clear the draft  -  cursor to end
-  Right / Left next / previous photo (Right = older by default; --right-newer flips)
-  anything else is typed into the box as normal text (BackSpace/Delete included)
+Typing: every key types normally (digits, punctuation, everything).
+  Names: type the start of one (people.json); a suggestion shows under the box.
+         Tab accepts it and stays; Return accepts it AND goes to the next photo.
+         (With no suggestion showing, Return just goes to the next photo.)
+  Shift+Return = previous photo.  Arrow keys move the cursor.
+  Esc = undo the last save (--save): restores that photo's old description and goes back to it.
+  The on-screen buttons add a name too, and < / > move between photos.
+  The function-key pad types names as text, so it needs no key map at all.
+"Next photo" is the older one by default; --next-newer flips it.
 """
 import argparse
-import contextlib
 import io
+import json
 import os
 import re
 import sys
 import threading
+from datetime import datetime
 
 import requests
 
 BASE = "http://workbenchunix:2283/api"
 KEY_FILE = os.path.expanduser("~/.config/immich/tools.key")
-HERE = os.path.dirname(os.path.abspath(__file__))  # keystroke_handler.py + names.json live beside this script
-IMG_W, IMG_H = 900, 560
+HERE = os.path.dirname(os.path.abspath(__file__))
+SAVE_LOG = os.path.expanduser("~/.local/share/immich-tagger/save-log.jsonl")  # one JSON line per saved description
+POS_FILE = os.path.expanduser("~/.local/share/immich-tagger/position.json")  # last photo shown, for resuming
+IMG_W, IMG_H = 860, 460
 
 with open(KEY_FILE) as f:
     S = requests.Session()
@@ -41,21 +50,54 @@ def get(path, **params):
     return r
 
 
+def put_description(asset_id, text):
+    """The ONLY write in this program (--save): set one asset's description."""
+    r = S.put(f"{BASE}/assets/{asset_id}", json={"description": text}, timeout=30)
+    r.raise_for_status()
+
+
+def load_position():
+    """Where the last session stopped: {"id", "at"} or None. Per machine, outside the repo."""
+    try:
+        with open(POS_FILE, encoding="utf-8") as f:
+            p = json.load(f)
+        return p if p.get("id") and p.get("at") else None
+    except (OSError, ValueError):
+        return None
+
+
+def save_position(asset_id, at):
+    try:
+        os.makedirs(os.path.dirname(POS_FILE), exist_ok=True)
+        with open(POS_FILE, "w", encoding="utf-8") as f:
+            json.dump({"id": asset_id, "at": at}, f)
+    except OSError as e:
+        print(f"[position] could not write {POS_FILE}: {e}")
+
+
+def log_save(asset_id, filename, old, new, undo=False):
+    """Append one line to the save log: Immich keeps no description history, so this is the undo trail."""
+    try:
+        os.makedirs(os.path.dirname(SAVE_LOG), exist_ok=True)
+        with open(SAVE_LOG, "a", encoding="utf-8") as f:
+            entry = {"at": datetime.now().isoformat(timespec="seconds"), "id": asset_id, "file": filename,
+                     "old": old, "new": new}
+            if undo:
+                entry["undo"] = True
+            f.write(json.dumps(entry) + "\n")
+    except OSError as e:
+        print(f"[save-log] could not write {SAVE_LOG}: {e}")
+
+
 def description(asset):
     return ((asset.get("exifInfo") or {}).get("description") or asset.get("description") or "").strip()
 
 
-def load_keymap():
-    """KeystrokeHandler + special_cases, copied here from the original Google Photos tagger."""
-    import json
-    sys.path.append(HERE)
-    from keystroke_handler import KeystrokeHandler
-    names_file = os.path.join(HERE, "names.json")
-    with contextlib.redirect_stdout(io.StringIO()):  # it prints a line per registered key
-        kh = KeystrokeHandler(None, names_file=names_file)
-    with open(names_file, encoding="utf-8") as f:
-        special = json.load(f).get("special_cases", {})
-    return kh, special
+def load_people():
+    """(names in priority order, labels, special_cases) from people.json."""
+    with open(os.path.join(HERE, "people.json"), encoding="utf-8") as f:
+        d = json.load(f)
+    return d["names"], d.get("labels", {}), d.get("special_cases", {})
 
 
 class Timeline:
@@ -81,6 +123,17 @@ class Timeline:
 
     def where(self):
         return f"{self.buckets[self.bi][:7]}  #{self.i + 1}/{len(self.rows(self.bi))}"
+
+    def locate(self, date, aid):
+        """Jump to a known photo (date = its timeline date, aid = its id); falls back to that date."""
+        for bi, k in enumerate(self.buckets):
+            if k[:7] == date[:7]:
+                for j, (_, i) in enumerate(self.rows(bi)):
+                    if i == aid:
+                        self.bi, self.i = bi, j
+                        return True
+        self.start_at(date[:10])
+        return False
 
     def start_at(self, date):
         """Oldest photo on/after `date` (YYYY-MM-DD); newest photo of the library if date is None or too new."""
@@ -123,8 +176,30 @@ def has_word(haystack, needle):
     return re.search(r"(?<!\w)" + re.escape(needle.lower()) + r"(?!\w)", haystack.lower()) is not None
 
 
+def suggest(text, names):
+    """Complete the word being typed at the END of `text`: returns (typed_tail, name) or None.
+
+    The first name in priority order that starts with what was typed wins, so "S" gives Steph
+    and "Sa" gives Sarah. Two-word names match on the last two words ("Billy Ke" -> Billy Keefer).
+    Names already in the draft are not offered again.
+    """
+    if not text or text[-1].isspace():
+        return None
+    for k in (2, 1):
+        m = re.search(r"\S+(?:\s+\S+){%d}$" % (k - 1), text)
+        if not m:
+            continue
+        tail = m.group(0)
+        frag = " ".join(tail.split()).lower()
+        before = text[: len(text) - len(tail)]
+        for n in names:
+            if n.lower().startswith(frag) and n.lower() != frag and not has_word(before, n):
+                return tail, n
+    return None
+
+
 def auto_names(asset, albums, existing, special, use_albums):
-    """Names to add on arrival: Immich's recognised people (+ optionally album names), original filters."""
+    """Names to add on arrival: Immich's recognised people (+ optionally album names)."""
     found = [p["name"] for p in asset.get("people", []) if p.get("name")]
     if use_albums:
         found += [a["albumName"] for a in albums]
@@ -134,7 +209,7 @@ def auto_names(asset, albums, existing, special, use_albums):
         if not n or n[:4].isdigit() or n.startswith("0"):
             continue
         n = special.get(n, n)
-        if has_word(seen, n):  # whole-word, unlike the original's substring test ("eli" in "relila")
+        if has_word(seen, n):  # whole-word, so "Eli" is not mistaken for "Relila"
             continue
         out.append(n)
         seen += " " + n
@@ -156,8 +231,18 @@ def plain(segs):
 
 
 def selftest(args):
-    kh, special = load_keymap()
-    print("keymap:", {k: kh.on_key_press(k, ctrl=c) for k, c in [("k", True), ("K", True), ("1", False), ("!", False), ("=", False)]})
+    names, labels, special = load_people()
+    print(f"people.json: {len(names)} names, {len(special)} special cases; first 5: {names[:5]}")
+    cases = [("Be", "Bekah"), ("S", "Steph"), ("Sa", "Sarah"), ("Dennis Bi", "Billy Keefer"),
+             ("Billy Ke", "Billy Keefer"), ("Ben G", "Ben Gayman"), ("Dennis D", "Deb"), ("Dennis Den", None), ("Pepe", None),
+             ("Dennis ", None), ("Eli", None), ("Steph S", "Sarah")]
+    bad = 0
+    for text, want in cases:
+        s = suggest(text, names)
+        got = s[1] if s else None
+        bad += got != want
+        print(f"  suggest({text!r:14}) -> {got!r:15} {'ok' if got == want else 'WRONG, wanted ' + repr(want)}")
+    print("autocomplete:", "all ok" if not bad else f"{bad} WRONG")
     tl = Timeline()
     print(f"{len(tl.buckets)} month buckets; newest {tl.buckets[0][:7]}, oldest {tl.buckets[-1][:7]}")
     tl.start_at(args.start)
@@ -166,10 +251,13 @@ def selftest(args):
             tl.step(older)
         i, t = tl.current()
         print(f"{label:6} {t} {i[:8]} [{tl.where()}]")
+    aid, t = tl.current()
+    tl2 = Timeline()
+    tl2.locate(t, aid)
+    print("resume check (locate by remembered id+date):", "ok" if tl2.current()[0] == aid else "WRONG")
     a = get(f"/assets/{tl.current()[0]}").json()
-    names = auto_names(a, [], description(a), special, False)
-    print("auto-add for current:", names, "| draft:", build_segments(description(a), names))
-    print("whole-word check: 'Eli' vs 'Relila' ->", has_word("relila", "Eli"), "(want False)")
+    names_added = auto_names(a, [], description(a), special, False)
+    print("auto-add for current:", names_added, "| draft:", build_segments(description(a), names_added))
 
 
 def run_gui(args):
@@ -177,22 +265,28 @@ def run_gui(args):
     from tkinter import ttk
     from PIL import Image, ImageTk
 
-    kh, special = load_keymap()
+    names, labels, special = load_people()
     tl = Timeline()
+    next_older = not args.next_newer
     root = tk.Tk()
-    root.title("Immich tagger viewer - SAVING OFF (drafts only)")
+    root.title("Immich tagger - SAVING ON" if args.save else "Immich tagger viewer - SAVING OFF (drafts only)")
 
-    st = dict(req=0, cur=None, asset=None, existing={}, drafts={}, photo=None)
-    right_is_older = not args.right_newer
+    st = dict(req=0, cur=None, asset=None, existing={}, drafts={}, photo=None, sug=None, saved=0,
+              undo=[], noauto=set())  # undo: saves made this session; noauto: photos where auto-add is off after an undo
 
     top = ttk.Frame(root, padding=4)
     top.pack(fill="x")
+    ttk.Button(top, text="<", width=3, command=lambda: nav(not next_older)).pack(side="left")
+    ttk.Button(top, text=">", width=3, command=lambda: nav(next_older)).pack(side="left", padx=(2, 10))
     ttk.Label(top, text="Start date (YYYY-MM-DD):").pack(side="left")
     date_var = tk.StringVar(value=args.start or "")
     date_entry = ttk.Entry(top, textvariable=date_var, width=12)
     date_entry.pack(side="left", padx=4)
     ttk.Button(top, text="Go", command=lambda: go_date()).pack(side="left")
-    tk.Label(top, text="  SAVING OFF - nothing is written to Immich", fg="red").pack(side="left", padx=10)
+    if args.save:
+        tk.Label(top, text="  SAVING ON - changes are written when you leave a photo", fg="#0b7a2e").pack(side="left", padx=10)
+    else:
+        tk.Label(top, text="  SAVING OFF - nothing is written to Immich", fg="red").pack(side="left", padx=10)
     status = ttk.Label(top, text="")
     status.pack(side="right")
 
@@ -200,17 +294,20 @@ def run_gui(args):
     img_label.pack()
     info = ttk.Label(root, text="", justify="left", wraplength=IMG_W, font=("Courier", 11))
     info.pack(fill="x", padx=6, pady=2)
-    text = tk.Text(root, height=4, width=60, wrap="word", font=("Helvetica", 20), undo=True,
+    text = tk.Text(root, height=3, width=60, wrap="word", font=("Helvetica", 20), undo=True,
                    bg="white", fg=COLORS["mine"], insertbackground="black")
     for tag, color in COLORS.items():
         text.tag_config(tag, foreground=color)
+    text.tag_config("ghost", foreground="#b0b0b0")  # the suggested rest of a name; never part of the draft
     text.pack(fill="x", padx=6, pady=4)
+    hint = ttk.Label(root, text="", font=("Helvetica", 14))
+    hint.pack(fill="x", padx=8)
     legend = tk.Frame(root)
     legend.pack(fill="x", padx=6)
     for tag, label in (("orig", "already in Immich"), ("auto", "auto-added (recognised people)"), ("mine", "added by you")):
         tk.Label(legend, text="\u25a0 " + label, fg=COLORS[tag]).pack(side="left", padx=8)
-    shortcuts = ttk.Label(root, text="  ".join(kh.get_names_list()), wraplength=IMG_W, font=("Courier", 10))
-    shortcuts.pack(fill="x", padx=6, pady=(0, 6))
+    buttons = ttk.Frame(root)
+    buttons.pack(fill="x", padx=6, pady=(2, 6))
 
     def snapshot():
         """Current box contents as [(text, source)], read from the colour tags."""
@@ -220,13 +317,79 @@ def run_gui(args):
                 active.add(val)
             elif key == "tagoff":
                 active.discard(val)
-            elif key == "text":
+            elif key == "text" and "ghost" not in active:
                 segs.append((val, next((t for t in TAGS if t in active), "mine")))
         return segs
 
     def commit():
         if st["cur"]:
             st["drafts"][st["cur"]] = snapshot()
+
+    def save_current():
+        """--save only: write the draft of the photo being left, if it changed. True if written."""
+        aid = st["cur"]
+        if not (args.save and aid and aid in st["drafts"]):
+            return False
+        new = plain(st["drafts"][aid]).strip()
+        if new == st["existing"].get(aid, ""):
+            return False
+        try:
+            put_description(aid, new)
+        except Exception as e:
+            status.config(text=f"SAVE FAILED: {e}")  # draft stays in memory; listed again on exit
+            return False
+        fname = (st["asset"] or {}).get("originalFileName")
+        old = st["existing"].get(aid, "")
+        log_save(aid, fname, old, new)
+        st["undo"].append(dict(aid=aid, file=fname, old=old, new=new, bi=tl.bi, i=tl.i))  # Esc undoes these
+        st["existing"][aid] = new
+        st["drafts"].pop(aid, None)  # revisiting re-reads it from Immich, shown as already saved (grey)
+        st["saved"] += 1
+        return True
+
+    def clear_ghost():
+        r = text.tag_ranges("ghost")
+        if r:
+            text.delete(r[0], r[1])
+
+    def refresh_suggestion(_e=None):
+        """Show the rest of the suggested name as grey ghost text after the cursor, plus a hint line."""
+        clear_ghost()
+        at_end = text.compare("insert", "==", "end-1c")
+        st["sug"] = suggest(text.get("1.0", "end-1c"), names) if at_end else None
+        if st["sug"]:
+            tail, n = st["sug"]
+            pos = text.index("insert")
+            text.insert("end-1c", n[len(" ".join(tail.split())):], "ghost")
+            text.mark_set("insert", pos)  # cursor stays before the ghost
+            hint.config(text=f"Tab: {n}      Return: {n} + next photo", foreground="#0b5cd6")
+        else:
+            hint.config(text="Type to add text. Start a name, then Tab or Return to complete it.", foreground="#777")
+
+    def accept():
+        """Replace the typed fragment with the suggested name; True if one was accepted."""
+        clear_ghost()
+        sug = suggest(text.get("1.0", "end-1c"), names) if text.compare("insert", "==", "end-1c") else None
+        if sug:
+            tail, name = sug
+            text.delete(f"end-1c-{len(tail)}c", "end-1c")
+            text.insert("end-1c", name + " ", "mine")
+            text.mark_set("insert", "end-1c")
+        refresh_suggestion()
+        return sug is not None
+
+    def add_name(name):
+        """Button / click path: append a name after whatever is there."""
+        clear_ghost()
+        cur = text.get("1.0", "end-1c")
+        text.insert("end-1c", ("" if not cur or cur[-1].isspace() else " ") + name + " ", "mine")
+        text.mark_set("insert", "end-1c")
+        text.see("end")
+        text.focus_set()
+        refresh_suggestion()
+
+    for i, n in enumerate(names):  # wrapped, so the window stays narrow enough for a laptop
+        ttk.Button(buttons, text=n, command=lambda n=n: add_name(n)).grid(row=i // 9, column=i % 9, padx=1, pady=1, sticky="ew")
 
     def load_current():
         aid, _ = tl.current()
@@ -249,12 +412,15 @@ def run_gui(args):
         if req != st["req"]:
             return  # user already moved on
         st["cur"], st["asset"] = aid, asset
+        tid, tdate = tl.current()
+        if tid == aid:
+            save_position(tid, tdate)  # so the next launch can resume here
         existing = description(asset)
         st["existing"][aid] = existing
         if aid in st["drafts"]:
             draft, added = st["drafts"][aid], []
         else:
-            added = auto_names(asset, albums, existing, special, args.albums)
+            added = [] if aid in st["noauto"] else auto_names(asset, albums, existing, special, args.albums)
             draft = build_segments(existing, added)
         im = Image.open(io.BytesIO(img))
         im.thumbnail((IMG_W, IMG_H))
@@ -272,10 +438,33 @@ def run_gui(args):
         text.mark_set("insert", "end-1c")
         text.see("end")
         text.focus_set()
-        status.config(text="")
+        refresh_suggestion()
+        status.config(text=f"saved this session: {st['saved']}" if args.save else "")
+
+    def undo_last():
+        """Esc: restore the previous description of the photo saved last, and go back to it."""
+        if not st["undo"]:
+            status.config(text="nothing to undo this session (saving must be on)")
+            return
+        commit()  # the photo we are on keeps its unsaved draft
+        u = st["undo"].pop()
+        try:
+            put_description(u["aid"], u["old"])
+        except Exception as e:
+            st["undo"].append(u)
+            status.config(text=f"UNDO FAILED: {e}")
+            return
+        log_save(u["aid"], u["file"], u["new"], u["old"], undo=True)
+        st["existing"][u["aid"]] = u["old"]
+        st["drafts"].pop(u["aid"], None)
+        st["noauto"].add(u["aid"])  # else arrival would re-add the recognised people we just undid
+        st["saved"] -= 1
+        tl.bi, tl.i = u["bi"], u["i"]
+        load_current()
 
     def nav(older):
         commit()
+        save_current()
         if tl.step(older):
             load_current()
         else:
@@ -287,60 +476,46 @@ def run_gui(args):
             status.config(text="use YYYY-MM-DD")
             return
         commit()
+        save_current()
         tl.start_at(d or None)
         load_current()
 
-    def append(s):
-        text.insert("end-1c", s, "mine")
-        text.see("end")
-
     def on_key(e):
-        ks, ctrl = e.keysym, bool(e.state & 0x04)
-        if ks in ("Left", "Right"):
-            nav((ks == "Right") == right_is_older)
+        ks = e.keysym
+        if not ks.endswith(("_L", "_R")) and ks != "Caps_Lock":  # not a bare modifier press
+            clear_ghost()
+        if ks in ("Return", "KP_Enter"):
+            if e.state & 0x1:  # Shift+Return: previous photo
+                nav(not next_older)
+            else:  # Return: accept any suggestion, then next photo
+                accept()
+                nav(next_older)
             return "break"
-        if ks in ("BackSpace", "Delete"):
-            return None  # plain editing, as in any text box
         if ks == "Tab":
-            key = "Tab"
-        elif ctrl:
-            key = ks if len(ks) == 1 else None  # event.char is a control code under Ctrl
-        else:
-            key = e.char or ks
-        if key is None:
-            return None
-        if not ctrl and len(key) == 1 and key.isprintable() and key not in "=-0123456789!@#$%^&*()":
-            if e.state & 0x8:  # Command held (Cmd+C, Cmd+V, ...): leave to Tk's own bindings
-                return None
+            accept()
+            return "break"
+        if ks == "Escape":
+            undo_last()
+            return "break"
+        ctrl, cmd = bool(e.state & 0x4), bool(e.state & 0x8)
+        if e.char and e.char.isprintable() and not ctrl and not cmd:
             if text.tag_ranges("sel"):
                 text.delete("sel.first", "sel.last")
-            text.insert("insert", key, "mine")  # typed text is tagged as yours
+            text.insert("insert", e.char, "mine")  # typed text is tagged as yours
             text.see("insert")
             return "break"
-        action = kh.on_key_press(key, ctrl=ctrl, keysym=ks)
-        if not action:
-            return None
-        kind, data = action
-        if kind == "name":
-            append(data)
-        elif kind == "name_and_next":
-            append(data)
-            nav(right_is_older)
-        elif kind == "tab_dennis":
-            append("Dennis ")
-            nav(right_is_older)
-        elif kind == "delete_all":
-            text.delete("1.0", "end")
-        elif kind == "cursor_to_end":
-            text.mark_set("insert", "end-1c")
-            text.see("end")
-        return "break"
+        return None  # BackSpace, arrows, Cmd+C/V/Z, ... use Tk's own bindings
 
     text.bind("<KeyPress>", on_key)
+    text.bind("<KeyRelease>", refresh_suggestion)
+    text.bind("<ButtonRelease-1>", refresh_suggestion)
     date_entry.bind("<Return>", lambda e: go_date())
 
     def quit_():
         commit()
+        save_current()
+        if args.save:
+            print(f"\nsaved {st['saved']} description(s) to Immich this session.")
         changed = [(i, d) for i, d in st["drafts"].items() if plain(d).strip() != st["existing"].get(i, "")]
         print(f"\n{len(changed)} draft(s) differ from what Immich holds (NOT saved):")
         for i, d in changed:
@@ -351,17 +526,24 @@ def run_gui(args):
     root.protocol("WM_DELETE_WINDOW", quit_)
     if args.autoquit:
         root.after(int(args.autoquit * 1000), quit_)
-    tl.start_at(args.start)
+    pos = None if (args.start or args.newest) else load_position()
+    if pos:
+        tl.locate(pos["at"], pos["id"])  # resume on the last photo shown
+    else:
+        tl.start_at(args.start)  # --start date, or the newest photo
     load_current()
     root.mainloop()
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--start", help="start at the oldest photo on/after this date (YYYY-MM-DD)")
+    ap.add_argument("--start", help="start at the oldest photo on/after this date (YYYY-MM-DD); "
+                                    "without it (and without --newest) the last photo shown is reopened")
+    ap.add_argument("--newest", action="store_true", help="ignore the remembered position; start at the newest photo")
+    ap.add_argument("--save", action="store_true", help="WRITE descriptions to Immich when leaving a photo (default: read-only)")
     ap.add_argument("--albums", action="store_true", help="also auto-add album names (off: albums are shown only)")
-    ap.add_argument("--right-newer", action="store_true", help="Right arrow goes to newer photos (default: older)")
-    ap.add_argument("--selftest", action="store_true", help="no window: check timeline, keymap and name logic")
+    ap.add_argument("--next-newer", action="store_true", help="Return goes to the newer photo (default: older)")
+    ap.add_argument("--selftest", action="store_true", help="no window: check people.json, autocomplete, timeline")
     ap.add_argument("--autoquit", type=float, help="close the window after N seconds (for testing)")
     a = ap.parse_args()
     selftest(a) if a.selftest else run_gui(a)

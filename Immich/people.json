@@ -1,0 +1,21 @@
+{
+    "_comment": "Single source of truth for names. 'names' is in priority order: it is the autocomplete order in immich_viewer.py AND the cell order on the function-key pad (make_pad.py). Changing the pad means re-running make_pad.py and reflashing.",
+    "names": [
+        "Dennis", "Laura", "Bekah", "Deb", "Steph", "Sarah", "Charlotte", "Joe", "Relila",
+        "Eli", "Billy Keefer", "Cindy", "Jeff", "Holly", "Ben Gayman", "Tim", "Creighton", "Graeme"
+    ],
+    "_labels_comment": "Short text for pad cells where the full name does not fit (display only; the pad still types the full name).",
+    "labels": {
+        "Billy Keefer": "Billy K.",
+        "Ben Gayman": "Ben G.",
+        "Creighton": "Creight."
+    },
+    "_special_cases_comment": "Immich person name -> the name written in descriptions. Unlisted Immich names are written as they are. Dennis/Tim/Jeff entries carried over from the old Google Photos tagger's names.json; Stephanie and Sarah Joy were guesses, confirmed by the user 2026-12-18.",
+    "special_cases": {
+        "Dennis/Dad/Pappy": "Dennis",
+        "Tim McCausland": "Tim",
+        "Jeff Hegel": "Jeff",
+        "Stephanie": "Steph",
+        "Sarah Joy": "Sarah"
+    }
+}
