@@ -46,7 +46,7 @@ RULES = [
     (r"\bBIlly\s+Keefer\b", "Billy Keefer"),
     (r"\bJoquain\b", "Joaquim"),
 ]
-SEARCH_TERMS = ["Ben", "Amy", "Hodge", "Jerry", "Betty", "Dustin", "Bryant", "Michael", "Robbie", "Lindsey", "Carol", "Amos", "Ricard", "Garvy", "Ollivia", "Peppe", "Micheal", "Wiliiam", "Stehen", "Sareah", "Vickie", "Viki", "McLeaf", "Roberty", "Marha", "Bower's", "Sarah", "Tim", "Janet", "Janice", "Helen", "Bill", "Billy", "William", "Wiliam", "Willian", "Willaim", "Mathes", "Burns", "Joquain"]
+SEARCH_TERMS = ["Ben", "Amy", "Hodge", "Jerry", "Betty", "Dustin", "Bryant", "Michael", "Robbie", "Lindsey", "Carol", "Amos", "Ricard", "Garvy", "Ollivia", "Peppe", "Micheal", "Wiliiam", "Stehen", "Sareah", "Vickie", "Viki", "McLeaf", "Roberty", "Marha", "Bower's", "Sarah", "Tim", "Janet", "Janice", "Helen", "Bill", "Billy", "William", "Wiliam", "Willian", "Willaim", "Mathes", "Burns", "Joquain", "Richard", "Martha", "Chris"]
 
 
 # Short names -> Immich's full name (confirmed by the user 2026-12-18).
@@ -66,6 +66,11 @@ SHORT_RULES = [
     (r"(?<!Aunt )\b[Jj]anet\b(?!\s+McCleaf)", "Aunt Janet"),
     (r"(?<!Aunt )\bJanice(?:\s+Heath)?\b", "Aunt Janice Heath"),   # same person; rename her in Immich first
     (r"\bHelen\b(?!\s+Bowers)", "Helen Bowers"),
+    # Richard / Martha / Chris -> the full Immich names (user renamed them 2026-12-19).
+    # Martha Swartz is a different, one-off Martha; "Chris Mathes" etc. already full.
+    (r"\bRichard\b(?!\s+Jacobs\b)(?!')", "Richard Jacobs"),
+    (r"\bMartha\b(?!\s+(?:Jacobs|Swartz)\b)(?!')", "Martha Jacobs"),
+    (r"\bChris\b(?!\s+Mathes\b)(?!')", "Chris Mathes"),
 ]
 
 

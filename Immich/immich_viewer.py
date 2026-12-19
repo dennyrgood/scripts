@@ -238,7 +238,8 @@ def selftest(args):
              ("Billy Ke", "Billy Keefer"), ("Ben G", "Ben Gayman"), ("Dennis D", "Deb"), ("Dennis Den", None), ("Pepe", None),
              ("Dennis ", None), ("Eli", None), ("Steph S", "Sarah Joy"),
              ("Ti", "Tim McCausland"), ("Tim R", None), ("Jer", "Jerry Lee"), ("Ben B", "Ben Breech"),
-             ("Wi", "William (Bill) Ray Mathes"), ("Betty J", "Betty Jean Mathes"), ("Aunt Jane", "Aunt Janet")]
+             ("Wi", "William (Bill) Ray Mathes"), ("Betty J", "Betty Jean Mathes"), ("Aunt Jane", "Aunt Janet"),
+            ("Mar", "Martha Jacobs"), ("Ri", "Richard Jacobs"), ("Em", "Emily Jacobs"), ("Chr", "Chris Mathes")]
     bad = 0
     for text, want in cases:
         s = suggest(text, names)

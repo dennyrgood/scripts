@@ -19,7 +19,10 @@
 # error file. Nothing is printed to the screen except a final summary line.
 
 import argparse
+import collections
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -28,7 +31,7 @@ from pathlib import Path
 
 import requests
 
-IMMICH_URL = "http://localhost:2283"
+IMMICH_URL = os.environ.get("IMMICH_URL", "http://localhost:2283")  # override to dry-run from another box
 def _load_api_key():
     """Immich API key from $IMMICH_API_KEY or ~/.config/immich/tools.key (never hardcoded)."""
     k = os.environ.get("IMMICH_API_KEY", "").strip()
@@ -292,7 +295,7 @@ def make_dest_filename(asset: dict, src: Path) -> str:
     return f"{date_str}_{original_name}"
 
 
-def resolve_people(asset: dict) -> list[str]:
+def immich_people(asset: dict) -> list[str]:
     # /api/assets/{id} confirmed: people[] entries already include "name"
     # inline -- no need to cross-reference a separate people_map by id.
     people = []
@@ -301,6 +304,69 @@ def resolve_people(asset: dict) -> list[str]:
         if name:
             people.append(name)
     return list(dict.fromkeys(people))  # dedupe, preserve order
+
+
+# ---------- names written in the description (2026-12) ----------
+# Immich's face recognition misses people, so the user also types names into the
+# description. A photo's people are the UNION of Immich's recognised people and
+# any KNOWN name found in its description. "Known" = every named Immich person
+# plus the names in Immich/people.json (the viewer's autocomplete list). A name
+# in neither list (e.g. "Pam") is NOT matched and gets no folder; it stays in the
+# description text. Matching is case-sensitive, on word boundaries, longest name
+# first (so "Sarah Joy" wins over anything shorter inside it).
+
+DEFAULT_PEOPLE_JSON = Path(__file__).resolve().parent.parent / "Immich" / "people.json"
+
+_DESC_RE = None          # compiled alternation of known names, or None (feature off)
+_DESC_FOLDER = {}        # name as written in a description -> People/<folder> name
+STATS = {"assets": 0, "gained": 0, "left_unmatched": 0,
+         "per_name": collections.Counter(), "examples": []}
+
+
+def get_immich_person_names() -> list[str]:
+    names, page = [], 1
+    while True:
+        data = api_get("/people", {"withHidden": "true", "size": 1000, "page": page})
+        names += [p["name"] for p in data.get("people", []) if p.get("name")]
+        if not data.get("hasNextPage"):
+            return names
+        page += 1
+
+
+def init_description_names(people_json: Path, logger: Logger):
+    """Build the matcher. A people.json name that Immich lacks but that is the
+    written form of an Immich person (special_cases, e.g. Stephanie -> Steph)
+    maps to that person's existing folder, so no second folder appears."""
+    global _DESC_RE, _DESC_FOLDER
+    folder = {n: n for n in get_immich_person_names() if not n.endswith("- hide")}
+    immich = set(folder)
+    try:
+        with open(people_json, encoding="utf-8") as f:
+            pj = json.load(f)
+    except (OSError, ValueError) as e:
+        logger.error(f"people.json unreadable ({people_json}): {e} -- matching Immich names only")
+        pj = {}
+    special = pj.get("special_cases", {})
+    for n in pj.get("names", []):
+        if n in immich:
+            continue
+        owners = [k for k, v in special.items() if v == n and k in immich]
+        folder[n] = owners[0] if owners else n
+    _DESC_FOLDER = folder
+    toks = sorted(folder, key=len, reverse=True)
+    _DESC_RE = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(t) for t in toks) + r")(?!\w)")
+    logger.log(f"description names: {len(immich)} Immich + {len(folder) - len(immich)} from {people_json.name}")
+
+
+def names_in_description(text: str) -> list[str]:
+    if _DESC_RE is None or not text:
+        return []
+    return list(dict.fromkeys(_DESC_FOLDER[m.group(0)] for m in _DESC_RE.finditer(text)))
+
+
+def resolve_people(asset: dict) -> list[str]:
+    desc = asset.get("exifInfo", {}).get("description") or ""
+    return list(dict.fromkeys(immich_people(asset) + names_in_description(desc)))
 
 
 # ---------- safety ----------
@@ -382,8 +448,18 @@ def publish_asset(asset: dict, album_map: dict, multi_root: Path | None,
     src = resolve_original_path(asset)
     dest_filename = make_dest_filename(asset, src)
 
+    base_people = immich_people(asset)
     people = resolve_people(asset)
     albums = album_map.get(aid, [])
+    extra = [p for p in people if p not in base_people]
+    STATS["assets"] += 1
+    if extra:
+        STATS["gained"] += 1
+        STATS["per_name"].update(extra)
+        if not base_people and not albums:
+            STATS["left_unmatched"] += 1
+        if len(STATS["examples"]) < 15:
+            STATS["examples"].append((dest_filename, extra))
 
     existing_desc = asset.get("exifInfo", {}).get("description") or ""
     desc = build_description(existing_desc, people, albums)
@@ -466,6 +542,10 @@ def main():
                          help='Filter to assets in a matching album. Exact name or "prefix*", case-insensitive.')
     parser.add_argument("--dry-run", action="store_true",
                          help="Preview actions only -- writes nothing, logs what would happen.")
+    parser.add_argument("--people-json", type=Path, default=DEFAULT_PEOPLE_JSON,
+                         help="Names list (Immich/people.json) used to find names written in descriptions.")
+    parser.add_argument("--no-description-names", action="store_true",
+                         help="Old behaviour: use only people Immich recognised, ignore names in descriptions.")
     parser.add_argument("--limit", type=int, default=None,
                          help="Process at most N assets (applied after --only-person/--only-album filtering). For quick test runs.")
     args = parser.parse_args()
@@ -480,6 +560,8 @@ def main():
     logger = Logger(dry_run=args.dry_run)
     logger.log(f"RUN {' '.join(sys.argv)}")
 
+    if not args.no_description_names:
+        init_description_names(args.people_json, logger)
     albums = get_albums()
     album_map = build_album_lookup(albums)
     assets = get_assets()
@@ -495,6 +577,17 @@ def main():
             logger.error(f"Unhandled error on asset {asset.get('id', '?')}: {e}")
 
     stamp_filesystem_dates(output_paths, logger, args.dry_run)
+
+    if not args.no_description_names:
+        logger.log(f"DESCRIPTION NAMES: {STATS['gained']} of {STATS['assets']} assets gained a person from "
+                   f"their description; {STATS['left_unmatched']} of those would have been UnMatched")
+        for n, c in STATS["per_name"].most_common(60):
+            logger.log(f"DESCRIPTION NAMES:   {c:6d}  {n}")
+        if args.dry_run:
+            print(f"Description names: {STATS['gained']} of {STATS['assets']} assets gain a person; "
+                  f"{STATS['left_unmatched']} would leave UnMatched. Top names:")
+            for n, c in STATS["per_name"].most_common(40):
+                print(f"  {c:6d}  {n}")
 
     logger.close()
     print(f"Done. {len(assets)} assets processed. "

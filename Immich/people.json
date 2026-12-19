@@ -6,7 +6,8 @@
         "Jerry Lee", "Betty Jean Mathes", "Aunt Janet", "Aunt Janice Heath", "Helen Bowers",
         "William (Bill) Ray Mathes", "William (Billy) Ray Mathes II", "Dustin Mathes", "Bryant Mathes",
         "Michael Mathes", "Robbie Mathes", "Dylan Devon Mathes", "Lindsey Stambaugh", "Amos Mathes",
-        "Carol Ann Bowers", "Amy Diehl", "Ben Breech", "Tim R"
+        "Carol Ann Bowers", "Amy Diehl", "Ben Breech", "Tim R",
+        "Richard Jacobs", "Martha Jacobs", "Emily Jacobs", "Chris Mathes"
     ],
     "_labels_comment": "Only used by the abandoned pad generator (make_pad.py): short cell labels. The viewer ignores it.",
     "labels": {
