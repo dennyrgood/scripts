@@ -1,6 +1,7 @@
 #!/bin/bash
 # Deploy the Immich tagger to other Macs.  Usage: Immich/deploy.sh <ssh-host> [<ssh-host> ...]
-# Run on fd AFTER committing + pushing.  For each host: pull the repo, copy tools.key
+# Run on fd AFTER committing + pushing, for a NEW Mac, a rotated key or a Python change (for a
+# code-only update use fleet-git-pull or a plain git pull).  For each host: pull the repo, copy tools.key
 # (never printed), build the Python 3.13 venv, and run the no-window self-test.
 set -euo pipefail
 

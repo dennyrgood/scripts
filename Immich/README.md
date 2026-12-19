@@ -70,13 +70,17 @@ buttons under the box add a name too.
 
 ## Deploying to another Mac
 
-Deployed to mb and mb2 on 2026-12-18. For any other Mac (needs `/usr/local/bin/python3.13` with Tk,
-and `~/repos/scripts`), commit + push from fd, then from fd:
+Deployed to mb and mb2 on 2026-12-18. Two cases:
 
-    Immich/deploy.sh <ssh-host> [<ssh-host> ...]
+- **Code-only update** (new `people.json`, viewer, scripts) on a Mac that is already set up: commit + push from fd,
+  then run `fleet-git-pull`, or `ssh <host> 'cd ~/repos/scripts && git pull --ff-only'`. Nothing else is needed.
+- **New Mac, rotated key, or Python change:** the Mac needs `/usr/local/bin/python3.13` with Tk and
+  `~/repos/scripts`. From fd, after committing + pushing:
 
-It pulls the repo, copies `~/.config/immich/tools.key` (mode 600, never printed), builds `venv/`
-and runs `--selftest`.
+      Immich/deploy.sh <ssh-host> [<ssh-host> ...]
+
+  It pulls the repo, copies `~/.config/immich/tools.key` (mode 600, never printed), builds `venv/`
+  and runs `--selftest`. It runs every step each time, so do not use it for a plain code update.
 
 ## Path not taken: the ESP32 function-key pad
 
