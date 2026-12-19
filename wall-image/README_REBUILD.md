@@ -8,7 +8,7 @@ How the pipeline works: `README.md` in this folder.
 Before running `install.sh`:
 
 1. Check out `scripts` and `fleet-configs` under `~/repos/`. The e-ink table
-   is drawn from `fleet-configs/Fleet - SSH Tailscale Fleet Configs Dir
+   is drawn from `fleet-configs/Fleet/Fleet - SSH Tailscale Fleet Configs Dir
    Naming.xlsx`.
 2. Create the Python environment (it is not in git):
 

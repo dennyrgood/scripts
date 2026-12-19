@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # wall-down — draw a centered "machine unavailable" placeholder in a fleet wall tile.
-# Used by fleet-configs/fleet.yaml when a pane's ssh attempt fails, so a down/flapping
+# Used by fleet-configs/Fleet/fleet.yaml when a pane's ssh attempt fails, so a down/flapping
 # host shows one clean message instead of scrolling raw ssh error lines.
 # Can also be run manually to preview/test a tile's offline state, e.g.:
 #   wall-down "SGC"

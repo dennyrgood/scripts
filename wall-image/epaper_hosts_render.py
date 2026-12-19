@@ -31,7 +31,7 @@ S = ImageFont.truetype(FONTS + "Arial.ttf", 12)
 
 
 SHEET = os.path.expanduser(
-    "~/repos/fleet-configs/Fleet - SSH Tailscale Fleet Configs Dir Naming.xlsx")
+    "~/repos/fleet-configs/Fleet/Fleet - SSH Tailscale Fleet Configs Dir Naming.xlsx")
 # Display choices, not host data:
 HIDE = {"surfacegolaptopgc"}  # in the spreadsheet, not wanted on the panel
 DISKS = {  # mounts to show where "first 3 of 20 GB or more" picks wrong

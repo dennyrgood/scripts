@@ -6,7 +6,7 @@ cd "$(dirname "$0")" || exit 1
 TS="$(command -v tailscale || echo /Applications/Tailscale.app/Contents/MacOS/tailscale)"
 OUT=inbox/epaper
 mkdir -p "$OUT/hosts"
-SHEET="$HOME/repos/fleet-configs/Fleet - SSH Tailscale Fleet Configs Dir Naming.xlsx"
+SHEET="$HOME/repos/fleet-configs/Fleet/Fleet - SSH Tailscale Fleet Configs Dir Naming.xlsx"
 while true; do
     seen="$(stat -f %m "$SHEET" 2>/dev/null)"
     # A failed fetch keeps the last good file, so the sheet shows last known values.

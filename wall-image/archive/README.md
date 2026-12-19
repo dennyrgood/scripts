@@ -163,7 +163,7 @@ expected, not a bug.
 
 Separate from the four processes above. Firmware: `esp-firmware/trmnl_hosts/`.
 
-- Rows come from `fleet-configs/Fleet - SSH Tailscale Fleet Configs Dir
+- Rows come from `fleet-configs/Fleet/Fleet - SSH Tailscale Fleet Configs Dir
   Naming.xlsx` (first sheet), the only file to maintain. Saving it redraws
   within seconds; an edit made on another box arrives when FleetDev pulls
   `fleet-configs`. Hidden hosts and disk picks are constants in the renderer.
