@@ -135,10 +135,17 @@ class Timeline:
         return False
 
     def start_at(self, date):
-        """Oldest photo on/after `date` (YYYY-MM-DD); newest photo of the library if date is None or too new."""
+        """Newest photo ON `date` (YYYY-MM-DD), so stepping older walks that whole day. If nothing was taken that
+        day: the oldest photo after it. The newest photo of the library if date is None or too new."""
         self.bi = self.i = 0
         if not date:
             return
+        for bi, k in enumerate(self.buckets):
+            if k[:7] == date[:7]:
+                for j, (t, _) in enumerate(self.rows(bi)):  # rows are newest-first
+                    if t[:10] == date:
+                        self.bi, self.i = bi, j
+                        return
         later = [bi for bi, k in enumerate(self.buckets) if k[:7] >= date[:7]]
         for bi in sorted(later, reverse=True):  # oldest candidate month first, then toward newer
             hits = [j for j, (t, _) in enumerate(self.rows(bi)) if t[:10] >= date]
@@ -239,7 +246,7 @@ def selftest(args):
              ("Dennis ", None), ("Eli", None), ("Steph S", "Sarah Joy"),
              ("Ti", "Tim McCausland"), ("Tim R", None), ("Jer", "Jerry Lee"), ("Ben B", "Ben Breech"),
              ("Wi", "William (Bill) Ray Mathes"), ("Betty J", "Betty Jean Mathes"), ("Aunt Jane", "Aunt Janet"),
-            ("Mar", "Martha Jacobs"), ("Ri", "Richard Jacobs"), ("Em", "Emily Jacobs"), ("Chr", "Chris Mathes")]
+            ("Mar", "Martha Jacobs"), ("Ri", "Richard Jacobs"), ("Em", "Emily Jacobs"), ("Chr", "Chris Mathes"), ("Stephe", "Stephen")]
     bad = 0
     for text, want in cases:
         s = suggest(text, names)
@@ -541,7 +548,7 @@ def run_gui(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--start", help="start at the oldest photo on/after this date (YYYY-MM-DD); "
+    ap.add_argument("--start", help="start at the newest photo ON this date (YYYY-MM-DD) so Return walks the whole day (none that day: the oldest after it); "
                                     "without it (and without --newest) the last photo shown is reopened")
     ap.add_argument("--newest", action="store_true", help="ignore the remembered position; start at the newest photo")
     ap.add_argument("--save", action="store_true", help="WRITE descriptions to Immich when leaving a photo (default: read-only)")
