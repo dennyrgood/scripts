@@ -150,19 +150,25 @@ def get_albums() -> dict:
 
 def get_assets() -> list:
     # CRITICAL: withPeople and withExif must be True or those fields are absent.
-    assets = []
-    page = 1
-    while True:
-        body = {"page": page, "size": 1000, "withPeople": True, "withExif": True}
-        data = api_post("/search/metadata", body)
-        items = data.get("assets", {}).get("items", [])
-        if not items:
-            break
-        assets.extend(items)
-        if len(items) < 1000:
-            break
-        page += 1
-    return assets
+    # /search/metadata returns only visibility=timeline photos by default, so archived
+    # photos (706 on 2026-12-19, mostly 2018-2019) were silently never exported.
+    # Ask for timeline AND archive. hidden (live-photo video halves) and locked stay out.
+    assets = {}
+    for visibility in ("timeline", "archive"):
+        page = 1
+        while True:
+            body = {"page": page, "size": 1000, "withPeople": True, "withExif": True,
+                    "visibility": visibility}
+            data = api_post("/search/metadata", body)
+            items = data.get("assets", {}).get("items", [])
+            if not items:
+                break
+            for it in items:
+                assets[it["id"]] = it
+            if len(items) < 1000:
+                break
+            page += 1
+    return list(assets.values())
 
 
 def build_album_lookup(albums: dict) -> dict:
