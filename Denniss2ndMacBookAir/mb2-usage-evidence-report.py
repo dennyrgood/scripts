@@ -127,6 +127,19 @@ for f in sorted(glob.glob(f"{ROOT}/rolling/powermanagement/*.asl") + glob.glob(f
         json.dump(found, open(cf, "w"))
     for t, k in found: pm_events.add((dt.datetime.fromtimestamp(t), k))
     sources_seen["power log"].add(".asl archive")
+# Unified-log copy of the same powerd events: fills days whose power log was lost (macOS update 2026-12-19).
+# Events the power log already has (same kind within 2 s) are skipped so they aren't counted twice.
+ul_re = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\S* .*? Process (.+?)\.\d+ (Created|TurnedOn|Summary|TimedOut|Released) UserIsActive "([^"]*)')
+ul_events = set()
+for f in glob.glob(f"{ROOT}/*/powerd-activity-*.txt.gz") + glob.glob(f"{ROOT}/rolling/unifiedlog/powerd-activity-*.txt.gz"):
+    with gzip.open(f, "rt", errors="replace") as fh:
+        for ln in fh:
+            m = ul_re.match(ln)
+            k = classify(m.group(4), m.group(2)) if m else None
+            if k: ul_events.add((dt.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S"), k))
+    sources_seen["power log"].add("unified log")
+pm_events |= {(t, k) for t, k in ul_events
+              if not any((t + dt.timedelta(seconds=s), k) in pm_events for s in range(-2, 3))}
 pm_first = min((t for t, _ in pm_events), default=None)
 for t, k in pm_events:
     d = evening(t)
@@ -207,9 +220,13 @@ for P in glob.glob(f"{HOME}/Library/Application Support/Firefox/Profiles/*/place
     for cr, kp, sc in c.execute("select created_at, key_presses, scrolling_time from moz_places_metadata"):
         ff[cr] = (kp or 0, (sc or 0) / 1000)
     c.close()
+# Fixed column list, not DictReader: the 2026-12-19 12:00 snapshot has no header line (macOS 27.3 sqlite3 change)
+FF_COLS = ["started_local", "updated_local", "view_s", "typing_s", "key_presses", "scrolling_s", "scrolling_distance", "url"]
 for f in glob.glob(f"{ROOT}/*/firefox-*-interactions.csv.gz"):
     with gzip.open(f, "rt") as fh:
-        for r in csv.DictReader(fh):
+        for row in csv.reader(fh):
+            if row == FF_COLS: continue
+            r = dict(zip(FF_COLS, row))
             t = dt.datetime.strptime(r["started_local"], "%Y-%m-%d %H:%M:%S")
             key = int(t.timestamp() * 1000)
             if not any(abs(key - k) < 1000 for k in (key,) if k in ff):
@@ -411,7 +428,7 @@ if gap:
              ", ".join(f"{r['day']} {r['evening']}" for r in gap) + ".\n\n")
 
 md.write("## Sources\n\n")
-src = [f"Physical keyboard/mouse input (macOS power log): from {pm_first:%d %b %Y}" if pm_first else "Physical input: none",
+src = [f"Physical keyboard/mouse input (macOS power log, plus the system log's copy of the same events): from {pm_first:%d %b %Y}" if pm_first else "Physical input: none",
        f"Screen Time (app use, screen on): from {kc_first:%d %b %Y}" if kc_first else "",
        f"Remote-control connections (Jump Desktop): from {jump_first:%d %b %Y}" if jump_first else "",
        f"Screen unlocks (system log extracts): from {min(unlocks):%d %b %Y}" if unlocks else "",

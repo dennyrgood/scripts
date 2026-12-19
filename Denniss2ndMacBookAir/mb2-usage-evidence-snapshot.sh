@@ -7,6 +7,7 @@
 #   pmset -g log + /var/log/powermanagement/*.asl   ~1 week   physical HID input (built-in keyboard,
 #                                                              trackpad, USB receiver) vs JumpConnect remote
 #   unified log (loginwindow/coreauthd/biometrics)  ~days     screen unlocks, Touch ID / password
+#                                                    ~days     copy of the power log's input events (powerd)
 #   knowledgeC.db                                    ~4 weeks  Screen Time app usage, display backlit
 #   Biome (App.InFocus, Screen.Sharing, BT, Wi-Fi)   ~4 weeks  foreground app, screen-sharing sessions
 #   Jump Desktop logs (Service/Agent/access/Viewer)  varies    incoming remote sessions (to exclude) + outgoing
@@ -82,6 +83,11 @@ done
   'process == "loginwindow" OR process == "coreauthd" OR process == "biometrickitd" OR (process == "powerd" AND eventMessage CONTAINS[c] "unlocked")' \
   2>>"$ERR" | gzip -9 > unifiedlog-unlock-auth-2d.txt.gz
 
+# Second copy of the power log's input events (keyboard/trackpad/mouse vs JumpConnect), last 3 days. Covers the current
+# day, whose .asl isn't copied until it is complete: a macOS update wiped /var/log/powermanagement on 2026-12-19.
+/usr/bin/log show --last 3d --predicate 'process == "powerd" AND eventMessage CONTAINS "UserIsActive"' \
+  2>>"$ERR" | gzip -9 > powerd-activity-3d.txt.gz
+
 # --- Screen Time / Biome ---
 KDB="$HOME/Library/Application Support/Knowledge/knowledgeC.db"
 [ -f "$KDB" ] && sqlite3 -readonly "$KDB" ".backup '$D/knowledgeC.db'" 2>>"$ERR" && gzip -9 knowledgeC.db
@@ -107,7 +113,8 @@ for P in "$HOME/Library/Application Support/Firefox/Profiles/"*/; do
   cp "$P/places.sqlite" "$tmp/p.sqlite" 2>>"$ERR" || { rm -rf "$tmp"; continue; }
   [ -f "$P/places.sqlite-wal" ] && cp "$P/places.sqlite-wal" "$tmp/p.sqlite-wal"
   sqlite3 "$tmp/p.sqlite" "pragma wal_checkpoint(TRUNCATE);" >/dev/null 2>>"$ERR"
-  sqlite3 -header -csv "$tmp/p.sqlite" "
+  # -csv must come before -header: since macOS 27.3 (sqlite 3.54) a later -csv switches the header off again
+  sqlite3 -csv -header "$tmp/p.sqlite" "
     select datetime(m.created_at/1000,'unixepoch','localtime') started_local,
            datetime(m.updated_at/1000,'unixepoch','localtime') updated_local,
            m.total_view_time/1000 view_s, m.typing_time/1000 typing_s, m.key_presses,
