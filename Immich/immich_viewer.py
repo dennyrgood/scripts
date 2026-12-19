@@ -191,6 +191,8 @@ def suggest(text, names):
         tail = m.group(0)
         frag = " ".join(tail.split()).lower()
         before = text[: len(text) - len(tail)]
+        if k == 2 and any(n.lower() == frag for n in names):
+            return None          # a complete two-word name was typed: do not fall back to its last word alone
         for n in names:
             if n.lower().startswith(frag) and n.lower() != frag and not has_word(before, n):
                 return tail, n
@@ -232,9 +234,11 @@ def plain(segs):
 def selftest(args):
     names, labels, special = load_people()
     print(f"people.json: {len(names)} names, {len(special)} special cases; first 5: {names[:5]}")
-    cases = [("Be", "Bekah"), ("S", "Steph"), ("Sa", "Sarah"), ("Dennis Bi", "Billy Keefer"),
+    cases = [("Be", "Bekah"), ("S", "Steph"), ("Sa", "Sarah Joy"), ("Dennis Bi", "Billy Keefer"),
              ("Billy Ke", "Billy Keefer"), ("Ben G", "Ben Gayman"), ("Dennis D", "Deb"), ("Dennis Den", None), ("Pepe", None),
-             ("Dennis ", None), ("Eli", None), ("Steph S", "Sarah")]
+             ("Dennis ", None), ("Eli", None), ("Steph S", "Sarah Joy"),
+             ("Ti", "Tim McCausland"), ("Tim R", None), ("Jer", "Jerry Lee"), ("Ben B", "Ben Breech"),
+             ("Wi", "William (Bill) Ray Mathes"), ("Betty J", "Betty Jean Mathes"), ("Aunt Jane", "Aunt Janet")]
     bad = 0
     for text, want in cases:
         s = suggest(text, names)
