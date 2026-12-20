@@ -17,9 +17,11 @@ Immich stores the description in `exifInfo.description` (verified on v2.7.5 with
 | `immich_poc.py` | Earlier read-only proof of concept (connection, recent photos, people, one asset's description). |
 | `people.json` | The names: priority order (the autocomplete order) and the Immich-name -> description-name map. The one file to edit. (Its `labels` block only served the abandoned pad, see "Path not taken".) |
 | `immich_undo.py` | Undo saved descriptions from the save log. Dry run by default; `--last N` / `--id ID`, then `--apply`. Skips a photo whose description changed since the save (`--force` overrides). Without arguments it lists what can be undone. |
+| `immich_fix_names.py` | Rewrites old name spellings in existing descriptions to match Immich's person names (see "Name cleanup"). Dry run by default. |
+| `../kick.immich` | Copies this machine's resume position to the other tagger machines (see "Run"). |
 | `make_pad.py`, `tagger_pad.h`, `tagger-pad-mockup.png` | Path not taken: a function-key pad layout (see below). Unused; kept for reference. |
 
-## Set up on a Mac (mb / mb2 still TODO, see below)
+## Set up on a Mac (already done on fd, mb and mb2; see "Deploying to another Mac")
 
 Needs a Python with Tk. The Homebrew Pythons have none; `/usr/local/bin/python3.13` (python.org) does.
 
@@ -35,7 +37,22 @@ The server is `http://workbenchunix:2283` (`BASE` in the script; needs Tailscale
 
     venv/bin/python immich_viewer.py --start 2026-12-07
 
-- `--start DATE` opens the oldest photo on/after that date. The date box in the window jumps elsewhere.
+Options (`venv/bin/python immich_viewer.py -h` prints the same):
+
+| Option | Effect |
+|---|---|
+| `-h` | Show the help and exit. |
+| `--start DATE` | Open on the **newest** photo ON that date (`YYYY-MM-DD`), so Return (older) walks the whole day. If nothing was taken that day: the oldest photo after it. Ignores the saved position. The date box in the window jumps elsewhere. |
+| `--newest` | Ignore the saved position and start on the newest photo in the library. |
+| `--save` | Turn saving on. Default is read-only. Writes the description to Immich when you leave a photo, only if the text changed. |
+| `--albums` | Also auto-add album names into the description. Off by default: albums are only displayed. |
+| `--next-newer` | Return goes to the newer photo. Default is older. |
+| `--selftest` | No-window check of `people.json`, the autocomplete, the timeline and the resume logic. Writes nothing. |
+| `--autoquit N` | Close the window after N seconds (for testing). |
+
+With none of them it reopens on the last photo shown. The usual tagging command is
+`venv/bin/python immich_viewer.py --save`; add `--start DATE` only to jump to a date.
+
 - With no `--start` it **reopens on the last photo it showed**, remembered per machine in
   `~/.local/share/immich-tagger/position.json` (outside the repo). First run, or `--newest`: the newest photo.
 - Return = next photo (older by default; `--next-newer` flips it), Shift+Return = previous. The `<` `>` buttons do the same.
@@ -46,8 +63,9 @@ The server is `http://workbenchunix:2283` (`BASE` in the script; needs Tailscale
 - **Undo:** `Esc` in the viewer undoes the last save made this session: it restores that photo's old
   description, goes back to that photo, and turns auto-add off for it (so the names you just undid are not
   re-added). For older saves use `immich_undo.py` (below).
-- `--albums` also auto-adds album names (off by default: albums are shown only).
-- `--selftest` runs a no-window check of `people.json`, the autocomplete and the timeline.
+- **Same position on every machine:** the position file holds only a photo id and date, so it is portable.
+  `kick.immich` (repo root; run on the machine you just tagged on) copies it to the other two of fd / mb / mb2
+  over ssh, overwriting theirs; `kick.immich -n` is a dry run.
 
 ## Typing and names
 
@@ -62,6 +80,26 @@ buttons under the box add a name too.
 - grey: already in Immich
 - blue: auto-added on arrival from Immich's recognised people (through `special_cases`)
 - green: added by you (typed or by name key)
+
+## Name cleanup (`immich_fix_names.py`)
+
+Policy: **Immich's person name is the name written in the description** (no aliases; the only special cases are
+`Dennis/Dad/Pappy` -> Dennis and `Stephanie` -> Steph in `people.json`). The descriptions are the source of truth.
+This tool brings old descriptions in line after a person is renamed in Immich.
+
+    venv/bin/python immich_fix_names.py              # dry run: counts + before/after samples, writes nothing
+    venv/bin/python immich_fix_names.py --apply      # write
+
+- The rules are the `RULES` and `SHORT_RULES` lists in the file, plus a few date-dependent ones in `rewrite()`
+  (e.g. bare `Tim` is "Tim R" before 2010 and "Tim McCausland" after; `Ben`, `Amy`, `Michael` and `Robbie` also
+  depend on the date). Most rules are whole-word and case-sensitive; a few are case-insensitive.
+- Order of work: rename the person in Immich, add or adjust a rule, **dry run and read the samples**, then `--apply`,
+  then a second dry run, which should say "0 would change".
+- `--apply` re-checks each photo's live description first and skips it if it changed since the scan. Every write goes
+  to the same save log as the viewer, so `immich_undo.py` can undo it. `--samples N` sets how many samples print.
+- Names that Immich lacks are not touched, and neither are names you chose to leave alone (e.g. `Billy Keefer`).
+- The monthly export (`WorkBenchUnix/export_archive.py`) also reads names from descriptions: it makes
+  `People/<name>/` folders from the named Immich people plus `people.json`, so keep those two lists current.
 
 ## Not built yet
 
