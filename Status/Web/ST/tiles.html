@@ -1228,7 +1228,11 @@
         if (lastTs === null || ts > lastTs) lastTs = ts;
         if (ts >= oneDayAgo && !l.includes('watchdog alive, checking')) {
           activity.push(l);
-          if (/fail/i.test(l)) issues.push(l);
+          // A recovery line ("healthy again", "recovered") resolves any
+          // failures logged before it; only failures after the last
+          // recovery count as open issues. Assumes chronological order.
+          if (/healthy again|recovered/i.test(l)) issues.length = 0;
+          else if (/fail/i.test(l)) issues.push(l);
         }
       }
       return { lastTs, issues, activity };

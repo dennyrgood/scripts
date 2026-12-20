@@ -183,7 +183,11 @@
       const ts = new Date(m[1]).getTime();
       if (isNaN(ts)) continue;
       if (lastTs === null || ts > lastTs) lastTs = ts;
-      if (ts >= oneDayAgo && !l.includes('watchdog alive, checking') && /fail/i.test(l)) issues++;
+      if (ts >= oneDayAgo && !l.includes('watchdog alive, checking')) {
+        // recovery line resolves earlier failures; only later ones count
+        if (/healthy again|recovered/i.test(l)) issues = 0;
+        else if (/fail/i.test(l)) issues++;
+      }
     }
     return { lastTs, issues };
   }
