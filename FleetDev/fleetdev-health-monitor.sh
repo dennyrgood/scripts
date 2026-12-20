@@ -31,6 +31,9 @@ MSMTP="/opt/homebrew/bin/msmtp"
 STATE_FILE="/tmp/fleetdev-monitor-state.tmp"
 NOW=$(date +%s)
 ALERT_INTERVAL=$((30 * 60))
+# A battery stays low for days: remind once a day, not every 30 minutes.
+ALERT_INTERVAL_WALL_BATTERY=$((24 * 3600))
+ALERT_INTERVAL_FRAME_BATTERY=$((24 * 3600))
 FAIL_THRESHOLD=2   # consecutive 5-min samples before alerting (anti-flap on restarts)
 
 # 2026-08-30: COMFY_HTTP gets its own longer threshold. It's a bare `python3 -m
@@ -44,6 +47,12 @@ FAIL_THRESHOLD=2   # consecutive 5-min samples before alerting (anti-flap on res
 # known-flaky service without dulling real alerts for the services that actually
 # blind the fleet dashboard if missed.
 FAIL_THRESHOLD_COMFY_HTTP=5   # ~25 min instead of the default ~10 min
+interval_for() {
+    local override
+    override=$(eval echo \$ALERT_INTERVAL_${1})
+    echo "${override:-$ALERT_INTERVAL}"
+}
+
 threshold_for() {
     local svc=$1 override
     override=$(eval echo \$FAIL_THRESHOLD_${svc})
@@ -384,11 +393,11 @@ fi
 
 # --- Evaluate each condition: alert / suppress / clear / ok ---
 check_condition_streak() {
-    local triggered=$1 last_alert=$2 was_active=$3 streak=$4 threshold=$5
+    local triggered=$1 last_alert=$2 was_active=$3 streak=$4 threshold=$5 interval=${6:-$ALERT_INTERVAL}
     if [ "$triggered" -eq 1 ]; then
         streak=$(( streak + 1 ))
         if [ "$streak" -ge "$threshold" ]; then
-            if [ "$was_active" -eq 0 ] || [ $(( NOW - last_alert )) -ge $ALERT_INTERVAL ]; then
+            if [ "$was_active" -eq 0 ] || [ $(( NOW - last_alert )) -ge $interval ]; then
                 echo "alert $streak"
             else
                 echo "suppress $streak"
@@ -412,7 +421,7 @@ for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEAR
     last=$(eval echo \$MISSING_${svc}_LAST_ALERT)
     active=$(eval echo \$MISSING_${svc}_ACTIVE)
     streak=$(eval echo \$MISSING_${svc}_STREAK)
-    read verdict new_streak <<< "$(check_condition_streak $trig $last $active $streak $(threshold_for $svc))"
+    read verdict new_streak <<< "$(check_condition_streak $trig $last $active $streak $(threshold_for $svc) $(interval_for $svc))"
     eval "MISSING_${svc}_STREAK=$new_streak"
     case "$verdict" in
         alert)
@@ -443,7 +452,7 @@ for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEAR
         last=$(eval echo \$DOWN_${svc}_LAST_ALERT)
         active=$(eval echo \$DOWN_${svc}_ACTIVE)
         streak=$(eval echo \$DOWN_${svc}_STREAK)
-        read verdict new_streak <<< "$(check_condition_streak $trig $last $active $streak $(threshold_for $svc))"
+        read verdict new_streak <<< "$(check_condition_streak $trig $last $active $streak $(threshold_for $svc) $(interval_for $svc))"
         eval "DOWN_${svc}_STREAK=$new_streak"
         case "$verdict" in
             alert)
