@@ -70,7 +70,19 @@ def check(tailscale_name: str, port: int, timeout_ms: int) -> dict:
     try:
         friendly_name = plex.friendlyName
         version = plex.version
-        remote_status = "ACTIVE" if plex.myPlexMappingState == "mapped" else "DISABLED"
+        # ACTIVE   = plex.tv has a port mapping (direct remote access works)
+        # RELAY    = Remote Access is enabled but no mapping (e.g. router has no
+        #            UPnP/port forward) -> remote clients fall back to plex.tv relay
+        # DISABLED = Remote Access is switched off in Plex settings
+        # Kept a single word: the dashboards parse it with /Remote:\s*(\w+)/.
+        if plex.myPlexMappingState == "mapped":
+            remote_status = "ACTIVE"
+        else:
+            try:
+                publish = plex.settings.get("PublishServerOnPlexOnlineKey").value
+            except Exception:
+                publish = True  # can't tell; assume enabled rather than claim it's off
+            remote_status = "RELAY" if publish else "DISABLED"
         sections = len(plex.library.sections())
 
         # Get active streams info
