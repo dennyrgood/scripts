@@ -136,6 +136,10 @@ pull_report() {   # <nas-dir> <archive-mount> <short label> <per-file log> <src-
         TLDR+="  ${label}: paused for the night, ${size}${delta}${eta} ✓\n"
     elif [ -n "$NAS_DOWN" ]; then
         TLDR+="⚠️  ${label}: waiting for FleetNAS (${size})\n"
+    elif busy=$(pgrep -a rsync | grep -o '192\.168\.178\.123:/[^/ ]*' | head -1 | sed 's/.*://; s/^\///') \
+         && [ -n "$busy" ]; then
+        # 2026-12-21: a never-completed job waiting behind another pull is queued, not dead
+        TLDR+="  ${label}: queued behind ${busy}, ${size}, not yet complete ✓\n"
     else
         TLDR+="⚠️  ${label}: not running and never completed (${size})\n"; fail "$dir backup not running"
     fi

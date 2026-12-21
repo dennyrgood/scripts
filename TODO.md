@@ -22,6 +22,6 @@ The export was run once; the next run is after the Immich cleanup. On
 
 - On wbu, run `WorkBenchUnix/export_flat_to_fleetnas.sh` and
   `export_multi_to_fleetnas.sh` along with the amsdt ones.
-- First decide whether 9046unix should pull them: it copies all of `/immich/`
-  at 300 KB/s (about 8 days for 200 GB). To skip them, add excludes for
-  `export_flat/` and `export_multi/` in `9046Unix/9046unix-nightly-pull.sh`.
+- DECIDED 2026-12-21: 9046unix keeps pulling them (no excludes) as an off-site
+  copy. The exports reached FleetNAS 2026-12-18 (~203 GB); the first pull holds
+  the nightly lock, so photo_legacy/money wait until ~2026-12-27.
