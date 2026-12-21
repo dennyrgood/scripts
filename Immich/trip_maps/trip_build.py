@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """Generic one-panel trip map + clickable page for an existing Immich album (from trip_2026_10.py, which has the two-panel version).
-usage: trip_build.py TRIP VERSION      TRIP in: germany2019 spain2019 cruise2019 cruise2018a cruise2018b australia2017 prague2017 italy2016 bekah2015 cruise2015 suriname2015 oregon2015 california2014 donovan2014 nltrain2014 suriname2014 london_brussels2012 cruise2012 london_amsterdam2012 williamsburg2012 chicago2011 cruise2011 ri2011
+usage: trip_build.py TRIP VERSION      TRIP in: germany2019 spain2019 cruise2019 cruise2018a cruise2018b australia2017 prague2017 italy2016 bekah2015 cruise2015 suriname2015 oregon2015 california2014 donovan2014 nltrain2014 suriname2014 london_brussels2012 cruise2012 london_amsterdam2012 williamsburg2012 chicago2011 cruise2011 ri2011 transcruise2024 us_cruise2024 europe2024 us_canada2023 creighton2023 may_cruise2023 uk_cruise2022 transatlantic2022 fjords2022 bilbao2022 joe_europe2022 bekah_paris2022 jeff_visit2022 back_to_us2022 prague2022 ncl_cruise2022 ncl_florida2022 bcn_cruise2023
 CFG key home=PLACE: no-GPS photos on a day with no geotagged photo go to PLACE (land trips) instead of the nearest geotag in time
 CFG keys: dropfn=[filenames to drop], unfix=True blanks GPS that has no country (stale fixes) so the photo is placed by time
 Read-only. Photo list from ../album_survey/cache (no refetch); GETs only thumbnails not already on disk, one at a time.
@@ -141,6 +141,131 @@ CFG = {
    route=["Riverside (Greenwich, CT)", "Cranston", "Providence", "North Smithfield"], lab={"Riverside (Greenwich, CT)": (-1, 0), "Cranston": (1, 12), "Providence": (1, -6), "North Smithfield": (1, -4)},
    sub="Riverside CT (Jun 21) - Cranston RI (Jun 21-22) - Providence (Jun 23) - North Smithfield (Jun 23, 2011)",
    notes=["Dashed orange outline = no GPS, placed at the nearest geotagged place in time.", "Dropped: Jun 25 (3 photos in San Francisco and 1 with no GPS). Jun 23 (Providence, North Smithfield) is back in.", "Includes photos that are in no album (Jun 21-22). Cranston includes West Warwick on the main map; the inset shows them separately (click an inset dot for its geotagged photos)."]),
+ "transcruise2024": dict(album="2024 04 Transatlantic Cruise", window=("2024-04-22", "2024-05-06"), slug="2024_04_transatlantic_cruise", W=2400, PW=2300, bbox=(-83.0, 8.0, 24.5, 54.5), mode="sea",
+   city={"Boulevard Gardens": "Fort Lauderdale", "Dania Beach": "Fort Lauderdale", "Somerset": "Bermuda (Somerset)", "Ponta Delgada": "Ponta Delgada (Azores)"},
+   drop=[], dropt=["2024-04-27T20:21:08", "2024-04-27T20:21:31", "2024-04-27T20:21:50"], dropfn=["IMG_1167.PNG", "IMG_1170.PNG"],
+   dropid=['ad9de12a-a311-46e7-9927-d7e78fae58d7', '2fef01ac-77d5-4de2-8246-d750cc38084d', '8fac7876-7d55-4ac3-a908-8aa89c4c81f1', '3c3966c5-326a-4868-9a1a-4d744dd0b1be', '3dfcbc9c-3118-4a37-98c9-3fde299623ea', '3df4bd90-e98b-4180-9b52-319603a14a18', 'fed9147b-3b5b-487b-bfce-91ba3770e08b', 'c98b2304-ee85-4413-a57f-cd58e2ad8831'],
+   fl=True, tint_states=["Florida"], tint=["Portugal", "Ireland", "Bermuda"],
+   route=["Fort Lauderdale", "Daytona Beach", "At sea, Apr 23", "Bermuda (Somerset)", "At sea, Apr 28", "Ponta Delgada (Azores)", "At sea, May 1", "Cobh", "Amsterdam"],
+   lab={"Fort Lauderdale": (1, 10), "Daytona Beach": (1, -4), "Bermuda (Somerset)": (-1, 0), "Ponta Delgada (Azores)": (1, 0), "Cobh": (-1, 0), "Amsterdam": (1, 0)},
+   sub="Fort Lauderdale - Bermuda - Azores - Cobh - Amsterdam (Apr 22 - May 5, 2024)",
+   notes=["Orange dots = no GPS at sea, placed along the route by time (approximate).", "Dropped at your request: 3 photos on Apr 27 at 20:21, and 2 screenshots on Apr 30 (10:50 and 16:36; I read your '4/20' as 4/30, the times match).", "Amsterdam: only 1 of the 9 photos (May 5, 08:56:37) is kept, at your request. Daytona Beach (2 photos on Apr 22, 20:00) is kept as stored.", "Fort Lauderdale includes Dania Beach and Boulevard Gardens."]),
+ "us_cruise2024": dict(inset=dict(bbox=(-71.8, -70.8, 41.4, 42.3), w=520, side="right", lab={"Cranston": (1, 8), "Warwick": (-1, 8), "Newport": (1, 0), "Woonsocket": (1, 0), "Randolph": (-1, 0)}),
+   album="2024 04 US RI NYC SHIP FL CRUISE w Laura", window=("2024-04-09", "2024-04-21"), slug="2024_04_us_ri_nyc_florida_cruise", W=1500, PW=1500, bbox=(-86.0, -60.0, 24.5, 43.0), mode="land",
+   city={"Fort Lee": "New York area (Fort Lee / Weehawken)", "Weehawken": "New York area (Fort Lee / Weehawken)", "Warwick": "Cranston", "Randolph": "Randolph (MA)",
+         "Lampeter": "Shippensburg area (PA)", "Chambersburg": "Shippensburg area (PA)", "Shippensburg": "Shippensburg area (PA)",
+         "Virginia Gardens": "South Florida", "Brownsville": "South Florida", "Golden Glades": "South Florida", "Cooper City": "South Florida", "Pembroke Pines": "South Florida", "Sunrise": "South Florida", "Hollywood": "South Florida"},
+   drop=[], dropfn=["IMG_1108.JPG", "IMG_1113.PNG", "IMG_1128.PNG"], fl=True, tint_states=["Rhode Island", "Massachusetts", "New Jersey", "Pennsylvania", "Florida", "Virginia", "Maryland"],
+   route=["New York area (Fort Lee / Weehawken)", "Cranston", "Newport", "Randolph (MA)", "Woonsocket", "Philadelphia", "New York area (Fort Lee / Weehawken)", "Shippensburg area (PA)", "South Florida"],
+   lab={"New York area (Fort Lee / Weehawken)": (1, 6), "Cranston": (1, 8), "Newport": None, "Randolph (MA)": None, "Woonsocket": None, "Philadelphia": (-1, 4), "Shippensburg area (PA)": (-1, 0), "South Florida": (-1, 0)},
+   sub="NYC - Rhode Island - Philadelphia - Pennsylvania - south Florida / ship (Apr 9-21, 2024)",
+   notes=["Dashed orange outline = no GPS, placed at the nearest geotagged place in time.", "Dropped at your request: 3 screenshots/photos with no camera model (Apr 17 10:42, Apr 18 00:24 and 22:42). Includes photos in no album.", "The Rhode Island places are close together: the inset shows them separately (click an inset dot for its geotagged photos). Cranston includes Warwick.", "South Florida = Miami to Hollywood; Shippensburg area includes Chambersburg and Lampeter (Lancaster County)."]),
+ "europe2024": dict(album="2024 05 Relila 16 Europe Trip", window=("2024-05-10", "2024-05-20"), slug="2024_05_relila_16_europe_trip", W=1500, PW=1400, bbox=(-1.2, 7.0, 47.6, 53.2), mode="land",
+   city={"Aalsmeerderbrug": "Amsterdam", "Levallois-Perret": "Paris", "Neuilly-sur-Seine": "Paris", "Quinze-Vingts": "Paris"}, drop=[], tint=["France", "Netherlands"],
+   route=["Lisse", "Rotterdam", "Gouda", "Amsterdam", "Paris", "Versailles", "Giverny", "Paris"],
+   lab={"Lisse": (-1, -6), "Rotterdam": (-1, 4), "Gouda": (1, 6), "Amsterdam": (1, -6), "Paris": (1, -12), "Versailles": (-1, 16), "Giverny": (-1, -8)},
+   sub="Netherlands (Lisse, Rotterdam, Gouda, Amsterdam, May 10-14) - Paris, Versailles, Giverny (May 15-19, 2024)",
+   notes=["Dashed orange outline = no GPS, placed at the nearest geotagged place in time (71 photos on May 17-18 have no GPS).", "All photos on the review page are included, as you said. Includes photos in no album (May 10-19).", "Amsterdam includes Aalsmeerderbrug; Paris includes Neuilly-sur-Seine, Levallois-Perret and Quinze-Vingts."]),
+ "us_canada2023": dict(inset=dict(bbox=(-79.75, -78.95, 42.95, 44.0), w=520, side="right", lab={"Niagara Falls": (1, 0), "St. Catharines": (1, 4), "Toronto": (-1, 0), "Markham": (1, 0)}),
+   album="2023 10 Dennis Trip to US (with Dad and Steph's trip to Canada)", albums=["2023 10 Dennis Trip to US", "2023 10 Dad and Steph's trip to Canada"], slug="2023_10_us_canada_trip", W=1500, PW=1500, bbox=(-81.5, -73.5, 39.2, 44.6), mode="land",
+   city={"Shippensburg": "Shippensburg area (PA)", "Halfway": "Shippensburg area (PA)", "Manchester": "Shippensburg area (PA)", "Windsor": "Shippensburg area (PA)", "Shiremanstown": "Shippensburg area (PA)", "Hagerstown": "Shippensburg area (PA)", "Chambersburg": "Shippensburg area (PA)"}, drop=[],
+   fl=True, tint_states=["Pennsylvania", "New York", "Maryland"], tint=["Canada"],
+   route=["Philadelphia", "Soudersburg", "Shippensburg area (PA)", "Niagara Falls", "St. Catharines", "Toronto", "Markham", "Shippensburg area (PA)", "Philadelphia"],
+   lab={"Philadelphia": (1, 4), "Soudersburg": (1, 4), "Shippensburg area (PA)": (-1, 0), "Niagara Falls": (1, 6), "St. Catharines": (-1, 14), "Toronto": (-1, -4), "Markham": (1, -10)},
+   sub="Philadelphia - Pennsylvania - Niagara Falls - Toronto - Markham - back (Sep 28 - Oct 11, 2023)",
+   notes=["Combines '2023 10 Dennis Trip to US' and '2023 10 Dad and Steph's trip to Canada'.", "Dashed orange outline = no GPS, placed at the nearest geotagged place in time.", "Niagara Falls is one place (Canadian and US sides, 57 photos); the zoom panel shows the Niagara / Toronto places separately.", "Shippensburg area includes Halfway, Manchester, Windsor, Shiremanstown, Chambersburg and Hagerstown (MD)."]),
+ "creighton2023": dict(album="2023 08 Creighton's Visit to Europe - Amsterdam and Berlin", slug="2023_08_creighton_visit_europe", W=1900, PW=1800, bbox=(3.2, 14.8, 50.9, 53.7), mode="land",
+   city={}, drop=[], tint=["Netherlands", "Germany"], route=["Gouda", "Amsterdam", "Berlin"], lab={"Gouda": (-1, 8), "Amsterdam": (-1, -6), "Berlin": (1, 0)},
+   sub="Gouda (Aug 31) - Amsterdam (Sep 3-5) - Berlin (Sep 6-10, 2023)",
+   notes=["Dashed orange outline = no GPS (1 photo), placed at the nearest geotagged place in time."]),
+ "may_cruise2023": dict(inset=dict(bbox=(-23.2, -21.4, 63.7, 64.35), w=520, side="right", lab={"Grindavík": (1, 0), "Vogar": (-1, 0), "Sandgerði": (1, -6), "Seltjarnarnes": (-1, -10), "Hafnarfjörður": (-1, 10), "Reykjavík": (1, 10)}),
+   album="2023 05 Iceland and Scotland Cruise (On Ship, Akureyri, Reykjavik, Lerwick, Cats)", albums=["2023 05 On Ship", "2023 05 Akureyri Iceland", "2023 05 Reykjavik Iceland", "2023 05 Cats while we were away", "2023 05 Lerwick Shetland UK"], force_album={"2023 05 Cats while we were away": "Amsterdam"}, force_day={"2023-05-23": "At sea, May 23"}, cal_places={"At sea, May 23": (-0.7, 55.6, "sea")}, datelabel={"Amsterdam": "May 12 (departure) & May 24 (return)"},
+   slug="2023_05_iceland_scotland_cruise", W=1500, PW=1500, bbox=(-27.0, 9.0, 50.5, 67.2), mode="sea", unfix=True,
+   city={"Dalvík": "Akureyri", "Hafnarfjörður": "Reykjavik area", "Vogar": "Reykjavik area", "Grindavík": "Reykjavik area", "Reykjavík": "Reykjavik area", "Seltjarnarnes": "Reykjavik area", "Sandgerði": "Reykjavik area"}, drop=[],
+   tint=["Iceland", "United Kingdom", "Netherlands"],
+   route=["Amsterdam", "At sea, May 13", "At sea, May 14", "Akureyri", "Reykjavik area", "At sea, May 19", "Lerwick", "Invergordon", "At sea, May 23", "Amsterdam"],
+   lab={"Amsterdam": (1, 0), "Akureyri": (1, 0), "Reykjavik area": (-1, 0), "Lerwick": (1, -4), "Invergordon": (-1, 6)},
+   sub="Amsterdam - Akureyri - Reykjavik - Lerwick (Shetland) - Invergordon - Amsterdam (May 12-23, 2023)",
+   notes=["Combines the albums On Ship, Akureyri Iceland, Reykjavik Iceland, Lerwick Shetland UK and Cats while we were away. The Edinburgh and Invergordon albums are not included.", "Orange dots = no GPS at sea, placed along the route by time (approximate). Dashed orange outline = no GPS, placed by time.", "The cat photos with no GPS (May 18-25) were all taken at home in Amsterdam (your note) and are placed there.", "Calendar (Iceland & Scotland Cruise, May 12 - May 24): May 23 was a day at sea and the ship arrived in Amsterdam on May 24, so the 3 no-GPS photos on May 23 are placed at sea (orange dot) and Amsterdam shows the May 24 return.", "Reykjavik area includes Grindavik, Vogar, Sandgerdi, Seltjarnarnes, Hafnarfjordur; Akureyri includes Dalvik. The zoom panel shows them separately."]),
+ "uk_cruise2022": dict(album="2022 08 Cruise around UK w Laura", slug="2022_08_cruise_around_uk", W=1800, PW=1700, bbox=(-11.0, 7.0, 50.0, 58.6), mode="sea",
+   city={"Kadoelen": "Amsterdam", "Zaandam": "Amsterdam", "Queensferry": "Edinburgh", "Inverness": "Inverness / Loch Ness", "Drumnadrochit": "Inverness / Loch Ness", "Milton": "Inverness / Loch Ness", "Muir of Ord": "Inverness / Loch Ness",
+         "Greenock": "Glasgow / Greenock", "Glasgow": "Glasgow / Greenock", "Dunoon": "Glasgow / Greenock", "Crosshaven": "Cork", "Great Sankey": "Liverpool"}, drop=[], tint=["United Kingdom", "Ireland", "Netherlands"],
+   route=["Amsterdam", "Edinburgh", "Inverness / Loch Ness", "Glasgow / Greenock", "Belfast", "Cork", "Liverpool", "Manchester", "Dover", "Amsterdam"],
+   lab={"Amsterdam": (1, 0), "Edinburgh": (1, -6), "Inverness / Loch Ness": (-1, -4), "Glasgow / Greenock": (-1, 6), "Belfast": (-1, 0), "Cork": (-1, 0), "Liverpool": (-1, 4), "Manchester": (1, -2), "Dover": (1, 6)},
+   sub="Amsterdam - Edinburgh - Inverness - Glasgow - Belfast - Cork - Liverpool - Dover - Amsterdam (Aug 19-30, 2022)",
+   notes=["Dashed orange outline = no GPS, placed at the nearest geotagged place in time.", "Inverness / Loch Ness includes Drumnadrochit, Milton and Muir of Ord; Glasgow / Greenock includes Dunoon; Edinburgh includes Queensferry; Liverpool includes Great Sankey (Manchester shown separately).", "Amsterdam includes Kadoelen and Zaandam."]),
+ "transatlantic2022": dict(album="2022 04 Transatlantic Cruise w Laura", slug="2022_04_transatlantic_cruise", W=2400, PW=2300, bbox=(-84.0, 10.0, 23.0, 54.0), mode="sea",
+   city={"Saint George": "Bermuda (Saint George)", "Santa Luzia": "Funchal (Santa Luzia)", "Brugge": "Brugge (Zeebrugge)"}, drop=[],
+   cal_places={"Amsterdam": (4.89, 52.37, "port")}, datelabel={"Amsterdam": "May 13 (arrival, calendar)"},
+   fl=True, tint_states=["Florida"], tint=["Bermuda", "Portugal", "Spain", "Belgium"],
+   route=["Miami", "At sea, Apr 30", "Bermuda (Saint George)", "At sea (GPS fix)", "At sea, May 6", "Funchal (Santa Luzia)", "Vigo", "Brugge (Zeebrugge)", "Amsterdam"],
+   lab={"Miami": (1, 0), "Bermuda (Saint George)": (-1, -8), "At sea (GPS fix)": (-1, -8), "Funchal (Santa Luzia)": (1, 6), "Vigo": (-1, 0), "Brugge (Zeebrugge)": (-1, 0), "Amsterdam": (-1, -12)},
+   sub="Miami - Bermuda - Atlantic - Funchal (Madeira) - Vigo - Brugge / Zeebrugge - Amsterdam (Apr 29 - May 13, 2022)",
+   notes=["Orange dots = no GPS at sea, placed along the route by time (approximate). 'At sea (GPS fix)' = 2 photos on May 4 with a real GPS fix at sea (no place name).", "Dashed orange outline = no GPS, placed by time.", "Funchal = the Santa Luzia GPS place (Madeira); Brugge GPS is the Zeebrugge cruise port.", "Amsterdam (grey dot) comes from your calendar ('Cruise back to Amsterdam from Miami', Apr 29 - May 13), not from photos."]),
+ "fjords2022": dict(album="2022 06 Cruise w Laura - Fyords", slug="2022_06_cruise_fjords", W=1300, PW=1200, bbox=(1.5, 14.0, 51.5, 63.5), mode="sea",
+   city={}, drop=[], tint=["Norway", "Netherlands"], route=["Amsterdam", "Tysse", "Eidfjord", "Molde", "Stranda", "Amsterdam"], arc={("Stranda", "Amsterdam"): 0.14},
+   datelabel={"Amsterdam": "Jun 5 (departure) & Jun 12 (return)"},
+   lab={"Amsterdam": (1, 0), "Tysse": (-1, 0), "Eidfjord": (1, 0), "Molde": (1, 0), "Stranda": (1, 0)},
+   sub="Amsterdam - Tysse - Eidfjord - Molde - Stranda - back to Amsterdam (Jun 5-12, 2022)",
+   notes=["Dashed orange outline = no GPS, placed at the nearest geotagged place in time.", "The cruise ran Jun 5 to Jun 12 (your calendar: all-day event Jun 5 - Jun 13, so the last day is Jun 12). The photos stop on Jun 9, so the return leg to Amsterdam is drawn from the calendar, not from photos."]),
+ "bilbao2022": dict(inset=dict(bbox=(-3.1, -2.3, 42.78, 43.62), w=560, side="right", lab={"Bilbao": (-1, 0), "Bakio": (-1, -4), "Bermeo": (1, -14), "Gernika-Lumo": (-1, 10), "Elantxobe": (1, 0), "Ea": (1, 16), "Lekeitio": (1, 32), "Gasteiz / Vitoria": (1, 0)}),
+   album="2022 10 Bilbao Spain", slug="2022_10_bilbao_spain", W=1600, PW=1500, bbox=(-6.0, 8.0, 41.5, 53.5), mode="land",
+   city={"Oosteinde": "Amsterdam", "Bilbao": "Bilbao / Basque Country", "Bakio": "Bilbao / Basque Country", "Bermeo": "Bilbao / Basque Country", "Gernika-Lumo": "Bilbao / Basque Country", "Elantxobe": "Bilbao / Basque Country", "Ea": "Bilbao / Basque Country", "Lekeitio": "Bilbao / Basque Country", "Gasteiz / Vitoria": "Bilbao / Basque Country"}, drop=[],
+   tint=["Spain", "Netherlands"], route=["Amsterdam", "Bilbao / Basque Country"], lab={"Amsterdam": (1, 0), "Bilbao / Basque Country": (1, 6)},
+   sub="Amsterdam - Bilbao and the Basque Country (Oct 8-16, 2022)",
+   notes=["The Basque places are merged on the main map; the zoom panel shows them separately (click a dot there for its geotagged photos).", "Amsterdam includes Oosteinde (2 photos on Oct 8, the departure)."]),
+ "joe_europe2022": dict(album="2022 10 Joe 16 Trip to Europe", slug="2022_10_joe_16_trip_to_europe", W=1600, PW=1500, bbox=(-2.6, 7.2, 47.6, 53.2), mode="land",
+   city={"City of London": "London", "Holborn": "London", "Kensington": "London", "King's Cross": "London", "Vanves": "Paris", "Neuilly-sur-Seine": "Paris", "Quinze-Vingts": "Paris"}, drop=[], tint=["United Kingdom", "Netherlands", "France"],
+   route=["London", "Amsterdam", "Paris"], lab={"London": (-1, 0), "Amsterdam": (1, 0), "Paris": (-1, 0)},
+   sub="London (Sep 29 - Oct 2) - Amsterdam (Oct 2-4) - Paris (Oct 4-6, 2022)",
+   notes=["Dashed orange outline = no GPS, placed at the nearest geotagged place in time.", "London includes City of London, Holborn, Kensington, King's Cross; Paris includes Vanves, Neuilly-sur-Seine, Quinze-Vingts."]),
+ "bekah_paris2022": dict(inset=dict(bbox=(2.04, 2.52, 48.79, 48.91), w=640, side="right", lab={"Paris": (1, 12), "Versailles": (1, 0), "Neuilly-sur-Seine": (-1, -24), "Levallois-Perret": (-1, 18), "Saint-Ouen": (1, -8), "Quinze-Vingts": (1, 26)}),
+   album="2022 02 Bekah and Dad in Paris and Amsterdam", slug="2022_02_bekah_dad_paris_amsterdam", W=1600, PW=1500, bbox=(-0.8, 7.2, 47.8, 53.2), mode="land", dropt=["2022-02-28T08:51:36"],
+   city={"Quinze-Vingts": "Paris", "Neuilly-sur-Seine": "Paris", "Levallois-Perret": "Paris", "Saint-Ouen": "Paris"}, drop=[], tint=["France", "Netherlands"],
+   route=["Paris", "Versailles", "Paris", "Amsterdam"], lab={"Paris": (1, -8), "Versailles": (-1, 12), "Amsterdam": (1, 0)},
+   sub="Paris - Versailles - Paris (Feb 25-28) - Amsterdam (Mar 1-3, 2022)",
+   notes=["Dropped at your request: 1 photo on Feb 28 at 08:51 (no GPS, no camera model).", "Paris includes Neuilly-sur-Seine, Levallois-Perret, Saint-Ouen, Quinze-Vingts on the main map; the zoom panel shows them separately."]),
+ "jeff_visit2022": dict(inset=dict(bbox=(4.35, 5.3, 52.05, 52.55), w=520, side="right", lab={"Amsterdam": (1, 4), "Zaandijk": (1, -8), "Utrecht": (-1, 0), "Zandvoort": (1, 6)}),
+   album="2022 08 Jeff's Visit", slug="2022_08_jeffs_visit", W=1700, PW=1600, bbox=(1.0, 14.5, 47.8, 56.6), mode="land",
+   city={"Zaandijk": "Amsterdam area", "Amsterdam": "Amsterdam area", "Utrecht": "Amsterdam area", "Zandvoort": "Amsterdam area", "Saint-Ouen": "Paris"}, drop=[], tint=["Denmark", "Netherlands", "France"],
+   route=["Copenhagen", "Amsterdam area", "Paris"], lab={"Copenhagen": (1, 0), "Amsterdam area": (-1, 0), "Paris": (-1, 0)},
+   sub="Copenhagen (Jul 30-31) - Amsterdam area (Aug 1-11) - Paris (Aug 13-15, 2022)",
+   notes=["Dashed orange outline = no GPS, placed at the nearest geotagged place in time.", "Amsterdam area includes Zaandijk, Utrecht and Zandvoort; the zoom panel shows them separately."]),
+ "back_to_us2022": dict(album="2022 04 Trip back to the US", slug="2022_04_trip_back_to_the_us", W=2400, PW=2300, bbox=(-96.0, 9.0, 33.0, 55.0), mode="land", dropt=["2022-04-17T00:22:54"],
+   city={"Oosteinde": "Amsterdam", "Chambersburg": "Shippensburg area (PA)", "Shippensburg": "Shippensburg area (PA)", "Marysville": "Shippensburg area (PA)"}, drop=[],
+   fl=True, tint_states=["Wisconsin", "Illinois", "Pennsylvania", "North Carolina"], tint=["Netherlands"],
+   route=["Amsterdam", "Shippensburg area (PA)", "West Bend", "Chicago", "Shippensburg area (PA)", "Charlotte"],
+   lab={"Amsterdam": (-1, 0), "Shippensburg area (PA)": (1, 8), "West Bend": (1, -10), "Chicago": (1, 10), "Charlotte": (1, 0)},
+   sub="Amsterdam - Pennsylvania - West Bend WI - Chicago - Pennsylvania - Charlotte (Mar 28 - Apr 26, 2022)",
+   notes=["Dropped at your request: 1 photo on Apr 17 at 00:22 (no GPS).", "Dashed orange outline = no GPS, placed at the nearest geotagged place in time. Shippensburg area includes Chambersburg and Marysville."]),
+ "prague2022": dict(album="2022 02 Prague Train Trip w Laura", slug="2022_02_prague_train_trip", W=1700, PW=1600, bbox=(3.0, 16.8, 48.4, 53.6), mode="land",
+   city={"Maarssen": "Amsterdam"}, drop=[], tint=["Netherlands", "Germany", "Czech Republic"], route=["Amsterdam", "Prague"], lab={"Amsterdam": (1, 0), "Prague": (1, 0)},
+   sub="Amsterdam (Feb 3) - Prague (Feb 4-6, 2022)", notes=["Dashed orange outline = no GPS, placed at the nearest geotagged place in time.", "Amsterdam includes Maarssen."]),
+ "ncl_cruise2022": dict(album="2022 12 07 NCL Cruise Lisbon to New York", slug="2022_12_ncl_cruise_lisbon_new_york", W=2400, PW=2300, bbox=(-84.0, -3.0, 24.0, 45.0), mode="sea", dropt=["2022-12-14T17:32:37", "2022-12-17T09:21:05"],
+   city={"Schlusser": "Shippensburg area (PA)", "Shippensburg": "Shippensburg area (PA)", "Graça": "Lisbon (Graca)"}, drop=["2022-12-19"],
+   fl=True, tint_states=["Pennsylvania", "Florida", "New York", "New Jersey"], tint=["Portugal"],
+   route=["Lisbon (Graca)", "At sea, Dec 14", "New York City", "Shippensburg area (PA)", "Fort Lauderdale"],
+   lab={"Lisbon (Graca)": (1, 0), "New York City": (1, -12), "Shippensburg area (PA)": (1, 26), "Fort Lauderdale": (1, 0)},
+   sub="Lisbon - Atlantic - New York (Dec 7-16) - Pennsylvania (Dec 18) - Fort Lauderdale (Dec 21, 2022)",
+   notes=["Orange dot = no GPS at sea, placed by time (approximate). Dashed orange outline = no GPS, placed by time.", "Dropped at your request: 2 screenshots with no GPS and no camera model (Dec 14 17:32, Dec 17 09:21).", "Dropped at your request: all 6 photos on Dec 19 (Shippensburg). Only 10 photos remain; Dec 18 (Schlusser, PA) and Dec 21 (Fort Lauderdale) are after the cruise."]),
+ "ncl_florida2022": dict(inset=dict(bbox=(-82.8, -80.7, 27.9, 29.5), w=600, pos="bc", lab={"Celebration": (1, -2), "Citrus Ridge": (-1, 14), "Horizon West": (-1, -8), "Tangelo Park": (1, -12), "Williamsburg": (1, 18), "Silver Springs": (1, 0), "Lacoochee": (1, 0), "Groveland": (-1, 0)}),
+   album="2022 12 07 NCL Cruise Lisbon to New York to Florida w Family", albums=["2022 12 07 NCL Cruise Lisbon to New York", "2022 12 Family in Florida"], window=("2022-12-22", "2023-01-12"),
+   slug="2022_12_ncl_cruise_new_york_florida_family", W=2400, PW=2300, bbox=(-92.0, 8.0, 24.0, 54.0), mode="sea", dropt=["2022-12-14T17:32:37", "2022-12-17T09:21:05"], drop=["2022-12-19"],
+   city={"Schlusser": "Shippensburg area (PA)", "Shippensburg": "Shippensburg area (PA)", "Graça": "Lisbon (Graca)", "Celebration": "Orlando area", "Citrus Ridge": "Orlando area", "Horizon West": "Orlando area", "Tangelo Park": "Orlando area", "Williamsburg": "Orlando area", "Groveland": "Orlando area", "Lacoochee": "Orlando area",
+         "Folcroft": "Philadelphia", "Aalsmeerderbrug": "Amsterdam"},
+   fl=True, tint_states=["Pennsylvania", "Florida", "New York", "New Jersey"], tint=["Portugal", "Netherlands"],
+   route=["Lisbon (Graca)", "At sea, Dec 14", "New York City", "Shippensburg area (PA)", "Fort Lauderdale", "Orlando area", "Silver Springs", "Orlando area", "Philadelphia", "Amsterdam"],
+   lab={"Lisbon (Graca)": (1, 0), "New York City": (1, -12), "Shippensburg area (PA)": (-1, 12), "Fort Lauderdale": (1, 12), "Orlando area": (1, 6), "Silver Springs": (1, -12), "Philadelphia": (1, 24), "Amsterdam": (-1, 0)},
+   sub="Lisbon - Atlantic - New York (Dec 7-16) - Pennsylvania - Fort Lauderdale - Orlando area - Silver Springs - Philadelphia - Amsterdam (to Jan 12, 2023)",
+   notes=["Combines '2022 12 07 NCL Cruise Lisbon to New York' and '2022 12 Family in Florida', plus photos in no album from Dec 22 to Jan 12 (the trip continues to Florida through Jan 12, 2023, your note).", "Orange dot = no GPS at sea, placed by time (approximate). Dashed orange outline = no GPS, placed by time.", "Dropped at your request: 2 screenshots (Dec 14 17:32, Dec 17 09:21) and all 6 photos on Dec 19 (Shippensburg).", "Orlando area includes Celebration, Citrus Ridge, Horizon West, Tangelo Park, Williamsburg (FL), Groveland and Lacoochee on the main map; the zoom panel shows them separately (click a dot there for its geotagged photos).", "Title: 'Florid' in your note read as Florida."]),
+ "bcn_cruise2023": dict(album="2023 11 BCN Cruise", slug="2023_11_bcn_cruise", W=1800, PW=1700, bbox=(-11.5, 5.0, 34.5, 43.8), mode="sea", unfix=True,
+   city={"El Prat de Llobregat": "Barcelona", "Alboraya": "Valencia", "Cala Reona": "At sea off Cartagena (GPS fix)", "Leça da Palmeira": "Porto (Leixoes)", "Baixa": "Lisbon", "Graça": "Lisbon", "Cadiz": "Seville (Cadiz)"}, drop=[],
+   force_day={"2023-11-23": "Porto (Leixoes)", "2023-11-27": "At sea, Nov 27"},
+   cal_places={"At sea, Nov 27": (0.0, 37.3, "sea"), "Strait of Gibraltar": (-5.6, 35.9, "via"), "Cape St Vincent": (-9.8, 36.8, "via")}, tint=["Spain", "Portugal"],
+   route=["Barcelona", "Valencia", "At sea off Cartagena (GPS fix)", "Málaga", "Strait of Gibraltar", "Cape St Vincent", "Porto (Leixoes)", "Lisbon", "Cape St Vincent", "Seville (Cadiz)", "Strait of Gibraltar", "At sea, Nov 27", "Barcelona"],
+   lab={"Barcelona": (1, 0), "Valencia": (1, 6), "At sea off Cartagena (GPS fix)": (1, 14), "Málaga": (1, 18), "Porto (Leixoes)": (-1, 0), "Lisbon": (-1, 4), "Seville (Cadiz)": (-1, 14)},
+   sub="Round trip from Barcelona (Nov 18-28, 2023): Valencia - Malaga - Porto - Lisbon - Seville (Cadiz) - Barcelona",
+   notes=["Itinerary from your cruise sheet: Nov 18 Barcelona, Nov 19 Valencia, Nov 20 at sea, Nov 21 Malaga, Nov 22 at sea, Nov 23-24 Porto (Leixoes), Nov 25 Lisbon, Nov 26 Seville (Cadiz), Nov 27 at sea, Nov 28 Barcelona (6 AM).", "The Charlotte Speedway trip (Dec 5-6) is a separate trip and is not on this map.", "Orange dots = no GPS at sea, placed by time (approximate); the Nov 27 sea dot is placed from the itinerary. Dashed orange outline = no GPS, placed by time.", "3 photos with GPS but no country are treated as no-GPS and placed by time. The Nov 20 'Cartagena (Cala Reona)' GPS fix is the ship at sea; the 3 no-GPS photos on Nov 23 are placed at Porto (arrival 8 AM).", "Barcelona includes El Prat (airport, Nov 18 and Nov 28); Lisbon includes Baixa and Graca."]),
 }[TRIP]
 TITLE = CFG["album"]; DL = os.path.expanduser("~/Downloads")
 PNG = f"{DL}/trip_{CFG['slug']}_map_{VER}.png"; HTML = f"{DL}/trip_{CFG['slug']}_interactive_{VER}.html"
@@ -157,9 +282,9 @@ P = sorted((S[i] for i in al["assetIds"] if i in S), key=lambda s: s["t"])
 if CFG.get("unfix"):
     for s in P:
         if s["lat"] is not None and not s["country"]: s["lat"] = s["lon"] = None
-dropped = [s for s in P if s["t"][:10] in CFG["drop"] or s["fn"] in CFG.get("dropfn", []) or s["t"][:19] in CFG.get("dropt", []) or s["city"] in CFG.get("dropcity", [])]; P = [s for s in P if s not in dropped]; print("dropped", len(dropped))
+dropped = [s for s in P if s["t"][:10] in CFG["drop"] or s["fn"] in CFG.get("dropfn", []) or s["t"][:19] in CFG.get("dropt", []) or s["city"] in CFG.get("dropcity", []) or s["id"] in CFG.get("dropid", [])]; P = [s for s in P if s not in dropped]; print("dropped", len(dropped))
 T = lambda s: dtm.datetime.fromisoformat(s["t"][:19])
-for s in P: s["k"] = (CFG["city"].get(s["city"], s["city"]) if s["lat"] is not None else None)
+for s in P: s["k"] = (CFG["city"].get(s["city"] or CFG.get("nocity", "At sea (GPS fix)"), s["city"] or CFG.get("nocity", "At sea (GPS fix)")) if s["lat"] is not None else None)   # GPS fix with no city name (at sea) -> "At sea (GPS fix)"
 assert all(s["k"] for s in P if s["lat"] is not None), [s for s in P if s["lat"] is not None and not s["k"]]
 G = [s for s in P if s["k"]]; gt = [T(s) for s in G]
 POS = {}
@@ -169,8 +294,11 @@ items = collections.defaultdict(list); sea = set()
 def nb(t):
     i = bisect.bisect(gt, t); c = [j for j in (i-1, i) if 0 <= j < len(G)]
     j = min(c, key=lambda j: abs(gt[j]-t)); return G[j], abs(gt[j]-t).total_seconds()/3600
+FORCE = {i: pl for nm_, pl in CFG.get("force_album", {}).items() for a_ in _albums if a_["name"] == nm_ for i in a_["assetIds"]}   # force_album={"ALBUM": "Place"}: its no-GPS photos go to Place
 for s in P:
     if s["k"]: items[s["k"]].append([s["id"], s["t"][:19], s["type"], 0, 0]); continue
+    if s["id"] in FORCE: items[FORCE[s["id"]]].append([s["id"], s["t"][:19], s["type"], 1, 0]); continue
+    if s["t"][:10] in CFG.get("force_day", {}): items[CFG["force_day"][s["t"][:10]]].append([s["id"], s["t"][:19], s["type"], 1, 0]); continue   # force_day={"YYYY-MM-DD": "Place"}: that day's no-GPS photos go to Place
     t = T(s); same = [g for g in G if g["t"][:10] == s["t"][:10]]
     if same:
         n = min(same, key=lambda g: abs(T(g)-t)); items[n["k"]].append([s["id"], s["t"][:19], s["type"], 1, round(abs(T(n)-t).total_seconds()/3600, 1)]); continue
@@ -181,6 +309,11 @@ for s in P:
         kk = f"At sea, {dd.strftime('%b')} {dd.day}"; sea.add(kk)
         POS[kk] = (POS[a["k"]][0]+f*(POS[b["k"]][0]-POS[a["k"]][0]), POS[a["k"]][1]+f*(POS[b["k"]][1]-POS[a["k"]][1])); items[kk].append([s["id"], s["t"][:19], s["type"], 1, round(gap, 1)])
     else: items[n["k"]].append([s["id"], s["t"][:19], s["type"], 1, round(gap, 1)])
+CALP = set(); VIA = set()   # cal_places={name: (lon, lat, "port"|"sea")}: places known only from the calendar (no photos); drawn grey (port) or orange (sea)
+for nm_, (lo_, la_, kind_) in CFG.get("cal_places", {}).items():
+    POS[nm_] = (lo_, la_); items.setdefault(nm_, []); CALP.add(nm_)
+    if kind_ == "sea": sea.add(nm_)
+    if kind_ == "via": VIA.add(nm_)   # "via": route waypoint only (no dot, no label)
 # ---- geometry
 cj = json.load(open(f"{HERE}/geo/ne_50m_admin_0_countries.geojson"))
 sj = json.load(open(f"{HERE}/geo/ne_50m_admin_1_states_provinces.geojson")) if CFG.get("fl") else None
@@ -199,7 +332,9 @@ if sj: vis_c.discard("United States of America"); vis_s = {f["properties"]["name
 vis_c |= set(CFG.get("tint", []))   # coastal points can miss the 50m polygons (Spain, Portugal/Azores)
 print("visited", sorted(vis_c))
 SS = 2; W = CFG["W"]; lo0, lo1, la0, la1 = CFG["bbox"]; kx = math.cos(math.radians((la0+la1)/2)); sc = CFG["PW"]/((lo1-lo0)*kx)
-PX, PY, PH = (W-CFG["PW"])//2, 170, int((la1-la0)*sc); H = PY+PH+30
+_side = bool(CFG.get("inset")) and CFG["inset"].get("side") == "right"   # inset side="right": inset panel sits to the right of the map panel (wider image)
+if _side: W = CFG["PW"]+CFG["inset"]["w"]+150
+PX, PY, PH = (50 if _side else (W-CFG["PW"])//2), 170, int((la1-la0)*sc); H = PY+PH+30
 def prj(lo, la): return (PX+(lo-lo0)*kx*sc, PY+(la1-la)*sc)
 im = Image.new("RGB", (W*SS, H*SS), "#eef2f5"); d = ImageDraw.Draw(im)
 sub = Image.new("RGB", (CFG["PW"]*SS, PH*SS), "#dfeaf2"); sd = ImageDraw.Draw(sub)
@@ -227,13 +362,14 @@ def arrowhead(a, b):
 def seg(p, q, off):
     mx, my = (p[0]+q[0])/2, (p[1]+q[1])/2; dx, dy = q[0]-p[0], q[1]-p[1]; L = math.hypot(dx, dy) or 1
     c = (mx-dy/L*off*L, my+dx/L*off*L)
-    path = [((1-t)**2*p[0]+2*(1-t)*t*c[0]+t*t*q[0], (1-t)**2*p[1]+2*(1-t)*t*c[1]+t*t*q[1]) for t in [i/60 for i in range(61)]]
-    dash(path); arrowhead(path[34], path[38])
+    path = [((1-t)**2*p[0]+2*(1-t)*t*c[0]+t*t*q[0], (1-t)**2*p[1]+2*(1-t)*t*c[1]+t*t*q[1]) for t in [i/300 for i in range(301)]]   # fine sampling: a coarse path aliased with the dash pattern on long routes
+    dash(path); arrowhead(path[170], path[190])
 R = [r for r in CFG["route"] if r in POS]
-for a, b in zip(R, R[1:]): seg(xy(a), xy(b), 0.07)
+for a, b in zip(R, R[1:]): seg(xy(a), xy(b), CFG.get("arc", {}).get((a, b), 0.07))   # arc={(from, to): bulge}: a bigger bulge keeps a return leg off the outbound line
 cnt = {k: len(v) for k, v in items.items()}; rad = lambda k: 5+math.sqrt(cnt[k])*1.6
 for k in POS:
-    x, y = xy(k); r = rad(k)*SS; d.ellipse([x-r, y-r, x+r, y+r], fill="#c0392b" if k not in sea else "#e67e22", outline="white", width=2*SS)
+    if k in VIA: continue
+    x, y = xy(k); r = rad(k)*SS; d.ellipse([x-r, y-r, x+r, y+r], fill=("#e67e22" if k in sea else ("#5d6d7e" if k in CALP else "#c0392b")), outline="white", width=2*SS)
 def datelabel(dates):
     ds = sorted(dtm.date.fromisoformat(x) for x in dates); runs = []
     for z in ds:
@@ -245,8 +381,9 @@ def datelabel(dates):
         return f"{a.strftime('%b')} {a.day} - {b.day}" if a.month == b.month else f(a)+" - "+f(b)
     p = [one(r) for r in runs]; return p[0] if len(p) == 1 else ", ".join(p[:-1])+" & "+p[-1]
 for k in POS:
-    if k in sea: continue
-    x, y = xy(k); r = (rad(k)+3)*SS; sd_, dy = CFG["lab"].get(k, (1, 0)); sub_ = datelabel(sorted({s["t"][:10] for s in G if s["k"] == k}))
+    if k in sea or k in VIA: continue
+    if k in CFG["lab"] and CFG["lab"][k] is None: continue   # lab[k]=None: no label on the main map (e.g. detail is in the inset)
+    x, y = xy(k); r = (rad(k)+3)*SS; sd_, dy = CFG["lab"].get(k, (1, 0)); sub_ = CFG.get("datelabel", {}).get(k) or datelabel(sorted({s["t"][:10] for s in G if s["k"] == k}))   # datelabel={place: text} overrides the photo dates
     fs = 20; w = max(d.textlength(k, font=fo(fs)), d.textlength(sub_, font=fo(fs-5)))
     tx = x+r+4*SS if sd_ > 0 else x-r-w-4*SS
     d.text((tx, y+(dy-fs*.8)*SS), k, font=fo(fs), fill="#222", stroke_width=SS, stroke_fill="white")
@@ -255,6 +392,8 @@ INS = []
 if CFG.get("inset"):   # zoomed inset: raw (unmerged) geotag places inside CFG["inset"]["bbox"], drawn bottom-right/left of the map panel
     I = CFG["inset"]; ilo0, ilo1, ila0, ila1 = I["bbox"]; ikx = math.cos(math.radians((ila0+ila1)/2)); IW = I["w"]; isc = IW/((ilo1-ilo0)*ikx); IH = int((ila1-ila0)*isc)
     ix0 = PX+CFG["PW"]-IW-20 if I.get("pos", "br")[1] == "r" else PX+20; iy0 = PY+PH-IH-20 if I.get("pos", "br")[0] == "b" else PY+20
+    if I.get("pos", "br")[1:] == "c": ix0 = PX+(CFG["PW"]-IW)//2   # pos "bc"/"tc": centred
+    if _side: ix0, iy0 = PX+CFG["PW"]+50, PY
     iprj = lambda lo, la: ((lo-ilo0)*ikx*isc, (ila1-la)*isc)
     ii = Image.new("RGB", (IW*SS, IH*SS), "#dfeaf2"); idr = ImageDraw.Draw(ii)
     for f in cj["features"]:
@@ -294,6 +433,7 @@ im.resize((W, H), Image.LANCZOS).save(PNG); print(PNG)
 # ---- page
 groups = {}
 for k in items:
+    if not items[k]: continue   # calendar-only places have no photos
     x, y = xy(k); groups[k] = dict(name=k if k not in sea else k+" (no GPS, placed by time)", dots=[dict(x=x/SS/W, y=y/SS/H, r=rad(k)+5)], items=sorted(items[k], key=lambda i: i[1]))
 for nm, fx, fy, fr, its in INS: groups[nm+" (zoomed view, geotagged photos only)"] = dict(name=nm+" - geotagged photos only", dots=[dict(x=fx, y=fy, r=fr)], items=its)
 D = dict(w=W, h=H, start=P[0]["t"][:10], end=P[-1]["t"][:10], n=ng, placed=npl, unplaced=0, groups=groups)

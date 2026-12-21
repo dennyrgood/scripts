@@ -67,3 +67,15 @@ Trips built: 2018 two cruises (cruise2018a/b), 2017 Australia + Prague/Berlin, 2
 - Japan wide maps: japan_map_wide.py YEAR START END (env JP_W, JP_FS, JP_MINLAB, JP_PAGE), japan_wide_page.py YEAR IN_PAGE MAP.png OUT.html, japan_relayout.py IN OUT (finished Japan page -> template layout). Needs geo/japan.geojson.
 - Lessons: show the photos in an HTML before asking about them; suggest only trips to places away from home (map-worthy); stale GPS = identical coordinates over days; a city name can hide a different place (Riverside was Connecticut);
   the 50m country/state outlines have no lakes or streets, so a city-scale zoom cannot show detail.
+
+## 2024 back to 2022 (Dec 2026): what was new in trip_build.py
+- CFG keys added: dropid=[Immich asset ids], force_album={"ALBUM": "Place"} (its no-GPS photos go to Place), force_day={"YYYY-MM-DD": "Place"} (that day's no-GPS photos go to Place),
+  arc={(from, to): bulge} (bigger bulge keeps a return leg off the outbound line), datelabel={place: text} (override the photo dates), nocity (name for GPS fixes with no place name, default "At sea (GPS fix)"),
+  cal_places={name: (lon, lat, "port"|"sea"|"via")} (places known only from the calendar or an itinerary: grey port dot, orange sea dot, or an invisible route waypoint),
+  inset side="right" (inset panel beside the map, wider image) and inset pos "bc"/"tc" (centred); label offset None hides a label on the main map.
+- Long routes: the arc path is sampled at 300 points; a coarse path aliased with the dash pattern and dropped the dashes on long legs.
+- The user's Google Calendar (cruise events with the itinerary) gives the real start/end dates and ports; use it to draw a return leg that has no photos (cal_places + datelabel) and to place no-GPS photos on sea days.
+  A cruise itinerary sheet from the user beats guesses (the Barcelona 2023 round trip looked wrong until the sheet showed Nov 28 = back in Barcelona; Charlotte Speedway was a separate trip).
+- GPS fixes at sea have real coordinates but no city name; keep them as their own dot ("At sea (GPS fix)") instead of treating them as no-GPS.
+- Album date ranges can hide two trips (the Barcelona cruise and the Charlotte Speedway album): do not combine albums on date proximity alone, ask.
+- trip_build.py configs for 2022-2024 and the 2023 trips are kept in the CFG dict; the 2023 Barcelona + Charlotte combination was wrong and was removed.
