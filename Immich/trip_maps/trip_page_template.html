@@ -1,0 +1,37 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TITLE__</title><style>
+body{margin:0;font:15px -apple-system,Helvetica,Arial,sans-serif;color:#222;background:#dfeaf2}
+#wrap{display:block;max-width:1700px;margin:0 auto;padding:12px}
+#mapbox{position:relative;width:min(100%,calc(var(--cap,56vh)*var(--ar,2)));margin:0 auto}
+#mapbox img{width:100%;display:block;border-radius:8px}
+.dot{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:2px solid transparent;background:transparent;cursor:pointer;padding:0}
+.dot:hover,.dot.on{border-color:#1f6feb;background:rgba(31,111,235,.18)}
+#side{background:#fff;border-radius:8px;padding:14px 16px;margin-top:14px}#notes{background:#fff;border-radius:8px;padding:12px 18px;margin-top:14px;font-size:16px;line-height:1.45}#notes ul{margin:8px 0;padding-left:22px}#notes .small{color:#777;font-size:14px}.leg{font-size:16px}.d{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px}.d.r{background:#c0392b}.d.o{background:#e67e22}.ln{display:inline-block;width:34px;border-top:3px dashed #a93226;vertical-align:4px}
+h1{margin:0 0 4px;font-size:20px}.sub{color:#666;margin-bottom:10px}
+h2{font-size:14px;margin:14px 0 6px;color:#444}
+.grid{display:flex;flex-wrap:wrap;gap:4px}
+.grid a{position:relative;display:block;line-height:0}.grid img{height:110px;width:auto;border-radius:3px;display:block;background:#eee}
+.grid a.v::after{content:"\25B6";position:absolute;right:5px;bottom:5px;color:#fff;font-size:13px;line-height:1;text-shadow:0 0 3px #000}
+.grid a.p img{outline:2px dashed #e67e22;outline-offset:-2px}#un{margin:0 0 8px;font:inherit;font-size:13px;padding:3px 9px;border:1px solid #bbb;background:#fff;border-radius:6px;cursor:pointer}.hint{color:#666}.note{margin-top:14px;color:#888;font-size:12px}
+@media(max-width:800px){#wrap{flex-direction:column}#mapbox{width:100%}#side{position:static;max-height:none;width:auto;align-self:stretch}}
+</style></head><body><div id="wrap"><div id="mapbox" style="--ar:AR__"><img src="data:image/png;base64,PNG__" alt="Map of TITLE__"></div>
+<div id="notes"><div class="leg"><span class="d r"></span> Visited place (size = photo count) &nbsp; <span class="d o"></span> At sea, no GPS: placed by time (approximate) &nbsp; <span class="ln"></span> Route, in date order &nbsp; Tinted = country / US state visited</div><ul>NOTES__</ul><div class="small">Dashed orange outline on a thumbnail = no GPS, placed by time. Thumbnails are embedded; clicking one opens the full photo in Immich (needs Tailscale on and you signed in).</div></div>
+<div id="side"><h1>TITLE__</h1><div class="sub" id="sub"></div><button id="un" style="display:none"></button><div id="out" class="hint">Click a dot on the map to see that place's photos.</div>
+</div></div>
+<script>const D=JSON.parse(document.getElementById("d").textContent);
+const mb=document.getElementById("mapbox"),out=document.getElementById("out"),sub=document.getElementById("sub");
+const home=D.start+" to "+D.end+" \u00b7 "+D.n+" geotagged + "+D.placed+" placed by time (dashed orange outline)";sub.textContent=home;
+const un=document.getElementById("un");if(D.unplaced){un.style.display="";un.textContent="Not placed on the map ("+D.unplaced+")";un.onclick=()=>show("__unplaced");}
+const dots=[];
+Object.entries(D.groups).forEach(([k,g])=>g.dots.forEach(d=>{const b=document.createElement("button");b.className="dot";
+ b.style.left=d.x*100+"%";b.style.top=d.y*100+"%";b.style.width=(d.r*2/D.w*100)+"%";b.style.aspectRatio="1";
+ b.title=g.name+" ("+g.items.length+")";b.onclick=()=>show(k);mb.appendChild(b);dots.push([k,b]);}));
+function show(k){const g=D.groups[k];dots.forEach(([kk,b])=>b.classList.toggle("on",kk==k));
+ const np=g.items.filter(i=>i[3]).length;sub.textContent=g.name+" \u00b7 "+g.items.length+" photos"+(np&&k!="__unplaced"?" ("+np+" placed by time)":"");out.className="";out.innerHTML="";
+ let day="",grid;g.items.forEach(([id,dt,type,pl,gap])=>{const d=dt.slice(0,10);if(d!=day){day=d;const h=document.createElement("h2");
+  h.textContent=new Date(d+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"});out.appendChild(h);
+  grid=document.createElement("div");grid.className="grid";out.appendChild(grid);}
+  const a=document.createElement("a");a.href=D.immich+"/photos/"+id;a.target="_blank";a.rel="noopener";if(type=="VIDEO")a.className="v";if(pl)a.className="p";
+  const im=document.createElement("img");im.loading="lazy";im.src="data:image/jpeg;base64,"+D.thumbs[id];im.title=dt.replace("T"," ").slice(0,16)+(pl?" \u00b7 no GPS, placed by time (nearest geotagged photo "+gap+"h away)":"");a.appendChild(im);grid.appendChild(a);});
+ document.getElementById("side").scrollIntoView({behavior:"smooth",block:"start"});}
+</script></body></html>
