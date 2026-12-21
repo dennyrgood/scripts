@@ -79,3 +79,10 @@ Trips built: 2018 two cruises (cruise2018a/b), 2017 Australia + Prague/Berlin, 2
 - GPS fixes at sea have real coordinates but no city name; keep them as their own dot ("At sea (GPS fix)") instead of treating them as no-GPS.
 - Album date ranges can hide two trips (the Barcelona cruise and the Charlotte Speedway album): do not combine albums on date proximity alone, ask.
 - trip_build.py configs for 2022-2024 and the 2023 trips are kept in the CFG dict; the 2023 Barcelona + Charlotte combination was wrong and was removed.
+
+## 2021 to 2026 and finishing up (Dec 2026)
+- Done for every year from 2026 back to 2011; 2010 and older have too little GPS (2020 and 2025 had nothing worth a map). Trips with no GPS (Europe Apr 2011, Celebrity Cruise Jan 2011, Italy 2010, Anniversary Cruise 2010) need the user to say where each day was.
+- Deliver only the self-contained interactive HTML in ~/Downloads (the map is embedded); trip_build.py writes its map PNG to a temp folder, not Downloads.
+- Zoom panels (inset side="right") are big (650-1000 px wide) so the dots in them are easy to click; trip_build.py caps a panel's height at the map's height.
+- A title can differ from the Immich album name: set album="NEW TITLE" and albums=["REAL ALBUM"] (2021 11 Cross country train trip w Jeff).
+- Keep only the latest version of each map in Downloads; clean old versions and review/survey pages only after the user approves the list.
