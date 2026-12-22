@@ -26,6 +26,18 @@ SAMPLE = {
             "a screenshot showing a password"],
 }
 
+# Second sweep: medical, financial, legal and personal.
+SAMPLE2 = {
+    "text": ["diagnosis", "patient", "prescription", "pharmacy", "hospital", "invoice", "statement", "balance",
+             "salary", "tax", "insurance", "policy number", "signature", "contract", "attorney", "confidential",
+             "username", "PIN", "recovery", "geboortedatum", "burgerservicenummer", "rekening", "belasting",
+             "verzekering", "recept"],
+    "pic": ["a doctor's letter or lab results", "a prescription medicine label", "an x-ray or medical scan",
+            "a tax form", "a bill or invoice", "a signed legal contract", "a handwritten list of passwords",
+            "a cheque", "a birth certificate or marriage certificate", "a computer screen showing account details",
+            "a nude person", "a photo of an injury or wound"],
+}
+
 with open(os.path.expanduser("~/.config/immich/tools.key")) as f:
     KEY = f.read().strip()
 local = threading.local()
@@ -135,7 +147,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 <p>Picture matches per line, per batch <input type="number" name="top" min="1" max="1000" value="{q['top']}">
 &nbsp; From <input type="date" name="from" value="{q['from']}"> to <input type="date" name="to" value="{q['to']}">
 &nbsp; <label><input type="checkbox" name="archive" {'checked' if q['archive'] else ''}> include archived</label>
-&nbsp; <button>Search</button> <a href="/">reset to the sample</a> <span id="wait"></span></p></form>
+&nbsp; <button>Search</button> Load: <a href="/">ID and cards</a> | <a href="/?sample=2">medical, financial, legal</a> <span id="wait"></span></p></form>
 """ + body + """<footer><b id="n">0</b> ticked (kept across searches)
 <button id="save">Download list</button> <button id="clear">Clear all ticks</button></footer><script>
 const K='photo-search-ticks',ticks=new Set(JSON.parse(localStorage.getItem(K)||'[]'));
@@ -186,7 +198,7 @@ class H(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         try:
             if url.path == "/":
-                q = {**SAMPLE, "top": 100, "from": "", "to": "", "archive": True, "batch": 1}
+                q = {**(SAMPLE2 if parse_qs(url.query).get("sample") == ["2"] else SAMPLE), "top": 100, "from": "", "to": "", "archive": True, "batch": 1}
                 return self.send(200, page(q).encode())
             if url.path == "/search":
                 q = parse(url.query)
