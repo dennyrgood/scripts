@@ -46,6 +46,12 @@ export RESTIC_PASSWORD_FILE="/root/.restic-passphrase"
 
 SRC_IMAGES="/mnt/immich-data/immich/images"
 SRC_DUMPS="/mnt/immich-data/immich/postgres-dumps-latest"
+# Trip map pages (added 2026-12-22): locked live pages + the original unlocked pages.
+# A missing folder is skipped with a warning rather than failing the whole backup.
+SRC_TRIPS=()
+for d in /home/dhm/trips /home/dhm/trips-orig; do
+    if [ -d "$d" ]; then SRC_TRIPS+=("$d"); else echo "WARNING: $d missing, not backed up"; fi
+done
 
 BACKUP_DERIVED="no"          # yes = also back up thumbs/, encoded-video/, backups/
 
@@ -137,7 +143,7 @@ nice -n 10 ionice -c2 -n7 \
         --host workbenchunix \
         --exclude-caches \
         "${EXCLUDES[@]}" \
-        "$SRC_IMAGES" "$SRC_DUMPS" 2>&1 | tee -a "$LOG"
+        "$SRC_IMAGES" "$SRC_DUMPS" "${SRC_TRIPS[@]}" 2>&1 | tee -a "$LOG"
 
 BACKUP_RC=${PIPESTATUS[0]}
 # rc 3 = some files unreadable but the snapshot was still created. On a live
