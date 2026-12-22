@@ -25,6 +25,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 from datetime import datetime
@@ -55,14 +56,59 @@ def put_description(asset_id, text):
     r.raise_for_status()
 
 
+SHARED_HOST = "workbenchunix"   # the one shared copy of the position lives here, so every machine resumes in the same place
+SHARED_POS = ".local/share/immich-tagger/position.json"   # relative to the remote home
+_SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", SHARED_HOST]
+
+
+def _valid(p):
+    return p if isinstance(p, dict) and p.get("id") and p.get("at") else None
+
+
 def load_position():
-    """Where the last session stopped: {"id", "at"} or None. Per machine, outside the repo."""
+    """Where the last session stopped: {"id", "at"} or None. The shared copy on wbu wins;
+    if wbu cannot be reached, this machine's own file is used."""
+    try:
+        r = subprocess.run(_SSH + ["cat", SHARED_POS], capture_output=True, text=True, timeout=6)
+        if r.returncode == 0:
+            p = _valid(json.loads(r.stdout))
+            if p:
+                return p
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
     try:
         with open(POS_FILE, encoding="utf-8") as f:
-            p = json.load(f)
-        return p if p.get("id") and p.get("at") else None
+            return _valid(json.load(f))
     except (OSError, ValueError):
         return None
+
+
+_push = {"latest": None, "running": False, "lock": threading.Lock()}
+
+
+def _push_worker():
+    while True:
+        with _push["lock"]:
+            data = _push["latest"]
+            _push["latest"] = None
+            if data is None:
+                _push["running"] = False
+                return
+        try:
+            subprocess.run(_SSH + [f"mkdir -p $(dirname {SHARED_POS}) && cat > {SHARED_POS}.tmp && mv {SHARED_POS}.tmp {SHARED_POS}"],
+                           input=data, text=True, capture_output=True, timeout=8)
+        except (OSError, subprocess.SubprocessError):
+            pass   # wbu unreachable: the local file still has it
+
+
+def _push_shared(data):
+    """Send the newest position to wbu in the background (older ones are dropped, never reordered)."""
+    with _push["lock"]:
+        _push["latest"] = data
+        if _push["running"]:
+            return
+        _push["running"] = True
+    threading.Thread(target=_push_worker).start()   # non-daemon: a final push finishes before exit
 
 
 def save_position(asset_id, at):
@@ -72,6 +118,7 @@ def save_position(asset_id, at):
             json.dump({"id": asset_id, "at": at}, f)
     except OSError as e:
         print(f"[position] could not write {POS_FILE}: {e}")
+    _push_shared(json.dumps({"id": asset_id, "at": at}))
 
 
 def log_save(asset_id, filename, old, new, undo=False):

@@ -18,7 +18,6 @@ Immich stores the description in `exifInfo.description` (verified on v2.7.5 with
 | `people.json` | The names: priority order (the autocomplete order) and the Immich-name -> description-name map. The one file to edit. (Its `labels` block only served the abandoned pad, see "Path not taken".) |
 | `immich_undo.py` | Undo saved descriptions from the save log. Dry run by default; `--last N` / `--id ID`, then `--apply`. Skips a photo whose description changed since the save (`--force` overrides). Without arguments it lists what can be undone. |
 | `immich_fix_names.py` | Rewrites old name spellings in existing descriptions to match Immich's person names (see "Name cleanup"). Dry run by default. |
-| `../kick.immich` | Copies this machine's resume position to the other tagger machines (see "Run"). |
 | `make_pad.py`, `tagger_pad.h`, `tagger-pad-mockup.png` | Path not taken: a function-key pad layout (see below). Unused; kept for reference. |
 
 ## Set up on a Mac (already done on fd, mb and mb2; see "Deploying to another Mac")
@@ -53,8 +52,10 @@ Options (`venv/bin/python immich_viewer.py -h` prints the same):
 With none of them it reopens on the last photo shown. The usual tagging command is
 `tag.immich` (a launcher in the repo root, so it runs from any directory); add `--start DATE` only to jump to a date.
 
-- With no `--start` it **reopens on the last photo it showed**, remembered per machine in
-  `~/.local/share/immich-tagger/position.json` (outside the repo). First run, or `--newest`: the newest photo.
+- With no `--start` it **reopens on the last photo it showed**, remembered in
+  `~/.local/share/immich-tagger/position.json` (outside the repo). Every move is also pushed in the background to the same file
+  on wbu, and a launch reads wbu's copy first, so all machines resume in the same place (wbu unreachable: the local file is used).
+  First run, or `--newest`: the newest photo.
 - Return = next photo (older by default; `--next-newer` flips it), Shift+Return = previous. The `<` `>` buttons do the same.
 - Saving is on unless you pass `--no-save` (banner turns green; the status shows how many were saved). Be aware: names
   auto-added on arrival (blue) are saved when you leave the photo, so just pressing Return through photos writes
@@ -63,9 +64,9 @@ With none of them it reopens on the last photo shown. The usual tagging command 
 - **Undo:** `Esc` in the viewer undoes the last save made this session: it restores that photo's old
   description, goes back to that photo, and turns auto-add off for it (so the names you just undid are not
   re-added). For older saves use `immich_undo.py` (below).
-- **Same position on every machine:** the position file holds only a photo id and date, so it is portable.
-  `kick.immich` (repo root; run on the machine you just tagged on) copies it to the other two of fd / mb / mb2
-  over ssh, overwriting theirs; `kick.immich -n` is a dry run.
+- **Same position on every machine:** the position is a photo id and date, so it is portable. Each move is
+  pushed to wbu (`workbenchunix`, over ssh) and each launch reads it from there, so fd / mb / mb2 stay in step
+  with nothing to run. Needs passwordless ssh to wbu from each machine; without it the local file is used.
 
 ## Typing and names
 
