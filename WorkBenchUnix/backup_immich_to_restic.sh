@@ -72,8 +72,11 @@ PRUNE_DAY="01"               # day-of-month to run prune; empty disables prune
 # nothing. OFFSITE_WAIT_SECS is only a backstop against pathological slowness.
 OFFSITE_WAIT_SECS=7200      # hard cap: 2h, and only reachable while still progressing
 OFFSITE_STALL_POLLS=8       # give up after this many consecutive polls with no progress (8 x 15s = 2 min)
-OFFSITE_DEVICE="2U2VAWO-KDK4BX5-2W37CAZ-FA7R7BK-TTM3X4H-74YNQCQ-5JEV6RN-OHE2PQB"
-OFFSITE_NAME="s3g"
+# Off-site copies to confirm, as "name|syncthing device id". Each is checked in turn.
+OFFSITE_COPIES=(
+    "s3g|2U2VAWO-KDK4BX5-2W37CAZ-FA7R7BK-TTM3X4H-74YNQCQ-5JEV6RN-OHE2PQB"
+    "mgc|LOVZUTN-4PMDJUA-BDP3R4G-EZFLVTP-YCZQM6Y-7EAGRUJ-4C77RWP-3WDN3A6"
+)
 ST_FOLDER="immich-restic"
 ST_CONFIG="/home/dhm/.local/state/syncthing/config.xml"
 
@@ -219,6 +222,100 @@ nice -n 10 ionice -c2 -n7 \
 # syncthing_offsite_status.sh owns that judgement with its backlog-age limit.
 OFFSITE_STATUS="not checked"
 
+# Checks one off-site copy. Sets CHK_STATUS. Dies on Syncthing errors; never on mere backlog.
+check_offsite() {
+    local NAME="$1" DEVICE="$2"
+    local WAITED=0 SETTLED=0 STALL=0 PREV_NEED=-1
+    CHK_STATUS="not checked"
+    log "--- confirming the new packs reached $NAME ---"
+    while :; do
+        ST_JSON=$(curl "${ST_CURL[@]}" --max-time 15 -H "X-API-Key: $ST_KEY" \
+            "$ST_URL/rest/db/status?folder=$ST_FOLDER" 2>/dev/null) || ST_JSON=""
+        OUT=$(printf '%s' "$ST_JSON" | python3 -c "
+import sys,json
+d=json.load(sys.stdin)
+print(d.get('state','unknown'))
+print(int(d.get('errors',0)))
+" 2>/dev/null) || OUT=""
+
+        CMP=$(curl "${ST_CURL[@]}" --max-time 15 -H "X-API-Key: $ST_KEY" \
+            "$ST_URL/rest/db/completion?folder=$ST_FOLDER&device=$DEVICE" 2>/dev/null \
+            | python3 -c "
+import sys,json
+d=json.load(sys.stdin)
+print(int(d.get('needBytes',0)))
+print(round(d.get('completion',0),2))
+print(int(d.get('needItems',0)))
+" 2>/dev/null) || CMP=""
+
+        # mgc ignores /locks in its .stignore, so wbu's Syncthing lists the (empty) locks
+        # directory as 128 bytes mgc "needs" forever. When only a few items are outstanding,
+        # look at them and discount that directory so it cannot hold the check open.
+        if [ -n "$CMP" ] && [ "$(echo "$CMP" | sed -n 1p)" -gt 0 ] && [ "$(echo "$CMP" | sed -n 3p)" -le 5 ]; then
+            LOCKS_B=$(curl "${ST_CURL[@]}" --max-time 15 -H "X-API-Key: $ST_KEY" \
+                "$ST_URL/rest/db/remoteneed?folder=$ST_FOLDER&device=$DEVICE" 2>/dev/null \
+                | python3 -c "
+import sys,json
+d=json.load(sys.stdin)
+print(sum(int(f.get('size',0)) for k in ('files','progress','queued','rest') for f in d.get(k,[]) if f.get('name')=='locks'))
+" 2>/dev/null) || LOCKS_B=0
+            ADJ=$(( $(echo "$CMP" | sed -n 1p) - ${LOCKS_B:-0} ))
+            CMP=$(printf '%s\n%s\n%s' "$ADJ" "$(echo "$CMP" | sed -n 2p)" "$(echo "$CMP" | sed -n 3p)")
+        fi
+
+        if [ -z "$OUT" ] || [ -z "$CMP" ]; then
+            CHK_STATUS="unverified (syncthing API unreadable)"
+            log "WARNING: could not query Syncthing for $NAME — off-site state unconfirmed"
+            return 0
+        fi
+
+        FSTATE=$(echo "$OUT" | sed -n 1p)
+        ERRS=$(echo "$OUT" | sed -n 2p)
+        REMOTE_NEED=$(echo "$CMP" | sed -n 1p)
+        PCT_S=$(echo "$CMP" | sed -n 2p)
+
+        [ "$ERRS" -eq 0 ] || die "off-site folder reports $ERRS error(s) — $NAME copy is INCOMPLETE despite any completion figure"
+
+        # Require the folder idle AND the remote needing nothing, on two
+        # consecutive polls (see the notes above the scan call).
+        if [ "$FSTATE" = "idle" ] && [ "$REMOTE_NEED" -eq 0 ]; then
+            SETTLED=$((SETTLED + 1))
+            if [ "$SETTLED" -ge 2 ]; then
+                CHK_STATUS="confirmed at $NAME (100%, 0 errors, ${WAITED}s)"
+                log "off-site copy confirmed: $NAME holds every pack, 0 errors (waited ${WAITED}s)"
+                return 0
+            fi
+        else
+            SETTLED=0
+        fi
+
+        # Progress tracking: falling byte count resets the stall counter.
+        if [ "$PREV_NEED" -ge 0 ] && [ "$REMOTE_NEED" -ge "$PREV_NEED" ]; then
+            STALL=$((STALL + 1))
+        else
+            STALL=0
+        fi
+        PREV_NEED="$REMOTE_NEED"
+
+        NEED_GB=$(awk -v b="$REMOTE_NEED" 'BEGIN{printf "%.2f", b/1073741824}')
+
+        if [ "$REMOTE_NEED" -gt 0 ] && [ "$STALL" -ge "$OFFSITE_STALL_POLLS" ]; then
+            CHK_STATUS="$NAME STALLED (${PCT_S}%, ${NEED_GB}GiB outstanding)"
+            log "$NAME transfer is not progressing: ${PCT_S}%, ${NEED_GB}GiB outstanding after ${WAITED}s — no movement for $((STALL * 15))s"
+            log "backup itself is good; syncthing_offsite_status.sh will judge this against the backlog limit"
+            return 0
+        fi
+
+        if [ "$WAITED" -ge "$OFFSITE_WAIT_SECS" ]; then
+            CHK_STATUS="$NAME still syncing (${PCT_S}%, ${NEED_GB}GiB outstanding)"
+            log "$NAME still catching up at the ${OFFSITE_WAIT_SECS}s cap: ${PCT_S}%, ${NEED_GB}GiB outstanding (not a failure)"
+            return 0
+        fi
+        sleep 15
+        WAITED=$((WAITED + 15))
+    done
+}
+
 if [ -r "$ST_CONFIG" ] && systemctl is-active --quiet syncthing@dhm; then
     ST_KEY=$(grep -oPm1 '(?<=<apikey>)[^<]+' "$ST_CONFIG" 2>/dev/null || true)
     if grep -q '<gui[^>]*tls="true"' "$ST_CONFIG"; then
@@ -228,8 +325,6 @@ if [ -r "$ST_CONFIG" ] && systemctl is-active --quiet syncthing@dhm; then
     fi
 
     if [ -n "${ST_KEY:-}" ]; then
-        log "--- confirming the new packs reached $OFFSITE_NAME ---"
-
         # Force a rescan FIRST. The folder has fsWatcherDelayS=10, so seconds
         # after restic writes a new snapshot and index, Syncthing has not yet
         # noticed them -- and needBytes would read 0 because the files are
@@ -239,81 +334,10 @@ if [ -r "$ST_CONFIG" ] && systemctl is-active --quiet syncthing@dhm; then
             "$ST_URL/rest/db/scan?folder=$ST_FOLDER" -o /dev/null 2>/dev/null \
             || log "WARNING: could not trigger a rescan; falling back to the watcher"
 
-        WAITED=0
-        SETTLED=0
-        STALL=0
-        PREV_NEED=-1
-        while :; do
-            ST_JSON=$(curl "${ST_CURL[@]}" --max-time 15 -H "X-API-Key: $ST_KEY" \
-                "$ST_URL/rest/db/status?folder=$ST_FOLDER" 2>/dev/null) || ST_JSON=""
-            OUT=$(printf '%s' "$ST_JSON" | python3 -c "
-import sys,json
-d=json.load(sys.stdin)
-print(d.get('state','unknown'))
-print(int(d.get('errors',0)))
-" 2>/dev/null) || OUT=""
-
-            CMP=$(curl "${ST_CURL[@]}" --max-time 15 -H "X-API-Key: $ST_KEY" \
-                "$ST_URL/rest/db/completion?folder=$ST_FOLDER&device=$OFFSITE_DEVICE" 2>/dev/null \
-                | python3 -c "
-import sys,json
-d=json.load(sys.stdin)
-print(int(d.get('needBytes',0)))
-print(round(d.get('completion',0),2))
-" 2>/dev/null) || CMP=""
-
-            if [ -z "$OUT" ] || [ -z "$CMP" ]; then
-                OFFSITE_STATUS="unverified (syncthing API unreadable)"
-                log "WARNING: could not query Syncthing — off-site state unconfirmed"
-                break
-            fi
-
-            FSTATE=$(echo "$OUT" | sed -n 1p)
-            ERRS=$(echo "$OUT" | sed -n 2p)
-            REMOTE_NEED=$(echo "$CMP" | sed -n 1p)
-            PCT_S=$(echo "$CMP" | sed -n 2p)
-
-            [ "$ERRS" -eq 0 ] || die "off-site folder reports $ERRS error(s) — s3g copy is INCOMPLETE despite any completion figure"
-
-            # Require the folder idle AND the remote needing nothing, on two
-            # consecutive polls. A single reading taken between the rescan
-            # finishing and the transfer starting is indistinguishable from
-            # genuinely being up to date.
-            if [ "$FSTATE" = "idle" ] && [ "$REMOTE_NEED" -eq 0 ]; then
-                SETTLED=$((SETTLED + 1))
-                if [ "$SETTLED" -ge 2 ]; then
-                    OFFSITE_STATUS="confirmed at $OFFSITE_NAME (100%, 0 errors, ${WAITED}s)"
-                    log "off-site copy confirmed: $OFFSITE_NAME holds every pack, 0 errors (waited ${WAITED}s)"
-                    break
-                fi
-            else
-                SETTLED=0
-            fi
-
-            # Progress tracking: falling byte count resets the stall counter.
-            if [ "$PREV_NEED" -ge 0 ] && [ "$REMOTE_NEED" -ge "$PREV_NEED" ]; then
-                STALL=$((STALL + 1))
-            else
-                STALL=0
-            fi
-            PREV_NEED="$REMOTE_NEED"
-
-            NEED_GB=$(awk -v b="$REMOTE_NEED" 'BEGIN{printf "%.2f", b/1073741824}')
-
-            if [ "$REMOTE_NEED" -gt 0 ] && [ "$STALL" -ge "$OFFSITE_STALL_POLLS" ]; then
-                OFFSITE_STATUS="STALLED (${PCT_S}%, ${NEED_GB}GiB outstanding)"
-                log "off-site transfer is not progressing: ${PCT_S}%, ${NEED_GB}GiB outstanding after ${WAITED}s — no movement for $((STALL * 15))s"
-                log "backup itself is good; syncthing_offsite_status.sh will judge this against the backlog limit"
-                break
-            fi
-
-            if [ "$WAITED" -ge "$OFFSITE_WAIT_SECS" ]; then
-                OFFSITE_STATUS="still syncing (${PCT_S}%, ${NEED_GB}GiB outstanding)"
-                log "off-site still catching up at the ${OFFSITE_WAIT_SECS}s cap: ${PCT_S}%, ${NEED_GB}GiB outstanding (not a failure)"
-                break
-            fi
-            sleep 15
-            WAITED=$((WAITED + 15))
+        OFFSITE_STATUS=""
+        for entry in "${OFFSITE_COPIES[@]}"; do
+            check_offsite "${entry%%|*}" "${entry##*|}"
+            OFFSITE_STATUS="${OFFSITE_STATUS:+$OFFSITE_STATUS; }$CHK_STATUS"
         done
     fi
 else
