@@ -1,0 +1,3 @@
+#!/bin/bash
+# Launch the Immich tagger viewer from anywhere (this dir is on PATH). Arguments pass through.
+exec "$(dirname "$0")/Immich/immich_viewer.py" "$@"

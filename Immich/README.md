@@ -51,7 +51,7 @@ Options (`venv/bin/python immich_viewer.py -h` prints the same):
 | `--autoquit N` | Close the window after N seconds (for testing). |
 
 With none of them it reopens on the last photo shown. The usual tagging command is
-`./immich_viewer.py` (it has a venv shebang); add `--start DATE` only to jump to a date.
+`tag.immich` (a launcher in the repo root, so it runs from any directory); add `--start DATE` only to jump to a date.
 
 - With no `--start` it **reopens on the last photo it showed**, remembered per machine in
   `~/.local/share/immich-tagger/position.json` (outside the repo). First run, or `--newest`: the newest photo.
