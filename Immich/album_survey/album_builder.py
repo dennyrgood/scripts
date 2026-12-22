@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Local album builder for any date range (default: everything up to the end of 1999).
 
-Serves a page on http://127.0.0.1:8765 (this Mac only). The Immich API key stays in this process.
+Serves a page on port 5046: 127.0.0.1 and this Mac's Tailscale address only (run as the LaunchAgent
+com.dennis.album-builder on FleetDev; reached at http://fd.ldmathes.cc:5046). There is NO login, so anyone on
+the tailnet can use it: it can only ADD photos to albums. The Immich API key stays in this process.
 Reads Immich freely (photo list, thumbnails, smart search, album membership).
 WRITES only when you press the add/create button (or a thumbnail's +) AND confirm in the page:
   - album name matches exactly one existing album -> photos are ADDED to it
@@ -9,7 +11,7 @@ WRITES only when you press the add/create button (or a thumbnail's +) AND confir
 Nothing is ever removed from an album or deleted. Each write is read back and logged to
 cache/builder_log_<time>.json. Stop with Ctrl-C (or kill the pid it prints).
 """
-import json, os, re, sys, time, datetime, threading, urllib.request, urllib.error
+import ipaddress, json, os, re, socket, subprocess, sys, time, datetime, threading, urllib.request, urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
@@ -18,7 +20,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 os.chdir(HERE)
 BASE = 'http://workbenchunix:2283'
 KEY = open(os.path.expanduser('~/.config/immich/tools.key')).read().strip()
-PORT = 8765
+PORT = 5046
+NAMES = ['fd.ldmathes.cc', 'fd', 'fleetdev', 'localhost', '127.0.0.1']   # Host headers we answer (DNS-rebinding guard)
 LOCK = threading.Lock()
 os.makedirs('cache/thumbs', exist_ok=True)
 UUID = re.compile(r'^[0-9a-f-]{36}$')
@@ -156,7 +159,8 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def host_ok(self):
-        return self.headers.get('Host', '') in (f'127.0.0.1:{PORT}', f'localhost:{PORT}')
+        host = (self.headers.get('Host') or '').rsplit(':', 1)[0].lower()
+        return host in NAMES or host == self.server.server_address[0]
 
     def do_GET(self):
         if not self.host_ok():
@@ -338,11 +342,28 @@ document.addEventListener('click',e=>{if(!e.target.closest('#pop'))$('#pop').sty
 load(false);
 </script></body></html>'''
 
+def tailscale_ip():
+    # Read the interfaces: the Tailscale app's command line fails when started by launchd.
+    out = subprocess.run(['/sbin/ifconfig'], capture_output=True, text=True, timeout=10).stdout
+    for addr in re.findall(r'inet (\d+\.\d+\.\d+\.\d+)', out):
+        if ipaddress.ip_address(addr) in ipaddress.ip_network('100.64.0.0/10'):
+            return addr
+    return None
+
+
 if __name__ == '__main__':
     load_albums()
-    print(f'{len(ALB)} albums, {len(MEMB)} assets in albums')
-    srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
-    print(f'serving http://127.0.0.1:{PORT}  (pid {os.getpid()}); Ctrl-C to stop', flush=True)
+    print(f'{len(ALB)} albums, {len(MEMB)} assets in albums', flush=True)
+    ip = None
+    while not ip:   # at login Tailscale may not be up yet
+        ip = tailscale_ip()
+        if not ip:
+            time.sleep(10)
+    NAMES.append(socket.gethostname().lower())
+    for addr in ('127.0.0.1', ip):
+        srv = ThreadingHTTPServer((addr, PORT), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        print(f'listening on http://{addr}:{PORT}/ (pid {os.getpid()})', flush=True)
     if '--open' in sys.argv:
         os.system(f'open http://127.0.0.1:{PORT}')
-    srv.serve_forever()
+    threading.Event().wait()
