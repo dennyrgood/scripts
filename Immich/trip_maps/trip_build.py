@@ -397,7 +397,12 @@ cnt = {k: len(v) for k, v in items.items()}; rad = lambda k: 5+math.sqrt(cnt[k])
 for k in POS:
     if k in VIA: continue
     x, y = xy(k); r = rad(k)*SS; d.ellipse([x-r, y-r, x+r, y+r], fill=("#e67e22" if k in sea else ("#5d6d7e" if k in CALP else "#c0392b")), outline="white", width=2*SS)
+# Trip dates leave out strays (e.g. a picture edited years later); the photos themselves stay on the page.
+MID = dtm.date.fromisoformat(P[len(P)//2]["t"][:10])
+def intrip(x): return abs((dtm.date.fromisoformat(x[:10])-MID).days) <= 30
+SPAN = [s["t"][:10] for s in P if intrip(s["t"])]
 def datelabel(dates):
+    dates = [x for x in dates if intrip(x)] or dates
     ds = sorted(dtm.date.fromisoformat(x) for x in dates); runs = []
     for z in ds:
         if runs and (z-runs[-1][1]).days <= 1: runs[-1][1] = z
@@ -455,7 +460,7 @@ if CFG.get("inset"):   # zoomed inset: raw (unmerged) geotag places inside CFG["
     im.paste(ii, (ix0*SS, iy0*SS)); d.rectangle(box, outline="#34495e", width=2*SS); d.rectangle([ix0*SS, iy0*SS, (ix0+IW)*SS, (iy0+IH)*SS], outline="#34495e", width=2*SS)
 ng = len(G); npl = sum(1 for k in items for it in items[k] if it[3])
 d.text((40*SS, 28*SS), TITLE, font=fo(54), fill="#222")
-d.text((42*SS, 92*SS), f"{P[0]['t'][:10]} to {P[-1]['t'][:10]}   -   {ng} geotagged photos + {npl} placed by time   -   dot size = photo count", font=fo(20), fill="#555")
+d.text((42*SS, 92*SS), f"{SPAN[0]} to {SPAN[-1]}   -   {ng} geotagged photos + {npl} placed by time   -   dot size = photo count", font=fo(20), fill="#555")
 d.text((42*SS, 122*SS), CFG["sub"], font=fo(16), fill="#777")
 im.resize((W, H), Image.LANCZOS).save(PNG); print(PNG)
 # ---- page
@@ -464,7 +469,7 @@ for k in items:
     if not items[k]: continue   # calendar-only places have no photos
     x, y = xy(k); groups[k] = dict(name=k if k not in sea else k+" (no GPS, placed by time)", dots=[dict(x=x/SS/W, y=y/SS/H, r=rad(k)+5)], items=sorted(items[k], key=lambda i: i[1]))
 for nm, fx, fy, fr, its in INS: groups[nm+" (zoomed view, geotagged photos only)"] = dict(name=nm+" - geotagged photos only", dots=[dict(x=fx, y=fy, r=fr)], items=its)
-D = dict(w=W, h=H, start=P[0]["t"][:10], end=P[-1]["t"][:10], n=ng, placed=npl, unplaced=0, groups=groups)
+D = dict(w=W, h=H, start=SPAN[0], end=SPAN[-1], n=ng, placed=npl, unplaced=0, groups=groups)
 sess = requests.Session(); sess.headers["x-api-key"] = open(os.path.expanduser("~/.config/immich/tools.key")).read().strip(); BASE = "http://workbenchunix:2283"
 def thumb(i):
     raw = None
