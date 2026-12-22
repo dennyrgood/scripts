@@ -211,7 +211,7 @@ input,select,button{font:inherit;padding:4px 8px;background:#3a3a42;color:#eee;b
 .ph{position:relative;width:126px;background:#101014;cursor:pointer;border:3px solid transparent;box-sizing:border-box;align-self:flex-start}.ph img{width:100%;height:120px;object-fit:cover;display:block;background:#000}
 .ph.sel{border-color:#4aa3ff}.ph.hit{outline:2px solid #ffd54a}
 .ph .b{font-size:10px;padding:2px 3px;color:#ccc;line-height:12px;max-height:25px;overflow:hidden}
-.ph .al,.ph .pp{font-size:10px;padding:1px 3px;background:#1d7a4d;color:#fff}.ph .pp{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:12px}.ph .al div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:12px}
+.ph .al,.ph .pp{font-size:10px;padding:1px 3px;background:#1d7a4d;color:#fff}.ph .pp{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:12px}.ph .ig,.ph .pp i{font-style:italic;opacity:.7}.ph .al div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:12px}
 .plus{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:12px;background:#4aa3ffee;color:#000;font-weight:bold;font-size:18px;text-align:center;line-height:23px;cursor:pointer}.plus:hover{background:#fff}
 #aname{width:100%;box-sizing:border-box}#alist{margin-top:6px;max-height:42vh;overflow:auto;border:1px solid #444;border-radius:4px}
 .row{padding:3px 6px;cursor:pointer;border-bottom:1px solid #333;font-size:12px}.row:hover{background:#3a3a46}
@@ -223,7 +223,7 @@ input,select,button{font:inherit;padding:4px 8px;background:#3a3a42;color:#eee;b
  <b>Photo album builder</b>
  <label class="sm">from <input type="date" id="from"></label><label class="sm">to (inclusive) <input type="date" id="to"></label>
  <button id="load">Load</button><button id="pre2000" title="everything up to 1999-12-31">pre-2000</button>
- <label class="sm"><input type="checkbox" id="incl"> show photos already in albums</label><label class="sm" title="albums whose name starts with this do not count as being in an album (leave empty to count all)">ignore albums starting <input id="ign" size="9"></label>
+ <label class="sm"><input type="checkbox" id="incl"> show photos already in albums</label><label class="sm" title="catch-all albums: words separated by |, matched anywhere in the album name, case ignored. A photo whose only albums are catch-alls still counts as not filed (shown when the box at left is unticked). Their names show in italics.">catch-all albums (words, separated by |) <input id="ign" size="26"></label><label class="sm" title="Optional pattern (regular expression, case ignored). When filled in, ONLY albums whose name matches count as filed; all others are treated like catch-alls. Example: ^1\d{3}  means albums whose name starts with a year 1000-1999. Leave empty to count every album.">only albums matching <input id="cnt" size="12" placeholder="e.g. ^1\d{3}"></label>
  <input id="q" placeholder="image search, e.g. camping" size="22"><button id="sq">Highlight</button><label class="sm"><input type="checkbox" id="onlyhits"> only matches</label>
  <button id="all">select all shown</button><span id="stat" class="sm dim"></span>
 </div>
@@ -249,7 +249,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const api=(p,b)=>fetch(p,b?{method:'POST',headers:{'X-Builder':'1','Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(r=>r.json());
 const NAME_OK=/^\d{4} \d{2}( \d{2})? \S/;
 let P=[],PM={},AL={},sel=new Set(),hits=new Set(),VIDS=[],last=-1,RECENT=JSON.parse(localStorage.recent||'[]');
-$('#ign').value=localStorage.getItem('ign')??'People - ';$('#from').value=localStorage.from||'';$('#to').value=localStorage.to||'1999-12-31';
+$('#ign').value=localStorage.getItem('ign')??'people';$('#cnt').value=localStorage.getItem('cnt')||'';$('#from').value=localStorage.from||'';$('#to').value=localStorage.to||'1999-12-31';
 function bounds(){return 'from='+$('#from').value+'&to='+$('#to').value}
 async function load(refresh){
  $('#stat').textContent='loading...';localStorage.from=$('#from').value;localStorage.to=$('#to').value;
@@ -257,8 +257,10 @@ async function load(refresh){
  const a=await api('/assets?'+bounds());if(a.error){$('#stat').textContent=a.error;return}
  AL={};l.albums.forEach(x=>AL[x.id]=x);P=a.photos;PM={};P.forEach(p=>PM[p.id]=p);sel.clear();hits=new Set();last=-1;
  render();updTarget();if(a.truncated)$('#stat').textContent+=' (stopped at 20000 photos: narrow the range)'}
-const ign=n=>{const v=$('#ign').value;return v&&n.startsWith(v)};
-const real=p=>p.albums.filter(a=>AL[a]&&!ign(AL[a].name));
+const ign=n=>{const l=n.toLowerCase();return $('#ign').value.split('|').map(x=>x.trim().toLowerCase()).filter(Boolean).some(x=>l.includes(x))};
+const cnt=n=>{const v=$('#cnt').value.trim();if(!v)return true;try{return new RegExp(v,'i').test(n)}catch(e){return true}};
+const dim=n=>ign(n)||!cnt(n);
+const real=p=>p.albums.filter(a=>AL[a]&&!dim(AL[a].name));
 const vis=p=>$('#incl').checked||real(p).length==0;
 function render(){
  const oh=$('#onlyhits').checked&&hits.size;
@@ -272,7 +274,7 @@ function render(){
  $('#stat').textContent=`${V.length} shown of ${P.length} in range, ${P.filter(p=>real(p).length==0).length} in no album`;upd()}
 const PEOPLE='People - ';
 function ph(p){const all=p.albums.filter(a=>AL[a]).map(a=>AL[a].name),reg=all.filter(n=>!n.startsWith(PEOPLE)),ppl=all.filter(n=>n.startsWith(PEOPLE)).map(n=>n.slice(PEOPLE.length));
- const strip=(reg.length||ppl.length)?`<div class="albs">${reg.length?`<div class="al">${reg.map(n=>'<div>'+esc(n)+'</div>').join('')}</div>`:''}${ppl.length?`<div class="pp">People: ${esc(ppl.join(', '))}</div>`:''}</div>`:'';
+ const strip=(reg.length||ppl.length)?`<div class="albs">${reg.length?`<div class="al">${reg.map(n=>'<div'+(dim(n)?' class="ig"':'')+'>'+esc(n)+'</div>').join('')}</div>`:''}${ppl.length?`<div class="pp">People: ${ppl.map(n=>dim(PEOPLE+n)?'<i>'+esc(n)+'</i>':esc(n)).join(', ')}</div>`:''}</div>`:'';
  return `<div class="ph${sel.has(p.id)?' sel':''}${hits.has(p.id)?' hit':''}" data-i="${p.id}" title="${all.length?'In: '+esc(all.join(' | ')):'In no album'}" onclick="clk(event,'${p.id}')" ondblclick="zoom('${p.id}')"><img loading="lazy" src="/thumb/${p.id}"><span class="plus" title="add this photo to an album (you choose)" onclick="plus(event,'${p.id}')">+</span>${strip}<span class="b">${esc(p.desc||p.fn)}</span></div>`}
 function clk(e,id){const k=VIDS.indexOf(id);
  if(e.shiftKey&&last>=0){for(let j=Math.min(last,k);j<=Math.max(last,k);j++)sel.add(VIDS[j])}else{sel.has(id)?sel.delete(id):sel.add(id)}
@@ -288,7 +290,8 @@ $('#sq').onclick=async()=>{const q=$('#q').value.trim();if(!q)return;$('#stat').
  const r=await api('/search?q='+encodeURIComponent(q)+'&'+bounds());if(r.error){$('#stat').textContent=r.error;return}
  hits=new Set(r.ids);render();$('#stat').textContent+=` | ${hits.size} image-search matches (weak signal)`};
 $('#q').onkeydown=e=>{if(e.key=='Enter')$('#sq').click()};
-$('#load').onclick=()=>load(false);$('#reload').onclick=()=>load(true);$('#incl').onchange=render;$('#ign').onchange=()=>{localStorage.setItem('ign',$('#ign').value);render();updTarget()};$('#onlyhits').onchange=render;
+$('#load').onclick=()=>load(false);$('#reload').onclick=()=>load(true);$('#incl').onchange=render;$('#ign').oninput=()=>{localStorage.setItem('ign',$('#ign').value);render();updTarget()};
+$('#cnt').oninput=()=>{localStorage.setItem('cnt',$('#cnt').value);render();updTarget()};$('#onlyhits').onchange=render;
 $('#pre2000').onclick=()=>{$('#from').value='';$('#to').value='1999-12-31';load(false)};
 const exact=n=>Object.values(AL).filter(a=>a.name===n);
 function prefix(){const ds=[...sel].map(i=>PM[i].t.slice(0,10)).sort();if(!ds.length)return '';
