@@ -86,3 +86,12 @@ Trips built: 2018 two cruises (cruise2018a/b), 2017 Australia + Prague/Berlin, 2
 - Zoom panels (inset side="right") are big (650-1000 px wide) so the dots in them are easy to click; trip_build.py caps a panel's height at the map's height.
 - A title can differ from the Immich album name: set album="NEW TITLE" and albums=["REAL ALBUM"] (2021 11 Cross country train trip w Jeff).
 - Keep only the latest version of each map in Downloads; clean old versions and review/survey pages only after the user approves the list.
+
+## Publishing for family (`trip_publish.py`, Dec 2026)
+Finished pages are turned into locked pages with no photos in them and served by Tailscale from `workbenchunix:/home/dhm/trips`
+at `https://workbenchunix.tailb73767.ts.net/trips/` (`sudo tailscale funnel --bg --set-path=/trips /home/dhm/trips`; `off` to undo).
+- Pages are AES-GCM encrypted; the key is in the description of `trip-maps-key.png` (dated 1970-01-01) in Immich. Do not delete or edit it.
+  A visitor must be logged in to Immich as an account that can see that picture (owner, or a partner such as "Mathes Family").
+- `../venv/bin/python trip_publish.py OUTDIR PAGE.html ... [--replaced OLDID=NEWID ...]`, then `scp OUTDIR/*.html workbenchunix:trips/`.
+  Pass every page at once: the index lists only the pages given. Needs `cryptography` and `Pillow` in `Immich/venv`.
+- Trashed photos are left out at build time, so rebuild after trashing photos.
