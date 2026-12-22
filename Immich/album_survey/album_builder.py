@@ -208,10 +208,10 @@ body{font:14px -apple-system,sans-serif;margin:0;background:#1b1b1f;color:#e6e6e
 #side{width:360px;flex:none;position:sticky;top:48px;align-self:flex-start;max-height:calc(100vh - 48px);overflow:auto;background:#24242a;padding:10px;border-left:1px solid #444}
 input,select,button{font:inherit;padding:4px 8px;background:#3a3a42;color:#eee;border:1px solid #555;border-radius:4px}button{cursor:pointer}button:hover:not(:disabled){background:#4a4a55}button:disabled{opacity:.4;cursor:default}
 .dh{flex-basis:100%;margin-top:10px;display:flex;gap:10px;align-items:baseline;border-bottom:1px solid #333;padding-bottom:3px}.dh b{font-size:15px}.dim{color:#999}.warn{color:#e8b04a}.bad{color:#ff8a8a}.sm{font-size:12px}
-.ph{position:relative;width:120px;height:120px;background:#000;cursor:pointer;border:3px solid transparent;box-sizing:border-box}.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph{position:relative;width:126px;background:#101014;cursor:pointer;border:3px solid transparent;box-sizing:border-box;align-self:flex-start}.ph img{width:100%;height:120px;object-fit:cover;display:block;background:#000}
 .ph.sel{border-color:#4aa3ff}.ph.hit{outline:2px solid #ffd54a}
-.ph .b{position:absolute;left:0;bottom:0;right:0;font-size:10px;padding:1px 3px;background:#000a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ph .al{position:absolute;left:0;right:0;bottom:15px;font-size:10px;padding:1px 3px;background:#1d7a4dcc;color:#fff;max-height:84px;overflow:hidden}.ph .al div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:12px}
+.ph .b{font-size:10px;padding:2px 3px;color:#ccc;line-height:12px;max-height:25px;overflow:hidden}
+.ph .al,.ph .pp{font-size:10px;padding:1px 3px;background:#1d7a4d;color:#fff}.ph .pp{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:12px}.ph .al div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:12px}
 .plus{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:12px;background:#4aa3ffee;color:#000;font-weight:bold;font-size:18px;text-align:center;line-height:23px;cursor:pointer}.plus:hover{background:#fff}
 #aname{width:100%;box-sizing:border-box}#alist{margin-top:6px;max-height:42vh;overflow:auto;border:1px solid #444;border-radius:4px}
 .row{padding:3px 6px;cursor:pointer;border-bottom:1px solid #333;font-size:12px}.row:hover{background:#3a3a46}
@@ -270,8 +270,10 @@ function render(){
   h+=ph(p)});
  $('#grid').innerHTML=h||'<p class="dim">No photos to show. (Tick "show photos already in albums" to include those.)</p>';
  $('#stat').textContent=`${V.length} shown of ${P.length} in range, ${P.filter(p=>real(p).length==0).length} in no album`;upd()}
-function ph(p){const names=real(p).map(a=>AL[a].name),oth=p.albums.filter(a=>AL[a]&&ign(AL[a].name)).map(a=>AL[a].name);
- return `<div class="ph${sel.has(p.id)?' sel':''}${hits.has(p.id)?' hit':''}" data-i="${p.id}" title="${names.length?'Already in: '+esc(names.join(' | ')):'In no album'}${oth.length?' | also (ignored): '+esc(oth.join(' | ')):''}" onclick="clk(event,'${p.id}')" ondblclick="zoom('${p.id}')"><img loading="lazy" src="/thumb/${p.id}"><span class="plus" title="add this photo to an album (you choose)" onclick="plus(event,'${p.id}')">+</span>${names.length?`<span class="al">${names.map(n=>'<div>'+esc(n)+'</div>').join('')}</span>`:''}${!names.length&&oth.length?`<span class="al" style="background:#555c">${oth.map(n=>'<div>'+esc(n)+'</div>').join('')}</span>`:''}<span class="b">${esc(p.desc||p.fn)}</span></div>`}
+const PEOPLE='People - ';
+function ph(p){const all=p.albums.filter(a=>AL[a]).map(a=>AL[a].name),reg=all.filter(n=>!n.startsWith(PEOPLE)),ppl=all.filter(n=>n.startsWith(PEOPLE)).map(n=>n.slice(PEOPLE.length));
+ const strip=(reg.length||ppl.length)?`<div class="albs">${reg.length?`<div class="al">${reg.map(n=>'<div>'+esc(n)+'</div>').join('')}</div>`:''}${ppl.length?`<div class="pp">People: ${esc(ppl.join(', '))}</div>`:''}</div>`:'';
+ return `<div class="ph${sel.has(p.id)?' sel':''}${hits.has(p.id)?' hit':''}" data-i="${p.id}" title="${all.length?'In: '+esc(all.join(' | ')):'In no album'}" onclick="clk(event,'${p.id}')" ondblclick="zoom('${p.id}')"><img loading="lazy" src="/thumb/${p.id}"><span class="plus" title="add this photo to an album (you choose)" onclick="plus(event,'${p.id}')">+</span>${strip}<span class="b">${esc(p.desc||p.fn)}</span></div>`}
 function clk(e,id){const k=VIDS.indexOf(id);
  if(e.shiftKey&&last>=0){for(let j=Math.min(last,k);j<=Math.max(last,k);j++)sel.add(VIDS[j])}else{sel.has(id)?sel.delete(id):sel.add(id)}
  last=k;upd();updTarget()}
