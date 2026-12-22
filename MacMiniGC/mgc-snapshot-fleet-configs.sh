@@ -16,6 +16,7 @@ PATH="/opt/homebrew/bin:$PATH"   # for runs over ssh
 
 launchctl list | grep -i -E 'com\.dennis|syncthing' > "$DEST/launchctl-com-dennis.txt" || true
 ls -1 ~/Library/LaunchAgents/*.plist      > "$DEST/installed-launchagents.txt" 2>/dev/null || true
+mkdir -p "$DEST/LaunchAgents" && cp ~/Library/LaunchAgents/*.plist "$DEST/LaunchAgents/" 2>/dev/null || true   # live plists
 ls -1 /Library/LaunchDaemons/*.plist      > "$DEST/installed-launchdaemons.txt" 2>/dev/null || true
 if command -v brew >/dev/null 2>&1; then
     brew leaves    > "$DEST/brew-leaves.txt" || true

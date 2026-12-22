@@ -14,6 +14,7 @@ mkdir -p "$DEST"
 
 launchctl list | grep -i com.dennis          > "$DEST/launchctl-com-dennis.txt" || true
 ls -1 ~/Library/LaunchAgents/com.dennis.*.plist > "$DEST/installed-launchagents.txt" 2>/dev/null || true
+mkdir -p "$DEST/LaunchAgents" && cp ~/Library/LaunchAgents/com.dennis.*.plist "$DEST/LaunchAgents/" 2>/dev/null || true   # live plists (may differ from scripts/launchagents/)
 command -v brew >/dev/null 2>&1 && brew leaves > "$DEST/brew-leaves.txt" || true
 sw_vers                                        > "$DEST/sw_vers.txt"
 [ -f ~/.hammerspoon/init.lua ] && cp ~/.hammerspoon/init.lua "$DEST/init.lua" || true

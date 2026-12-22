@@ -133,6 +133,76 @@ def add(name, ids, expect):
     return {'mode': state, 'album': ALB[aid], 'added': added, 'missing': len(ids) - len(added)}
 
 
+def _asset_t(i):
+    return call('GET', f'/api/assets/{i}')['localDateTime']
+
+
+def _shift(groups):
+    for mins, ids in groups.items():
+        for k in range(0, len(ids), 500):
+            call('PUT', '/api/assets', {'ids': ids[k:k + 500], 'dateTimeRelative': mins})
+
+
+def _readback(ids, check, tries=6):
+    """Read each asset's date until check(date_string) is true for all, or tries run out. Returns (times, bad ids)."""
+    for _ in range(tries):
+        with ThreadPoolExecutor(8) as ex:
+            ts = dict(zip(ids, ex.map(_asset_t, ids)))
+        bad = [i for i in ids if not check(i, ts[i])]
+        if not bad:
+            break
+        time.sleep(1.5)
+    return ts, bad
+
+
+def setdate(ids, date):
+    ids = list(dict.fromkeys(ids))
+    if not ids or any(not UUID.match(i) for i in ids):
+        raise ValueError('no photos, or bad photo ids')
+    target = datetime.date.fromisoformat(date)
+    if not (1800 <= target.year <= datetime.date.today().year):
+        raise ValueError('date out of range')
+    with ThreadPoolExecutor(8) as ex:
+        before = dict(zip(ids, ex.map(_asset_t, ids)))
+    groups = {}
+    for i in ids:
+        days = (target - datetime.date.fromisoformat(before[i][:10])).days
+        if days:
+            groups.setdefault(days * 1440, []).append(i)
+    changed = [i for g in groups.values() for i in g]
+    if not changed:
+        return {'changed': [], 'note': 'all of those photos already have that date'}
+    _shift(groups)
+    ts, bad = _readback(changed, lambda i, t: t[:10] == date)
+    stamp = time.strftime('%Y%m%d-%H%M%S')
+    log = {'time': stamp, 'target': date, 'groups': {str(k): v for k, v in groups.items()},
+           'before': {i: before[i] for i in changed}, 'after': ts, 'undone': False}
+    if bad:   # did not take effect as expected: put everything back
+        _shift({-m: g for m, g in groups.items()})
+        log['reverted_because'] = f'{len(bad)} photos did not read back as {date}'
+        log['undone'] = True
+        json.dump(log, open(f'cache/datechange_log_{stamp}.json', 'w'))
+        raise ValueError(f'{len(bad)} photos did not get the date {date}; all changes were reverted')
+    json.dump(log, open(f'cache/datechange_log_{stamp}.json', 'w'))
+    return {'changed': [{'id': i, 't': ts[i]} for i in changed], 'count': len(changed)}
+
+
+def undodate():
+    logs = sorted(f for f in os.listdir('cache') if f.startswith('datechange_log_'))
+    for f in reversed(logs):
+        log = json.load(open('cache/' + f))
+        if log.get('undone'):
+            continue
+        groups = {-int(m): v for m, v in log['groups'].items()}
+        _shift(groups)
+        ids = list(log['before'])
+        ts, bad = _readback(ids, lambda i, t: t[:10] == log['before'][i][:10])
+        log['undone'] = True
+        json.dump(log, open('cache/' + f, 'w'))
+        return {'restored': [{'id': i, 't': ts[i]} for i in ids], 'count': len(ids), 'mismatch': len(bad), 'was': log['target']}
+    raise ValueError('no date change left to undo')
+
+
 def thumb(i, size):
     if not UUID.match(i):
         return None
@@ -191,6 +261,12 @@ class H(BaseHTTPRequestHandler):
             return self.send(403, {'error': 'forbidden'})
         body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or b'{}')
         try:
+            if self.path == '/setdate':
+                with LOCK:
+                    return self.send(200, setdate(body['ids'], body['date']))
+            if self.path == '/undodate':
+                with LOCK:
+                    return self.send(200, undodate())
             if self.path == '/add':
                 return self.send(200, add(body['name'], body['ids'], body['expect']))
         except urllib.error.HTTPError as e:
@@ -203,9 +279,9 @@ class H(BaseHTTPRequestHandler):
 PAGE = r'''<!DOCTYPE html><html><head><meta charset="utf-8"><title>Photo album builder</title>
 <style>
 body{font:14px -apple-system,sans-serif;margin:0;background:#1b1b1f;color:#e6e6e6}
-#top{position:sticky;top:0;z-index:5;background:#2a2a30;padding:8px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #444}
+#top{position:sticky;top:0;z-index:5;background:#2a2a30;padding:8px 12px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid #444}.r{display:flex;gap:10px;align-items:center;flex-wrap:wrap}summary{cursor:pointer}
 #main{display:flex}#grid{flex:1;padding:6px 12px;min-width:0;display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start}
-#side{width:360px;flex:none;position:sticky;top:48px;align-self:flex-start;max-height:calc(100vh - 48px);overflow:auto;background:#24242a;padding:10px;border-left:1px solid #444}
+#side{width:360px;flex:none;position:sticky;top:var(--th,48px);align-self:flex-start;max-height:calc(100vh - var(--th,48px));overflow:auto;background:#24242a;padding:10px;border-left:1px solid #444}
 input,select,button{font:inherit;padding:4px 8px;background:#3a3a42;color:#eee;border:1px solid #555;border-radius:4px}button{cursor:pointer}button:hover:not(:disabled){background:#4a4a55}button:disabled{opacity:.4;cursor:default}
 .dh{flex-basis:100%;margin-top:10px;display:flex;gap:10px;align-items:baseline;border-bottom:1px solid #333;padding-bottom:3px}.dh b{font-size:15px}.dim{color:#999}.warn{color:#e8b04a}.bad{color:#ff8a8a}.sm{font-size:12px}
 .ph{position:relative;width:126px;background:#101014;cursor:pointer;border:3px solid transparent;box-sizing:border-box;align-self:flex-start}.ph img{width:100%;height:120px;object-fit:cover;display:block;background:#000}
@@ -220,16 +296,25 @@ input,select,button{font:inherit;padding:4px 8px;background:#3a3a42;color:#eee;b
 #lb{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:20}#lb img{max-width:92vw;max-height:92vh}
 </style></head><body>
 <div id="top">
- <b>Photo album builder</b>
- <label class="sm">from <input type="date" id="from"></label><label class="sm">to (inclusive) <input type="date" id="to"></label>
- <button id="load">Load</button><button id="pre2000" title="everything up to 1999-12-31">pre-2000</button>
- <label class="sm"><input type="checkbox" id="incl"> show photos already in albums</label><label class="sm" title="catch-all albums: words separated by |, matched anywhere in the album name, case ignored. A photo whose only albums are catch-alls still counts as not filed (shown when the box at left is unticked). Their names show in italics.">catch-all albums (words, separated by |) <input id="ign" size="26"></label><label class="sm" title="Optional pattern (regular expression, case ignored). When filled in, ONLY albums whose name matches count as filed; all others are treated like catch-alls. Example: ^1\d{3}  means albums whose name starts with a year 1000-1999. Leave empty to count every album.">only albums matching <input id="cnt" size="12" placeholder="e.g. ^1\d{3}"></label>
- <input id="q" placeholder="image search, e.g. camping" size="22"><button id="sq">Highlight</button><label class="sm"><input type="checkbox" id="onlyhits"> only matches</label>
- <button id="all">select all shown</button><span id="stat" class="sm dim"></span>
+ <div class="r"><b>Photo album builder</b>
+  <label class="sm">from <input type="date" id="from"></label><label class="sm">to (inclusive) <input type="date" id="to"></label>
+  <button id="load">Load</button><button id="pre2000" title="everything up to 1999-12-31">pre-2000</button>
+  <label class="sm" style="background:#34343c;padding:3px 8px;border-radius:4px"><input type="checkbox" id="incl"> show ALL photos (also those already in albums)</label>
+  <select id="sort" title="date: photos in date order, one heading per day. scan order: by the file number img###, so each envelope scanned together stays together"><option value="date">sort: by date</option><option value="scan">sort: scan order (img number)</option></select>
+  <button id="all">select all shown</button><span id="stat" class="sm dim"></span></div>
+ <div class="r"><span class="sm dim">narrow what is shown:</span>
+  <input id="tf" size="22" placeholder="description/file contains (a|b)" title="Show only photos whose description or file name contains any of these words, separated by |">
+  <input id="q" placeholder="image search, e.g. camping" size="22"><button id="sq">Highlight</button><label class="sm"><input type="checkbox" id="onlyhits"> only matches</label></div>
+ <details id="adet"><summary class="sm" id="dsum">album settings: which albums count as "filed"</summary>
+  <div class="r" style="margin-top:6px"><span class="sm dim">only matters when "show ALL photos" is unticked, and for the count and italics:</span>
+  <label class="sm" title="catch-all albums: words separated by |, matched anywhere in the album name, case ignored. A photo whose only albums are catch-alls still counts as not filed. Their names show in italics.">catch-all albums (words, separated by |) <input id="ign" size="26"></label>
+  <label class="sm" title="Optional pattern (regular expression, case ignored). When filled in, ONLY albums whose name matches count as filed; all others are treated like catch-alls. Example: ^1\d{3}  means albums whose name starts with a year 1000-1999. Leave empty to count every album.">only albums matching <input id="cnt" size="12" placeholder="e.g. ^1\d{3}"></label></div>
+ </details>
 </div>
 <div id="main"><div id="grid"></div>
 <div id="side">
  <div><b>Selected:</b> <span id="nsel">0</span> <button id="clr">clear</button></div>
+ <div style="margin:4px 0"><button id="setdatesel" class="sm" title="change the date of the selected photos">set date of selected...</button> <button id="undodate" class="sm" title="put back the dates changed by the most recent date change">undo last date change</button></div>
  <p class="sm dim" style="margin:6px 0">Click a photo to select, shift-click for a range, double-click to open the real photo in Immich (new tab). The blue + on a photo opens a picker: choose the album and that photo is added at once.</p>
  <div><b>Album</b> <span class="sm dim">(type a name, or click one below)</span></div>
  <input id="aname" placeholder="existing album, or new e.g. 1997 05 11 Camping" autocomplete="off">
@@ -248,7 +333,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const api=(p,b)=>fetch(p,b?{method:'POST',headers:{'X-Builder':'1','Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(r=>r.json());
 const NAME_OK=/^\d{4} \d{2}( \d{2})? \S/;
-let P=[],PM={},AL={},sel=new Set(),hits=new Set(),VIDS=[],last=-1,RECENT=JSON.parse(localStorage.recent||'[]');
+let GR=[],P=[],PM={},AL={},sel=new Set(),hits=new Set(),VIDS=[],last=-1,RECENT=JSON.parse(localStorage.recent||'[]');
 $('#ign').value=localStorage.getItem('ign')??'people';$('#cnt').value=localStorage.getItem('cnt')||'';$('#from').value=localStorage.from||'';$('#to').value=localStorage.to||'1999-12-31';
 function bounds(){return 'from='+$('#from').value+'&to='+$('#to').value}
 async function load(refresh){
@@ -264,12 +349,16 @@ const real=p=>p.albums.filter(a=>AL[a]&&!dim(AL[a].name));
 const vis=p=>$('#incl').checked||real(p).length==0;
 function render(){
  const oh=$('#onlyhits').checked&&hits.size;
- const V=P.filter(p=>vis(p)&&(!oh||hits.has(p.id)));VIDS=V.map(p=>p.id);
- let h='',cur='';
- V.forEach((p,k)=>{const d=p.t.slice(0,10);
-  if(d!=cur){cur=d;let n=0;for(let j=k;j<V.length&&V[j].t.slice(0,10)==d;j++)n++;
-   h+=`<div class="dh"><b>${d}</b><span>${n} photos</span>${d.endsWith('-01')?'<span class="warn">1st of month: date probably unknown</span>':''}<button onclick="selDay('${d}')">select day</button></div>`}
-  h+=ph(p)});
+ $('#dsum').textContent='album settings: which albums count as "filed"'+(($('#ign').value.trim()||$('#cnt').value.trim())?'  (active)':'');
+ const tw=$('#tf').value.split('|').map(x=>x.trim().toLowerCase()).filter(Boolean);
+ const V=P.filter(p=>vis(p)&&(!oh||hits.has(p.id))&&(!tw.length||tw.some(w=>((p.desc||'')+' '+p.fn).toLowerCase().includes(w))));const scan=$('#sort').value=='scan',num=p=>{const m=/img(\d+)/i.exec(p.fn);return m?+m[1]:null};
+ let V2=V;if(scan)V2=[...V].sort((a,b)=>(num(a)??1e9)-(num(b)??1e9)||a.t.localeCompare(b.t)||a.fn.localeCompare(b.fn));
+ VIDS=V2.map(p=>p.id);GR=[];
+ V2.forEach(p=>{const d=p.t.slice(0,10),g=GR[GR.length-1];if(g&&g.d==d)g.p.push(p);else GR.push({d,p:[p]})});
+ let h='';
+ GR.forEach((g,k)=>{const ns=g.p.map(num).filter(x=>x!==null);
+  const rng=scan&&ns.length?`<span class="dim">img${Math.min(...ns)}-${Math.max(...ns)}</span>`:'';
+  h+=`<div class="dh"><b>${g.d}</b><span>${g.p.length} photos</span>${rng}${g.d.endsWith('-01')?'<span class="warn">1st of month: date probably unknown</span>':''}<button onclick="selGrp(${k})">select these</button><button onclick="setDateGrp(${k})" title="change the date of every photo shown under this heading">set date...</button></div>`+g.p.map(ph).join('')});
  $('#grid').innerHTML=h||'<p class="dim">No photos to show. (Tick "show photos already in albums" to include those.)</p>';
  $('#stat').textContent=`${V.length} shown of ${P.length} in range, ${P.filter(p=>real(p).length==0).length} in no album`;upd()}
 const PEOPLE='People - ';
@@ -280,7 +369,22 @@ function clk(e,id){const k=VIDS.indexOf(id);
  if(e.shiftKey&&last>=0){for(let j=Math.min(last,k);j<=Math.max(last,k);j++)sel.add(VIDS[j])}else{sel.has(id)?sel.delete(id):sel.add(id)}
  last=k;upd();updTarget()}
 function upd(){$('#nsel').textContent=sel.size;document.querySelectorAll('.ph').forEach(el=>el.classList.toggle('sel',sel.has(el.dataset.i)))}
-function selDay(d){VIDS.filter(i=>PM[i].t.startsWith(d)).forEach(i=>sel.add(i));upd();updTarget()}
+function selGrp(k){GR[k].p.forEach(p=>sel.add(p.id));upd();updTarget()}
+function setDateGrp(k){setDateIds(GR[k].p.map(p=>p.id),GR[k].d)}
+async function setDateIds(ids,def){
+ if(!ids.length){alert('nothing to change');return}
+ const d=prompt(`New date for ${ids.length} photo${ids.length>1?'s':''} (YYYY-MM-DD). Time of day is kept. The old dates are logged and "undo last date change" puts them back.`,def||'');
+ if(d===null)return;if(!/^\d{4}-\d{2}-\d{2}$/.test(d.trim())){alert('use the form YYYY-MM-DD');return}
+ $('#stat').textContent='changing dates...';
+ const r=await api('/setdate',{ids,date:d.trim()});if(r.error){alert('Not done: '+r.error);render();return}
+ r.changed.forEach(c=>{if(PM[c.id])PM[c.id].t=c.t});P.sort((a,b)=>a.t<b.t?-1:a.t>b.t?1:a.fn<b.fn?-1:1);
+ const y=scrollY;render();scrollTo(0,y);$('#stat').textContent+=r.note?' | '+r.note:` | ${r.count} photos now dated ${d.trim()}`}
+async function undoDate(){
+ const r=await api('/undodate',{});if(r.error){alert(r.error);return}
+ r.restored.forEach(c=>{if(PM[c.id])PM[c.id].t=c.t});P.sort((a,b)=>a.t<b.t?-1:a.t>b.t?1:a.fn<b.fn?-1:1);
+ const y=scrollY;render();scrollTo(0,y);$('#stat').textContent+=` | undid the change to ${r.was}: ${r.count} photos restored`+(r.mismatch?` (${r.mismatch} did not read back as before)`:'')}
+$('#sort').onchange=render;
+$('#undodate').onclick=undoDate;$('#setdatesel').onclick=()=>setDateIds([...sel],'');
 $('#all').onclick=()=>{VIDS.forEach(i=>sel.add(i));upd();updTarget()};
 $('#clr').onclick=()=>{sel.clear();upd();updTarget()};
 const IMMICH='__BASE__';
@@ -290,7 +394,7 @@ $('#sq').onclick=async()=>{const q=$('#q').value.trim();if(!q)return;$('#stat').
  const r=await api('/search?q='+encodeURIComponent(q)+'&'+bounds());if(r.error){$('#stat').textContent=r.error;return}
  hits=new Set(r.ids);render();$('#stat').textContent+=` | ${hits.size} image-search matches (weak signal)`};
 $('#q').onkeydown=e=>{if(e.key=='Enter')$('#sq').click()};
-$('#load').onclick=()=>load(false);$('#reload').onclick=()=>load(true);$('#incl').onchange=render;$('#ign').oninput=()=>{localStorage.setItem('ign',$('#ign').value);render();updTarget()};
+$('#load').onclick=()=>load(false);$('#reload').onclick=()=>load(true);$('#incl').onchange=render;$('#tf').oninput=render;$('#ign').oninput=()=>{localStorage.setItem('ign',$('#ign').value);render();updTarget()};
 $('#cnt').oninput=()=>{localStorage.setItem('cnt',$('#cnt').value);render();updTarget()};$('#onlyhits').onchange=render;
 $('#pre2000').onclick=()=>{$('#from').value='';$('#to').value='1999-12-31';load(false)};
 const exact=n=>Object.values(AL).filter(a=>a.name===n);
@@ -344,6 +448,11 @@ $('#pq').onkeydown=e=>{if(e.key!='Enter')return;const raw=$('#pq').value.trim();
  if(raw&&(exact(raw).length==1||(!exact(raw).length&&NAME_OK.test(raw))))return popGo(raw);
  const first=$('#plist .row[data-n]');if(first)popGo(first.dataset.n)};
 document.addEventListener('click',e=>{if(!e.target.closest('#pop'))$('#pop').style.display='none'});
+const QP=new URLSearchParams(location.search);   // optional: /?from=1990-05-01&to=1990-05-01&all=1&tf=word
+if(QP.has('from'))$('#from').value=QP.get('from');if(QP.has('to'))$('#to').value=QP.get('to');
+if(QP.get('all')=='1')$('#incl').checked=true;if(QP.has('tf'))$('#tf').value=QP.get('tf');
+const fitTop=()=>document.documentElement.style.setProperty('--th',$('#top').offsetHeight+'px');
+addEventListener('resize',fitTop);$('#adet').addEventListener('toggle',fitTop);new ResizeObserver(fitTop).observe($('#top'));fitTop();
 load(false);
 </script></body></html>'''
 
