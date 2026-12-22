@@ -3,9 +3,9 @@
 Replacement for the Google Photos tagger (`google-photos/Inject`, frozen). Our own window shows an
 Immich photo plus a description box you fill with single keystrokes.
 
-**Read-only by default.** Without `--save` the viewer makes only GET requests; drafts live in memory and the
-ones that differ from Immich are printed when you close the window. With `--save` it writes the description
-(`PUT /api/assets/{id}`, nothing else) when you leave a photo, only if it changed. Every save is also
+**Saves by default.** The viewer writes the description (`PUT /api/assets/{id}`, nothing else) when you leave a
+photo, only if it changed. With `--no-save` it makes only GET requests; drafts live in memory and the
+ones that differ from Immich are printed when you close the window. Every save is also
 logged (old -> new) to `~/.local/share/immich-tagger/save-log.jsonl`, outside the repo, as the only undo trail.
 Immich stores the description in `exifInfo.description` (verified on v2.7.5 with a write test).
 
@@ -44,19 +44,19 @@ Options (`venv/bin/python immich_viewer.py -h` prints the same):
 | `-h` | Show the help and exit. |
 | `--start DATE` | Open on the **newest** photo ON that date (`YYYY-MM-DD`), so Return (older) walks the whole day. If nothing was taken that day: the oldest photo after it. Ignores the saved position. The date box in the window jumps elsewhere. |
 | `--newest` | Ignore the saved position and start on the newest photo in the library. |
-| `--save` | Turn saving on. Default is read-only. Writes the description to Immich when you leave a photo, only if the text changed. |
+| `--no-save` | Read-only: write nothing to Immich. Default is to save the description when you leave a photo, only if the text changed. (`--save` is still accepted and does nothing.) |
 | `--albums` | Also auto-add album names into the description. Off by default: albums are only displayed. |
 | `--next-newer` | Return goes to the newer photo. Default is older. |
 | `--selftest` | No-window check of `people.json`, the autocomplete, the timeline and the resume logic. Writes nothing. |
 | `--autoquit N` | Close the window after N seconds (for testing). |
 
 With none of them it reopens on the last photo shown. The usual tagging command is
-`venv/bin/python immich_viewer.py --save`; add `--start DATE` only to jump to a date.
+`./immich_viewer.py` (it has a venv shebang); add `--start DATE` only to jump to a date.
 
 - With no `--start` it **reopens on the last photo it showed**, remembered per machine in
   `~/.local/share/immich-tagger/position.json` (outside the repo). First run, or `--newest`: the newest photo.
 - Return = next photo (older by default; `--next-newer` flips it), Shift+Return = previous. The `<` `>` buttons do the same.
-- `--save` turns saving on (banner turns green; the status shows how many were saved). Be aware: names
+- Saving is on unless you pass `--no-save` (banner turns green; the status shows how many were saved). Be aware: names
   auto-added on arrival (blue) are saved when you leave the photo, so just pressing Return through photos writes
   the recognised people into their descriptions, as the old Google tagger did. A name you delete on purpose is
   re-added if you revisit the photo (Immich still recognises that person).

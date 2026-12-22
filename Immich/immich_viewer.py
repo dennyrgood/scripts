@@ -1,12 +1,12 @@
-#!/usr/bin/env python3
+#!/Users/dennishmathes/repos/scripts/Immich/venv/bin/python
 """Immich tagger viewer.
 
-Our own window onto Immich: the photo, plus a description box. By default it is
-READ-ONLY (GET requests only; drafts live in memory). With --save, the draft is
+Our own window onto Immich: the photo, plus a description box. By default it SAVES: the draft is
 written to Immich (PUT /assets/{id}, description only) when you leave a photo, and
-only if it changed. On exit, any drafts that differ from what Immich holds are printed.
+only if it changed. With --no-save it is READ-ONLY (GET requests only; drafts live
+in memory). On exit, any drafts that differ from what Immich holds are printed.
 
-Run:  venv/bin/python immich_viewer.py [--start YYYY-MM-DD | --newest] [--save] [--albums] [--next-newer]
+Run:  venv/bin/python immich_viewer.py [--start YYYY-MM-DD | --newest] [--no-save] [--albums] [--next-newer]
       With no --start it reopens on the last photo shown (remembered per machine in
       ~/.local/share/immich-tagger/position.json); the first time, or with --newest, the newest photo.
       venv/bin/python immich_viewer.py --selftest [--start YYYY-MM-DD]   (no window)
@@ -16,7 +16,7 @@ Typing: every key types normally (digits, punctuation, everything).
          Tab accepts it and stays; Return accepts it AND goes to the next photo.
          (With no suggestion showing, Return just goes to the next photo.)
   Shift+Return = previous photo.  Arrow keys move the cursor.
-  Esc = undo the last save (--save): restores that photo's old description and goes back to it.
+  Esc = undo the last save: restores that photo's old description and goes back to it.
   The on-screen buttons add a name too, and < / > move between photos.
 "Next photo" is the older one by default; --next-newer flips it.
 """
@@ -50,7 +50,7 @@ def get(path, **params):
 
 
 def put_description(asset_id, text):
-    """The ONLY write in this program (--save): set one asset's description."""
+    """The ONLY write in this program (skipped with --no-save): set one asset's description."""
     r = S.put(f"{BASE}/assets/{asset_id}", json={"description": text}, timeout=30)
     r.raise_for_status()
 
@@ -337,7 +337,7 @@ def run_gui(args):
             st["drafts"][st["cur"]] = snapshot()
 
     def save_current():
-        """--save only: write the draft of the photo being left, if it changed. True if written."""
+        """Unless --no-save: write the draft of the photo being left, if it changed. True if written."""
         aid = st["cur"]
         if not (args.save and aid and aid in st["drafts"]):
             return False
@@ -551,7 +551,8 @@ if __name__ == "__main__":
     ap.add_argument("--start", help="start at the newest photo ON this date (YYYY-MM-DD) so Return walks the whole day (none that day: the oldest after it); "
                                     "without it (and without --newest) the last photo shown is reopened")
     ap.add_argument("--newest", action="store_true", help="ignore the remembered position; start at the newest photo")
-    ap.add_argument("--save", action="store_true", help="WRITE descriptions to Immich when leaving a photo (default: read-only)")
+    ap.add_argument("--no-save", dest="save", action="store_false", help="read-only: do not write descriptions to Immich (default: save when leaving a photo)")
+    ap.add_argument("--save", dest="save", action="store_true", help=argparse.SUPPRESS)  # old flag, now the default
     ap.add_argument("--albums", action="store_true", help="also auto-add album names (off: albums are shown only)")
     ap.add_argument("--next-newer", action="store_true", help="Return goes to the newer photo (default: older)")
     ap.add_argument("--selftest", action="store_true", help="no window: check people.json, autocomplete, timeline")
