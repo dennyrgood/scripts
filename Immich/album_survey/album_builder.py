@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+"""Local album builder for any date range (default: everything up to the end of 1999).
+
+Serves a page on http://127.0.0.1:8765 (this Mac only). The Immich API key stays in this process.
+Reads Immich freely (photo list, thumbnails, smart search, album membership).
+WRITES only when you press the add/create button (or a thumbnail's +) AND confirm in the page:
+  - album name matches exactly one existing album -> photos are ADDED to it
+  - album name matches none -> a NEW album is created (name must start with YYYY MM or YYYY MM DD)
+Nothing is ever removed from an album or deleted. Each write is read back and logged to
+cache/builder_log_<time>.json. Stop with Ctrl-C (or kill the pid it prints).
+"""
+import json, os, re, sys, time, datetime, threading, urllib.request, urllib.error
+from concurrent.futures import ThreadPoolExecutor
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+os.chdir(HERE)
+BASE = 'http://workbenchunix:2283'
+KEY = open(os.path.expanduser('~/.config/immich/tools.key')).read().strip()
+PORT = 8765
+LOCK = threading.Lock()
+os.makedirs('cache/thumbs', exist_ok=True)
+UUID = re.compile(r'^[0-9a-f-]{36}$')
+NAME_OK = re.compile(r'^\d{4} \d{2}( \d{2})? \S')
+MAX_ASSETS = 20000
+
+ALB = {}    # album id -> {'name', 'n'}
+MEMB = {}   # asset id -> set of album ids
+
+
+def call(method, path, body=None, raw=False):
+    req = urllib.request.Request(BASE + path, method=method,
+                                 data=None if body is None else json.dumps(body).encode(),
+                                 headers={'x-api-key': KEY, 'Content-Type': 'application/json', 'Accept': 'application/json'})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        d = r.read()
+        return d if raw else (json.loads(d) if d else None)
+
+
+def load_albums():
+    lst = call('GET', '/api/albums')
+
+    def one(a):
+        d = call('GET', f"/api/albums/{a['id']}")
+        return a['id'], a['albumName'], [x['id'] for x in d['assets']]
+    with ThreadPoolExecutor(8) as ex:
+        res = list(ex.map(one, lst))
+    alb, memb = {}, {}
+    for aid, name, ids in res:
+        alb[aid] = {'id': aid, 'name': name, 'n': len(ids)}
+        for i in ids:
+            memb.setdefault(i, set()).add(aid)
+    with LOCK:
+        ALB.clear(); ALB.update(alb)
+        MEMB.clear(); MEMB.update(memb)
+
+
+def bounds(frm, to):
+    b = {}
+    if frm:
+        b['takenAfter'] = frm + 'T00:00:00.000Z'
+    if to:   # "to" is inclusive
+        end = datetime.date.fromisoformat(to) + datetime.timedelta(days=1)
+        b['takenBefore'] = end.isoformat() + 'T00:00:00.000Z'
+    return b
+
+
+def fetch_assets(frm, to):
+    body = {'size': 1000, 'withExif': True, 'withArchived': True, 'order': 'asc', **bounds(frm, to)}
+    out, page, trunc = [], 1, False
+    while True:
+        body['page'] = page
+        r = call('POST', '/api/search/metadata', body)['assets']
+        for a in r['items']:
+            out.append({'id': a['id'], 't': a['localDateTime'], 'fn': a['originalFileName'], 'type': a['type'],
+                        'desc': (a.get('exifInfo') or {}).get('description') or ''})
+        if not r.get('nextPage'):
+            break
+        if len(out) >= MAX_ASSETS:
+            trunc = True
+            break
+        page += 1
+    out.sort(key=lambda x: (x['t'], x['fn']))
+    with LOCK:
+        for x in out:
+            x['albums'] = sorted(MEMB.get(x['id'], ()))
+    return {'photos': out, 'truncated': trunc}
+
+
+def search(q, frm, to):
+    ids = []
+    for page in range(1, 6):
+        r = call('POST', '/api/search/smart', {'query': q, 'size': 100, 'page': page, **bounds(frm, to)})['assets']
+        ids += [i['id'] for i in r['items']]
+        if not r.get('nextPage'):
+            break
+        time.sleep(0.1)
+    return ids
+
+
+def add(name, ids, expect):
+    name = name.strip()
+    ids = list(dict.fromkeys(ids))
+    if not ids or any(not UUID.match(i) for i in ids):
+        raise ValueError('no photos, or bad photo ids')
+    live = [a for a in call('GET', '/api/albums') if a['albumName'] == name]
+    if len(live) > 1:
+        raise ValueError('more than one album has that exact name')
+    state = 'add' if live else 'create'
+    if state != expect:
+        raise ValueError(f'albums changed in Immich (this would now be "{state}"); press "reload" and try again')
+    if state == 'create':
+        if not NAME_OK.match(name):
+            raise ValueError('new album names must start with YYYY MM or YYYY MM DD, then a title')
+        aid = call('POST', '/api/albums', {'albumName': name, 'assetIds': ids})['id']
+    else:
+        aid = live[0]['id']
+        call('PUT', f'/api/albums/{aid}/assets', {'ids': ids})
+    back = call('GET', f'/api/albums/{aid}')
+    have = {x['id'] for x in back['assets']}
+    added = [i for i in ids if i in have]
+    with LOCK:
+        ALB[aid] = {'id': aid, 'name': name, 'n': len(have)}
+        for i in added:
+            MEMB.setdefault(i, set()).add(aid)
+    json.dump({'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'mode': state, 'albumName': name, 'albumId': aid,
+               'requested': len(ids), 'missing_after_readback': len(ids) - len(added), 'assetIds': ids},
+              open(f'cache/builder_log_{time.strftime("%Y%m%d-%H%M%S")}.json', 'w'))
+    return {'mode': state, 'album': ALB[aid], 'added': added, 'missing': len(ids) - len(added)}
+
+
+def thumb(i, size):
+    if not UUID.match(i):
+        return None
+    p = f'cache/thumbs/{i}.img' if size == 'thumbnail' else f'cache/thumbs/{i}.prev'
+    if not os.path.exists(p):
+        open(p, 'wb').write(call('GET', f'/api/assets/{i}/thumbnail?size={size}', raw=True))
+    return open(p, 'rb').read()
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, body, ctype='application/json'):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body).encode()
+        elif isinstance(body, str):
+            body = body.encode()
+        self.send_response(code)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'max-age=86400' if ctype == 'image/webp' else 'no-store')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def host_ok(self):
+        return self.headers.get('Host', '') in (f'127.0.0.1:{PORT}', f'localhost:{PORT}')
+
+    def do_GET(self):
+        if not self.host_ok():
+            return self.send(403, {'error': 'bad host'})
+        u = urlparse(self.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        try:
+            if u.path == '/':
+                return self.send(200, PAGE.replace('__BASE__', BASE), 'text/html; charset=utf-8')
+            if u.path == '/albums':
+                if q.get('refresh'):
+                    load_albums()
+                with LOCK:
+                    return self.send(200, {'albums': sorted(ALB.values(), key=lambda a: a['name'])})
+            if u.path == '/assets':
+                return self.send(200, fetch_assets(q.get('from', ''), q.get('to', '')))
+            if u.path.startswith('/thumb/'):
+                d = thumb(u.path[7:], 'preview' if q.get('s') == 'p' else 'thumbnail')
+                return self.send(404, 'no', 'text/plain') if d is None else self.send(200, d, 'image/webp')
+            if u.path == '/search':
+                return self.send(200, {'ids': search(q['q'], q.get('from', ''), q.get('to', ''))})
+        except Exception as e:
+            return self.send(500, {'error': str(e)})
+        self.send(404, {'error': 'not found'})
+
+    def do_POST(self):
+        if not self.host_ok() or self.headers.get('X-Builder') != '1':
+            return self.send(403, {'error': 'forbidden'})
+        body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or b'{}')
+        try:
+            if self.path == '/add':
+                return self.send(200, add(body['name'], body['ids'], body['expect']))
+        except urllib.error.HTTPError as e:
+            return self.send(500, {'error': f'Immich HTTP {e.code}'})
+        except Exception as e:
+            return self.send(400, {'error': str(e)})
+        self.send(404, {'error': 'not found'})
+
+
+PAGE = r'''<!DOCTYPE html><html><head><meta charset="utf-8"><title>Photo album builder</title>
+<style>
+body{font:14px -apple-system,sans-serif;margin:0;background:#1b1b1f;color:#e6e6e6}
+#top{position:sticky;top:0;z-index:5;background:#2a2a30;padding:8px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #444}
+#main{display:flex}#grid{flex:1;padding:6px 12px;min-width:0;display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start}
+#side{width:360px;flex:none;position:sticky;top:48px;align-self:flex-start;max-height:calc(100vh - 48px);overflow:auto;background:#24242a;padding:10px;border-left:1px solid #444}
+input,select,button{font:inherit;padding:4px 8px;background:#3a3a42;color:#eee;border:1px solid #555;border-radius:4px}button{cursor:pointer}button:hover:not(:disabled){background:#4a4a55}button:disabled{opacity:.4;cursor:default}
+.dh{flex-basis:100%;margin-top:10px;display:flex;gap:10px;align-items:baseline;border-bottom:1px solid #333;padding-bottom:3px}.dh b{font-size:15px}.dim{color:#999}.warn{color:#e8b04a}.bad{color:#ff8a8a}.sm{font-size:12px}
+.ph{position:relative;width:120px;height:120px;background:#000;cursor:pointer;border:3px solid transparent;box-sizing:border-box}.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph.sel{border-color:#4aa3ff}.ph.hit{outline:2px solid #ffd54a}
+.ph .b{position:absolute;left:0;bottom:0;right:0;font-size:10px;padding:1px 3px;background:#000a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph .al{position:absolute;left:0;right:0;bottom:15px;font-size:10px;padding:1px 3px;background:#1d7a4dcc;color:#fff;max-height:84px;overflow:hidden}.ph .al div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:12px}
+.plus{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:12px;background:#4aa3ffee;color:#000;font-weight:bold;font-size:18px;text-align:center;line-height:23px;cursor:pointer}.plus:hover{background:#fff}
+#aname{width:100%;box-sizing:border-box}#alist{margin-top:6px;max-height:42vh;overflow:auto;border:1px solid #444;border-radius:4px}
+.row{padding:3px 6px;cursor:pointer;border-bottom:1px solid #333;font-size:12px}.row:hover{background:#3a3a46}
+.chip{display:inline-block;padding:1px 7px;margin:2px 3px 2px 0;border-radius:9px;background:#3b4a63;font-size:12px;cursor:pointer}
+#pop{position:fixed;display:none;z-index:15;width:340px;max-height:420px;background:#2a2a30;border:1px solid #777;border-radius:6px;padding:6px;box-shadow:0 4px 18px #000a}#pop input{width:100%;box-sizing:border-box}#plist{margin-top:5px;max-height:350px;overflow:auto}
+#lb{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:20}#lb img{max-width:92vw;max-height:92vh}
+</style></head><body>
+<div id="top">
+ <b>Photo album builder</b>
+ <label class="sm">from <input type="date" id="from"></label><label class="sm">to (inclusive) <input type="date" id="to"></label>
+ <button id="load">Load</button><button id="pre2000" title="everything up to 1999-12-31">pre-2000</button>
+ <label class="sm"><input type="checkbox" id="incl"> show photos already in albums</label><label class="sm" title="albums whose name starts with this do not count as being in an album (leave empty to count all)">ignore albums starting <input id="ign" size="9"></label>
+ <input id="q" placeholder="image search, e.g. camping" size="22"><button id="sq">Highlight</button><label class="sm"><input type="checkbox" id="onlyhits"> only matches</label>
+ <button id="all">select all shown</button><span id="stat" class="sm dim"></span>
+</div>
+<div id="main"><div id="grid"></div>
+<div id="side">
+ <div><b>Selected:</b> <span id="nsel">0</span> <button id="clr">clear</button></div>
+ <p class="sm dim" style="margin:6px 0">Click a photo to select, shift-click for a range, double-click to open the real photo in Immich (new tab). The blue + on a photo opens a picker: choose the album and that photo is added at once.</p>
+ <div><b>Album</b> <span class="sm dim">(type a name, or click one below)</span></div>
+ <input id="aname" placeholder="existing album, or new e.g. 1997 05 11 Camping" autocomplete="off">
+ <div id="pfxline" class="sm" style="margin:4px 0"></div>
+ <div id="tmsg" class="sm" style="margin:4px 0"></div>
+ <button id="go" style="width:100%" disabled>Add</button>
+ <div id="recent" style="margin-top:6px"></div>
+ <div id="alist"></div>
+ <p class="sm dim">Adding only adds. Nothing is removed from albums or deleted. Each write is confirmed first, read back, and logged in cache/.</p>
+ <button id="reload" class="sm">reload albums + photos from Immich</button>
+</div></div>
+<div id="pop"><input id="pq" placeholder="type to find an album, or a new name" autocomplete="off"><div id="plist"></div></div>
+<div id="lb"><img id="lbi"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const api=(p,b)=>fetch(p,b?{method:'POST',headers:{'X-Builder':'1','Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(r=>r.json());
+const NAME_OK=/^\d{4} \d{2}( \d{2})? \S/;
+let P=[],PM={},AL={},sel=new Set(),hits=new Set(),VIDS=[],last=-1,RECENT=JSON.parse(localStorage.recent||'[]');
+$('#ign').value=localStorage.getItem('ign')??'People - ';$('#from').value=localStorage.from||'';$('#to').value=localStorage.to||'1999-12-31';
+function bounds(){return 'from='+$('#from').value+'&to='+$('#to').value}
+async function load(refresh){
+ $('#stat').textContent='loading...';localStorage.from=$('#from').value;localStorage.to=$('#to').value;
+ const l=await api('/albums'+(refresh?'?refresh=1':''));if(l.error){$('#stat').textContent=l.error;return}
+ const a=await api('/assets?'+bounds());if(a.error){$('#stat').textContent=a.error;return}
+ AL={};l.albums.forEach(x=>AL[x.id]=x);P=a.photos;PM={};P.forEach(p=>PM[p.id]=p);sel.clear();hits=new Set();last=-1;
+ render();updTarget();if(a.truncated)$('#stat').textContent+=' (stopped at 20000 photos: narrow the range)'}
+const ign=n=>{const v=$('#ign').value;return v&&n.startsWith(v)};
+const real=p=>p.albums.filter(a=>AL[a]&&!ign(AL[a].name));
+const vis=p=>$('#incl').checked||real(p).length==0;
+function render(){
+ const oh=$('#onlyhits').checked&&hits.size;
+ const V=P.filter(p=>vis(p)&&(!oh||hits.has(p.id)));VIDS=V.map(p=>p.id);
+ let h='',cur='';
+ V.forEach((p,k)=>{const d=p.t.slice(0,10);
+  if(d!=cur){cur=d;let n=0;for(let j=k;j<V.length&&V[j].t.slice(0,10)==d;j++)n++;
+   h+=`<div class="dh"><b>${d}</b><span>${n} photos</span>${d.endsWith('-01')?'<span class="warn">1st of month: date probably unknown</span>':''}<button onclick="selDay('${d}')">select day</button></div>`}
+  h+=ph(p)});
+ $('#grid').innerHTML=h||'<p class="dim">No photos to show. (Tick "show photos already in albums" to include those.)</p>';
+ $('#stat').textContent=`${V.length} shown of ${P.length} in range, ${P.filter(p=>real(p).length==0).length} in no album`;upd()}
+function ph(p){const names=real(p).map(a=>AL[a].name),oth=p.albums.filter(a=>AL[a]&&ign(AL[a].name)).map(a=>AL[a].name);
+ return `<div class="ph${sel.has(p.id)?' sel':''}${hits.has(p.id)?' hit':''}" data-i="${p.id}" title="${names.length?'Already in: '+esc(names.join(' | ')):'In no album'}${oth.length?' | also (ignored): '+esc(oth.join(' | ')):''}" onclick="clk(event,'${p.id}')" ondblclick="zoom('${p.id}')"><img loading="lazy" src="/thumb/${p.id}"><span class="plus" title="add this photo to an album (you choose)" onclick="plus(event,'${p.id}')">+</span>${names.length?`<span class="al">${names.map(n=>'<div>'+esc(n)+'</div>').join('')}</span>`:''}${!names.length&&oth.length?`<span class="al" style="background:#555c">${oth.map(n=>'<div>'+esc(n)+'</div>').join('')}</span>`:''}<span class="b">${esc(p.desc||p.fn)}</span></div>`}
+function clk(e,id){const k=VIDS.indexOf(id);
+ if(e.shiftKey&&last>=0){for(let j=Math.min(last,k);j<=Math.max(last,k);j++)sel.add(VIDS[j])}else{sel.has(id)?sel.delete(id):sel.add(id)}
+ last=k;upd();updTarget()}
+function upd(){$('#nsel').textContent=sel.size;document.querySelectorAll('.ph').forEach(el=>el.classList.toggle('sel',sel.has(el.dataset.i)))}
+function selDay(d){VIDS.filter(i=>PM[i].t.startsWith(d)).forEach(i=>sel.add(i));upd();updTarget()}
+$('#all').onclick=()=>{VIDS.forEach(i=>sel.add(i));upd();updTarget()};
+$('#clr').onclick=()=>{sel.clear();upd();updTarget()};
+const IMMICH='__BASE__';
+function zoom(i){window.open(IMMICH+'/photos/'+i,'_blank')}
+$('#lb').onclick=()=>$('#lb').style.display='none';document.onkeydown=e=>{if(e.key=='Escape'){$('#lb').style.display='none';$('#pop').style.display='none'}};
+$('#sq').onclick=async()=>{const q=$('#q').value.trim();if(!q)return;$('#stat').textContent='searching...';
+ const r=await api('/search?q='+encodeURIComponent(q)+'&'+bounds());if(r.error){$('#stat').textContent=r.error;return}
+ hits=new Set(r.ids);render();$('#stat').textContent+=` | ${hits.size} image-search matches (weak signal)`};
+$('#q').onkeydown=e=>{if(e.key=='Enter')$('#sq').click()};
+$('#load').onclick=()=>load(false);$('#reload').onclick=()=>load(true);$('#incl').onchange=render;$('#ign').onchange=()=>{localStorage.setItem('ign',$('#ign').value);render();updTarget()};$('#onlyhits').onchange=render;
+$('#pre2000').onclick=()=>{$('#from').value='';$('#to').value='1999-12-31';load(false)};
+const exact=n=>Object.values(AL).filter(a=>a.name===n);
+function prefix(){const ds=[...sel].map(i=>PM[i].t.slice(0,10)).sort();if(!ds.length)return '';
+ return ds[0].slice(0,4)+' '+ds[0].slice(5,7)+(ds[0]==ds[ds.length-1]?' '+ds[0].slice(8,10):'')+' '}
+function updTarget(){
+ const name=$('#aname').value.trim(),ex=exact(name),n=sel.size;let msg='',ok=false;
+ if(!name)msg='Type an album name, or click one in the list.';
+ else if(ex.length>1)msg='<span class="bad">Two albums share this exact name.</span>';
+ else if(ex.length==1){msg=`Will <b>ADD</b> to the existing album (${ex[0].n} photos now).`;ok=true}
+ else if(NAME_OK.test(name)){msg='Will <b>CREATE</b> a new album with this name.';ok=true}
+ else msg='<span class="warn">A new album name must start with YYYY MM or YYYY MM DD, then a title.</span>';
+ $('#tmsg').innerHTML=msg;const p=prefix();
+ $('#pfxline').innerHTML=p?`suggested date prefix for the selection: <a href="#" onclick="setp();return false" style="color:#8cf">${p.trim()}</a>`:'';
+ $('#go').disabled=!ok||!n;$('#go').textContent=ex.length==1?`Add ${n} selected to this album`:`Create new album with ${n} selected`;
+ const f=name.toLowerCase();
+ $('#recent').innerHTML=RECENT.filter(r=>exact(r).length==1).map(r=>`<span class="chip" onclick="pick(this.dataset.n)" data-n="${esc(r)}">${esc(r)}</span>`).join('');
+ const L=Object.values(AL).filter(a=>!f||a.name.toLowerCase().includes(f)).sort((a,b)=>a.name<b.name?-1:1);
+ $('#alist').innerHTML=L.map(a=>`<div class="row" data-n="${esc(a.name)}" onclick="pick(this.dataset.n)" ${ign(a.name)?'style="opacity:.6;font-style:italic"':''}>${esc(a.name)} <span class="dim">(${a.n})</span></div>`).join('')}
+function setp(){$('#aname').value=prefix();$('#aname').focus();updTarget()}
+function pick(n){$('#aname').value=n;updTarget()}
+$('#aname').oninput=updTarget;
+async function go(ids,nameOverride){
+ const name=(nameOverride??$('#aname').value).trim(),ex=exact(name);
+ if(!ids.length){alert('nothing selected');return}
+ if(!name){alert('type or pick an album name first (right panel)');return}
+ if(ex.length>1){alert('two albums have this exact name');return}
+ if(!ex.length&&!NAME_OK.test(name)){alert('a new album name must start with YYYY MM or YYYY MM DD, then a title');return}
+ const expect=ex.length?'add':'create',s=ids.length>1?'s':'';
+ const r=await api('/add',{name,ids,expect});if(r.error){alert('Not done: '+r.error);return}
+ AL[r.album.id]=r.album;r.added.forEach(i=>{if(!PM[i].albums.includes(r.album.id))PM[i].albums.push(r.album.id);sel.delete(i)});
+ RECENT=[name,...RECENT.filter(x=>x!=name)].slice(0,6);localStorage.recent=JSON.stringify(RECENT);
+ const y=scrollY;render();scrollTo(0,y);updTarget();
+ if(r.missing)alert(r.missing+' photo(s) were NOT in the album after read-back.');
+ $('#stat').textContent+=` | ${r.mode=='add'?'added to':'created'} "${name}": now ${r.album.n} photos`}
+$('#go').onclick=()=>go([...sel]);
+let popId=null;
+function plus(e,id){e.stopPropagation();popId=id;const pop=$('#pop');pop.style.display='block';
+ pop.style.left=Math.max(4,Math.min(e.clientX,innerWidth-344))+'px';pop.style.top=Math.max(52,Math.min(e.clientY,innerHeight-430))+'px';
+ $('#pq').value='';drawPop();$('#pq').focus()}
+function drawPop(){const raw=$('#pq').value.trim(),f=raw.toLowerCase(),ex=exact(raw);let h='';
+ if(raw&&!ex.length)h+=NAME_OK.test(raw)?`<div class="row" style="background:#1d4d7a" data-n="${esc(raw)}" onclick="popGo(this.dataset.n)">+ Create NEW album "${esc(raw)}"</div>`:'<div class="row warn">a new album name must start with YYYY MM or YYYY MM DD, then a title</div>';
+ const rec=RECENT.filter(n=>exact(n).length==1&&(!f||n.toLowerCase().includes(f)));
+ const rest=Object.values(AL).filter(a=>!rec.includes(a.name)&&(!f||a.name.toLowerCase().includes(f))).sort((a,b)=>a.name<b.name?-1:1);
+ const row=(n,c,st)=>`<div class="row" ${st||''} data-n="${esc(n)}" onclick="popGo(this.dataset.n)">${esc(n)}${c!=null?` <span class="dim">(${c})</span>`:''}</div>`;
+ h+=rec.map(n=>row(n,exact(n)[0].n,'style="background:#2c3b52"')).join('')+rest.map(a=>row(a.name,a.n,ign(a.name)?'style="opacity:.6;font-style:italic"':'')).join('');
+ $('#plist').innerHTML=h}
+function popGo(n){const id=popId;$('#pop').style.display='none';go([id],n)}
+$('#pq').oninput=drawPop;
+$('#pq').onkeydown=e=>{if(e.key!='Enter')return;const raw=$('#pq').value.trim();
+ if(raw&&(exact(raw).length==1||(!exact(raw).length&&NAME_OK.test(raw))))return popGo(raw);
+ const first=$('#plist .row[data-n]');if(first)popGo(first.dataset.n)};
+document.addEventListener('click',e=>{if(!e.target.closest('#pop'))$('#pop').style.display='none'});
+load(false);
+</script></body></html>'''
+
+if __name__ == '__main__':
+    load_albums()
+    print(f'{len(ALB)} albums, {len(MEMB)} assets in albums')
+    srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
+    print(f'serving http://127.0.0.1:{PORT}  (pid {os.getpid()}); Ctrl-C to stop', flush=True)
+    if '--open' in sys.argv:
+        os.system(f'open http://127.0.0.1:{PORT}')
+    srv.serve_forever()
