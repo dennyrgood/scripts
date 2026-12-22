@@ -102,6 +102,28 @@ This tool brings old descriptions in line after a person is renamed in Immich.
 - The monthly export (`WorkBenchUnix/export_archive.py`) also reads names from descriptions: it makes
   `People/<name>/` folders from the named Immich people plus `people.json`, so keep those two lists current.
 
+## Person albums (`WorkBenchUnix/person_albums.py`, nightly on wbu)
+
+One Immich album per person, named **`People - <name>`** (Immich's name, so Steph's photos go in
+`People - Stephanie`). A photo belongs if Immich recognised the person **or** the description names them.
+The person list and that rule are imported from `export_archive.py`, so the albums match the export's
+`People/` folders. `people.json` is read at run time.
+
+- **Kept in sync.** It creates a missing album, adds photos that belong and removes photos that no longer belong
+  (untagged, name taken out of the description, archived, or added by hand). Removing a photo from an album never
+  deletes the photo. It never deletes, renames or edits an album, and never touches an album that doesn't start with
+  `People - `. If a person is renamed in Immich, a new album appears and the old one is left as it was and reported as
+  `orphan`: delete it by hand.
+- **Prune guard:** if one night would remove more than 20% of an album (and over 25 photos), that album's removals
+  are skipped and reported as an error. If they're real, run it once by hand with `--force-prune`. `--no-prune`
+  adds only.
+- Timeline photos only, so archiving a photo takes it out of its person albums (the export does include archived ones).
+- `./person_albums.py --dry-run [--only-person NAME]` prints per-person counts and writes nothing.
+- **Email** (msmtp, same as `rebuild_exports.sh`) after a nightly run that created, added or removed anything, or
+  failed (crash included). A night with nothing to do sends no mail. Dry runs never mail; `--no-mail` turns it off.
+- Log: `~/.cache/immich-person-albums/person_albums.log` (cron 23:30). New albums are shared with family by
+  `Immich/share_albums.py` at 03:30.
+
 ## Not built yet
 
 - A narrower API key: `tools.key` is permission `all`; the viewer needs only reads plus `asset.update`.

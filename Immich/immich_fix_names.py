@@ -26,7 +26,7 @@ RULES = [
     (r"\bB[Ii]lly\s+(?=William(?: \(Billy\))? Ray Mathes II)", ""),
     (r"\bB[Ii]ll\s+(?=William(?: \(Bill\))? Ray Mathes\b)", ""),
     (r"(?i)\bBilly\s+Wil+i?a?m\s+Ray\s+Mathes(?:\s+II)?\b", "William (Billy) Ray Mathes II"),
-    (r"(?i)\bBill\s+Wil+i?a?m\s+Ray\s+Mathes(?:\s+Sr)?\b", "William (Bill) Ray Mathes"),
+    (r"(?i)\bBill\s+Wil+i?a?m\s+Ray\s+Mathes(?:\s+Sr)?\b(?!\s+II\b)", "William (Bill) Ray Mathes"),
     (r"\bWilliam Ray Mathes II(?=[A-Z])", "William (Billy) Ray Mathes II "),
     (r"\bBilly\s+William\s+Ray\s+Sr\b", "William (Bill) Ray Mathes"),
     (r"\bBilly\s+William\s+Ray\s+II\b", "William (Billy) Ray Mathes II"),
@@ -36,6 +36,11 @@ RULES = [
     (r"\bWilliam\s+(?:Ray\s+)?Mathes\s+Sr\b", "William (Bill) Ray Mathes"),
     (r"\bBilly\s+Mathes\b", "William (Billy) Ray Mathes II"),
     (r"\bBill\s+Mathes\b", "William (Bill) Ray Mathes"),
+    # "(Bill) ... II" mixes father and son; II is the son, Billy (user 2026-12-22). The rule above used to
+    # write it by leaving a trailing II behind.
+    (r"\bWilliam \(Bill\) Ray Mathes II\b", "William (Billy) Ray Mathes II"),
+    # the father: one written form, his Immich name, no "Sr" (user 2026-12-22)
+    (r"\bWilliam \(Bill\) Ray Mathes,?\s+Sr\b\.?", "William (Bill) Ray Mathes"),
     # the same full name twice in a row collapses to one
     (r"(William \((?:Bill|Billy)\) Ray Mathes(?: II)?)(?:\s+\1\b)+", r"\1"),
     # trailing short label repeating the name just written
@@ -45,8 +50,22 @@ RULES = [
     (r"(?i)\b(?:Bill|William|Willaim)\s+burns\b", "William (Bill) Burns"),
     (r"\bBIlly\s+Keefer\b", "Billy Keefer"),
     (r"\bJoquain\b", "Joaquim"),
+    # Martha's mother is Rebekah Sirkis, not the later Rebecca (user 2026-12-22); "Sirkus" was a typo.
+    # Different person from Bekah too. Plain "Rebecca" is left alone.
+    (r"\bRebecca\s+Sirk[iu]s\b", "Rebekah Sirkis"),
+    # there is no Laura or Lauren Sirkis: both are Laurel (user 2026-12-22; the filenames say Laurel)
+    (r"\bLaur(?:a|en)\s+Sirkis\b", "Laurel Sirkis"),
+    # Betty: one written form, "Betty Jean Manning Mathes" (user 2026-12-22; Immich person renamed to match)
+    (r"(?i)\bBetty\s+Jean\s+(?:Mathes|Manning)\b(?!\s+Mathes\b)", "Betty Jean Manning Mathes"),
+    # Esther: one written form, her Immich name (user 2026-12-22). Bare "Esther" (e.g. "made by Esther",
+    # "Mary Esther") and "Grandma Zimmerman" / "Zimmermans" (her parents) are left alone.
+    (r"\bEsther\s+(?:E\.?\s+)?(?:Zimmerman\s+Manning|Manning\s+Zimmerman)\b", "Esther Zimmerman Manning"),
+    (r"\bEsther\s+(?:Zimmerman|Manning)\b(?!\s+(?:Manning|Zimmerman)\b)", "Esther Zimmerman Manning"),
+    # bare "Esther" / "Grandma Esther" is her too (user 2026-12-22), except "Mary Esther", "made by Esther"
+    # (not in the photo) and "Zimmermans - Esther mother and father" (her parents)
+    (r"(?:\bGrandma\s+)?(?<!Mary )(?<!made by )(?<!Zimmermans - )\bEsther\b(?!\s+(?:Zimmerman|Manning|mother)\b)", "Esther Zimmerman Manning"),
 ]
-SEARCH_TERMS = ["Ben", "Amy", "Hodge", "Jerry", "Betty", "Dustin", "Bryant", "Michael", "Robbie", "Lindsey", "Carol", "Amos", "Ricard", "Garvy", "Ollivia", "Peppe", "Micheal", "Wiliiam", "Stehen", "Sareah", "Vickie", "Viki", "McLeaf", "Roberty", "Marha", "Bower's", "Sarah", "Tim", "Janet", "Janice", "Helen", "Bill", "Billy", "William", "Wiliam", "Willian", "Willaim", "Mathes", "Burns", "Joquain", "Richard", "Martha", "Chris"]
+SEARCH_TERMS = ["Ben", "Amy", "Hodge", "Jerry", "Betty", "Dustin", "Bryant", "Michael", "Robbie", "Lindsey", "Carol", "Amos", "Ricard", "Garvy", "Ollivia", "Peppe", "Micheal", "Wiliiam", "Stehen", "Sareah", "Vickie", "Viki", "McLeaf", "Roberty", "Marha", "Bower's", "Sarah", "Tim", "Janet", "Janice", "Helen", "Bill", "Billy", "William", "Wiliam", "Willian", "Willaim", "Mathes", "Burns", "Joquain", "Richard", "Martha", "Chris", "Sirkis", "Sirkus", "Esther"]
 
 
 # Short names -> Immich's full name (confirmed by the user 2026-12-18).
@@ -54,8 +73,8 @@ SHORT_RULES = [
     # Hodge is Graeme (Graeme Hodge); Immich's person is just "Graeme"
     (r"\bGraeme\s+Hodge\b|\bHodge\s+Graeme\b|\bHodge\b", "Graeme"),
     (r"(?i)\bJerry\b(?!\s+(?:Lee|Stambaugh|Freedman)\b)(?!')", "Jerry Lee"),
-    (r"(?i)\bBetty\s+Jean\b(?!\s+(?:Mathes|Manning)\b)(?!')", "Betty Jean Mathes"),
-    (r"\bBetty\b(?!\s+Jean)(?!')", "Betty Jean Mathes"),
+    (r"(?i)\bBetty\s+Jean\b(?!\s+(?:Mathes|Manning)\b)(?!')", "Betty Jean Manning Mathes"),
+    (r"\bBetty\b(?!\s+Jean)(?!')", "Betty Jean Manning Mathes"),
     (r"(?i)\bDustin\b(?!\s+Mathes\b)", "Dustin Mathes"),
     (r"(?i)\bBryant\b(?!\s+Mathes\b)", "Bryant Mathes"),
     (r"(?i)\bLindsey\b(?!\s+Stambaugh\b)", "Lindsey Stambaugh"),
