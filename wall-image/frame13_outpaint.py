@@ -37,7 +37,7 @@ STATE = os.path.join(LOCAL, "outpaint.json")
 
 COMFY = "http://imagebeast:8188"
 OLLAMA = "http://imagebeast:11434"
-JUDGE = "gemma4:31b-it-qat"
+JUDGE = "muse-glimmer-1.5"
 MSMTP = "/opt/homebrew/bin/msmtp"
 MAIL_TO = "dennis.mathes@icloud.com"
 MAIL_CC = "dennyrgood@yahoo.com"

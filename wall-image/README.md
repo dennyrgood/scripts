@@ -147,7 +147,7 @@ changes; keys wake it).
   once the battery has been watched for a few days.
 - `frame13_outpaint.py` (called by the sync) -- other photos are outpainted
   to 4:3 on ImageBeast with the Flux 2 Klein flow from
-  `01 Laura - Outpaint.json`, then checked by `gemma4:31b-it-qat` in
+  `01 Laura - Outpaint.json`, then checked by `muse-glimmer-1.5` in
   ImageBeast's Ollama. Runs only if ImageBeast answers and ComfyUI's queue is
   empty; otherwise the photo shows with bars until a later run. A failed check
   gets one more attempt. In `~/spectra6-frame/`:
