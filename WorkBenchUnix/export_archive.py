@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # export_archive.py
 # Created: 2026-06-23 17:48 UTC
-# Modified: 2026-06-25 06:15 UTC
+# Modified: 2026-12-23 UTC
 #
 # Export script: pulls asset/people/album data from the live immich API,
 # writes photos into one or both of:
@@ -12,6 +12,12 @@
 # Both copies get the SAME full metadata (all people, all albums) embedded
 # via exiftool. NEVER modifies immich originals — only writes into copies
 # under the given output paths.
+#
+# Immich does not change originals: a date, location or rotation fixed in Immich
+# lives only in its database and XMP sidecars. So each copy also gets those
+# written INTO the file (only where the file disagrees), and its filesystem
+# date set from Immich. AVI/MPG/M2TS cannot be written by exiftool: those get
+# the filesystem date only (logged as NOEMBED).
 #
 # Supports --only-person / --only-album filters (exact name or "prefix*"
 # wildcard, case-insensitive) and --dry-run (writes nothing, logs what it
@@ -26,7 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -50,7 +56,9 @@ HEADERS = {"x-api-key": API_KEY}
 
 UNMATCHED_DIRNAME = "UnMatched"
 LOG_DIR = Path.home() / ".cache" / "immich-export"
-EXIFTOOL_TIMEOUT_SECONDS = 30
+EXIFTOOL_TIMEOUT_SECONDS = 300   # rewriting a multi-GB video is slow
+NOEMBED_EXTS = {"avi", "mpg", "mpeg", "m2ts", "mts"}   # exiftool cannot write these
+VIDEO_EXTS = {"mp4", "mov", "m4v", "3gp"}
 
 # Immich's API returns originalPath as an absolute path INSIDE the docker
 # container (e.g. /data/upload/<owner-id>/<xx>/<yy>/<uuid>.jpg). On the host
@@ -242,27 +250,25 @@ def run_exiftool(cmd: list[str], description: str, logger: Logger) -> tuple[bool
     return True, stdout
 
 
-def detect_real_extension(src: Path, logger: Logger) -> str:
-    """Detect the real file type of the SOURCE file once per asset, returning
-    just the correct extension (e.g. 'jpg'). This replaces re-detecting the
-    same thing once per fan-out target in multi-output, which was launching
-    an extra exiftool process per person/album for files that are identical
-    in content -- a real, measured ~30% of total exiftool calls in a typical
-    run. Returns the current extension unchanged if detection fails or the
-    source can't be read (failure is logged but non-fatal; downstream copies
-    will simply keep their original extension)."""
+def read_file_info(src: Path, logger: Logger) -> dict:
+    """Read, once per asset, what the SOURCE file says about itself: real type,
+    dates, location, rotation. Read once because every copy is identical.
+    Returns {} if unreadable (logged, non-fatal)."""
     ok, stdout = run_exiftool(
-        ["exiftool", "-FileTypeExtension", "-s3", str(src)],
-        f"detecting file type for {src}", logger,
+        ["exiftool", "-j", "-n", "-G0", "-api", "LargeFileSupport=1",
+         "-FileTypeExtension", "-DateTimeOriginal", "-CreateDate", "-CreationDate",
+         "-Composite:GPSLatitude", "-Composite:GPSLongitude",
+         "-EXIF:Orientation", "-QuickTime:Rotation", str(src)],
+        f"reading {src}", logger,
     )
     if not ok or not stdout.strip():
-        return src.suffix.lstrip(".").lower()
-    return stdout.strip().lower()
+        return {}
+    return json.loads(stdout)[0]
 
 
 def with_real_extension(dst: Path, real_ext: str, logger: Logger) -> Path:
     """Return dst with its extension corrected to real_ext (determined once per
-    asset by detect_real_extension()), BEFORE anything is written.
+    asset by read_file_info()), BEFORE anything is written.
 
     2026-12-18: this used to be apply_known_extension(), which copied the file
     under its claimed name and renamed it afterwards. resolve_dest() only checked
@@ -280,11 +286,135 @@ def with_real_extension(dst: Path, real_ext: str, logger: Logger) -> Path:
     return dst
 
 
-def write_metadata(path: Path, description: str, keywords: list[str], logger: Logger, dry_run: bool) -> bool:
+# ---------- Immich's date / location / rotation -> tags for the copy ----------
+
+# EXIF Orientation <-> degrees clockwise. Mirrored values form their own cycle.
+_ORIENT_CYCLES = ([1, 6, 3, 8], [2, 7, 4, 5])
+
+
+def rotate_orientation(current: int, angle_cw: int) -> int:
+    for cycle in _ORIENT_CYCLES:
+        if current in cycle:
+            return cycle[(cycle.index(current) + angle_cw // 90) % 4]
+    return rotate_orientation(1, angle_cw)
+
+
+def parse_iso(text: str) -> datetime:
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def immich_times(asset: dict) -> tuple[datetime, datetime, str]:
+    """(local wall-clock time, UTC instant, offset like '+02:00' or '' if
+    Immich has no time zone for this asset)."""
+    local = parse_iso(asset["localDateTime"]).replace(tzinfo=None)
+    utc = parse_iso(asset["fileCreatedAt"]).astimezone(timezone.utc)
+    offset = ""
+    if asset.get("exifInfo", {}).get("timeZone"):
+        minutes = round((local - utc.replace(tzinfo=None)).total_seconds() / 60)
+        if abs(minutes) <= 14 * 60:
+            sign = "-" if minutes < 0 else "+"
+            offset = f"{sign}{abs(minutes) // 60:02d}:{abs(minutes) % 60:02d}"
+    return local, utc, offset
+
+
+def file_instant(info: dict) -> datetime | None:
+    """A video's own date as a UTC instant. Keys:CreationDate carries an
+    offset; QuickTime:CreateDate is UTC by specification."""
+    for key in ("QuickTime:CreationDate", "QuickTime:CreateDate"):
+        m = re.match(r"(\d{4}):(\d\d):(\d\d) (\d\d:\d\d:\d\d)(?:\.\d+)?(Z|[+-]\d\d:\d\d)?", str(info.get(key, "")))
+        if m and m.group(1) != "0000":
+            tz = m.group(5) or "+00:00"
+            return parse_iso(f"{m[1]}-{m[2]}-{m[3]}T{m[4]}{'+00:00' if tz == 'Z' else tz}")
+    return None
+
+
+def date_tags(asset: dict, info: dict, ext: str) -> list[str]:
+    local, utc, offset = immich_times(asset)
+    stamp = local.strftime("%Y:%m:%d %H:%M:%S")
+
+    if ext in VIDEO_EXTS:
+        have = file_instant(info)
+        if have is not None and abs((have - utc).total_seconds()) < 60:
+            return []
+        utc_stamp = utc.strftime("%Y:%m:%d %H:%M:%S")
+        tags = [f"-QuickTime:{t}={utc_stamp}" for t in
+                ("CreateDate", "ModifyDate", "TrackCreateDate", "MediaCreateDate")]
+        tags.append(f"-Keys:CreationDate={stamp}{offset or '+00:00'}")
+        return tags
+
+    have = str(info.get("EXIF:DateTimeOriginal") or info.get("XMP:DateTimeOriginal") or "")
+    if have[:19] == stamp:
+        return []
+    tags = [
+        f"-EXIF:DateTimeOriginal={stamp}",
+        f"-EXIF:CreateDate={stamp}",
+        f"-XMP-exif:DateTimeOriginal={stamp}{offset}",
+        f"-XMP-photoshop:DateCreated={stamp}{offset}",
+        f"-IPTC:DateCreated={local.strftime('%Y:%m:%d')}",
+        f"-IPTC:TimeCreated={local.strftime('%H:%M:%S')}{offset}",
+    ]
+    if offset:
+        tags.append(f"-EXIF:OffsetTimeOriginal={offset}")
+    return tags
+
+
+def gps_tags(asset: dict, info: dict, ext: str) -> list[str]:
+    exif = asset.get("exifInfo", {})
+    lat, lon = exif.get("latitude"), exif.get("longitude")
+    if lat is None or lon is None:
+        return []
+    have_lat, have_lon = info.get("Composite:GPSLatitude"), info.get("Composite:GPSLongitude")
+    if (have_lat is not None and have_lon is not None
+            and abs(float(have_lat) - lat) < 0.0005 and abs(float(have_lon) - lon) < 0.0005):
+        return []
+    if ext in VIDEO_EXTS:
+        return [f"-Keys:GPSCoordinates={lat}, {lon}"]
+    return [
+        f"-EXIF:GPSLatitude={abs(lat)}", f"-EXIF:GPSLatitudeRef={'S' if lat < 0 else 'N'}",
+        f"-EXIF:GPSLongitude={abs(lon)}", f"-EXIF:GPSLongitudeRef={'W' if lon < 0 else 'E'}",
+    ]
+
+
+def rotation_tags(asset: dict, info: dict, ext: str, logger: Logger) -> list[str]:
+    """Apply Immich's non-destructive rotate edits to the copy's orientation.
+    No pixels are re-encoded."""
+    if not asset.get("isEdited"):
+        return []
+    edits = api_get(f"/assets/{asset['id']}/edits").get("edits", [])
+    angle = 0
+    for e in edits:
+        if e.get("action") == "rotate":
+            angle += int(e.get("parameters", {}).get("angle", 0))
+        else:
+            logger.error(f"asset {asset['id']}: Immich edit '{e.get('action')}' is not exported")
+    angle %= 360
+    if not angle:
+        return []
+    tags = []
+    if ext in ("heic", "heif"):
+        # HEIC viewers follow the container's rotation (counter-clockwise), not EXIF.
+        if info.get("QuickTime:Rotation") is None:
+            logger.error(f"asset {asset['id']}: HEIC without a rotation field -- left unturned")
+            return []
+        tags.append(f"-QuickTime:Rotation#={(int(info['QuickTime:Rotation']) - angle) % 360}")
+        if info.get("EXIF:Orientation") is None:
+            return tags
+    elif ext not in ("jpg", "jpeg", "tif", "tiff", "arw"):
+        logger.log(f"ROTATE? {asset['id']} is {ext}: some viewers ignore its orientation tag")
+    current = int(info.get("EXIF:Orientation") or 1)
+    tags.append(f"-IFD0:Orientation#={rotate_orientation(current, angle)}")
+    return tags
+
+
+def write_metadata(path: Path, description: str, keywords: list[str], fixes: list[str],
+                    logger: Logger, dry_run: bool) -> bool:
     """Returns True if metadata was written successfully (or dry-run, where
     nothing is attempted). Returns False on any failure -- callers must use
     this to decide whether to log a success line."""
     if dry_run:
+        return True
+    if path.suffix.lstrip(".").lower() in NOEMBED_EXTS:
+        logger.log(f"NOEMBED {path} (format cannot be written; filesystem date only)")
         return True
     cmd = [
         "exiftool", "-overwrite_original", "-m",
@@ -295,9 +425,22 @@ def write_metadata(path: Path, description: str, keywords: list[str], logger: Lo
     ]
     for kw in keywords:
         cmd += [f"-IPTC:Keywords+={kw}", f"-XMP-dc:Subject+={kw}"]
+    cmd += fixes
     cmd.append(str(path))
     ok, _ = run_exiftool(cmd, f"writing metadata to {path}", logger)
     return ok
+
+
+def set_file_date(path: Path, asset: dict, logger: Logger, dry_run: bool):
+    """Filesystem date = when the photo was taken, so sort-by-date works in
+    plain file browsers. Done last: writing metadata resets it."""
+    if dry_run:
+        return
+    try:
+        ts = parse_iso(asset["fileCreatedAt"]).timestamp()
+        os.utime(path, (ts, ts))
+    except (OSError, ValueError, KeyError) as e:
+        logger.error(f"Could not set file date on {path}: {e}")
 
 
 def build_description(existing: str, people: list[str], albums: list[str]) -> str:
@@ -346,6 +489,7 @@ DEFAULT_PEOPLE_JSON = Path(__file__).resolve().parent.parent / "Immich" / "peopl
 _DESC_RE = None          # compiled alternation of known names, or None (feature off)
 _DESC_FOLDER = {}        # name as written in a description -> People/<folder> name
 STATS = {"assets": 0, "gained": 0, "left_unmatched": 0,
+         "date_fixed": 0, "gps_added": 0, "rotated": 0,
          "per_name": collections.Counter(), "examples": []}
 
 
@@ -436,7 +580,7 @@ def resolve_dest(dst: Path, asset_id: str) -> Path:
 
 def publish_multi(asset: dict, people: list[str], albums: list[str], src: Path,
                    dest_filename: str, real_ext: str, desc: str, keywords: list[str],
-                   multi_root: Path, logger: Logger, dry_run: bool):
+                   fixes: list[str], multi_root: Path, logger: Logger, dry_run: bool):
     targets = []
     for p in people:
         targets.append(multi_root / "People" / p / dest_filename)
@@ -450,20 +594,23 @@ def publish_multi(asset: dict, people: list[str], albums: list[str], src: Path,
         prefix = "[DRY RUN] " if dry_run else ""
         ok = safe_copy(src, dst, multi_root, logger, dry_run)
         if ok:
-            metadata_ok = write_metadata(dst, desc, keywords, logger, dry_run)
+            metadata_ok = write_metadata(dst, desc, keywords, fixes, logger, dry_run)
+            set_file_date(dst, asset, logger, dry_run)
             if metadata_ok:
                 logger.log(f"{prefix}MULTI  {dst}  | keywords: {', '.join(keywords) if keywords else '(none)'}")
 
 
 def publish_flat(asset: dict, src: Path, dest_filename: str, real_ext: str, desc: str,
-                  keywords: list[str], flat_root: Path, logger: Logger, dry_run: bool):
+                  keywords: list[str], fixes: list[str], flat_root: Path, logger: Logger,
+                  dry_run: bool):
     date_str = dest_filename[:4] if dest_filename[:4].isdigit() else "0000"
     dst = flat_root / "Archive" / date_str / dest_filename
     dst = resolve_dest(with_real_extension(dst, real_ext, logger), asset["id"])
     prefix = "[DRY RUN] " if dry_run else ""
     ok = safe_copy(src, dst, flat_root, logger, dry_run)
     if ok:
-        metadata_ok = write_metadata(dst, desc, keywords, logger, dry_run)
+        metadata_ok = write_metadata(dst, desc, keywords, fixes, logger, dry_run)
+        set_file_date(dst, asset, logger, dry_run)
         if metadata_ok:
             logger.log(f"{prefix}FLAT   {dst}  | keywords: {', '.join(keywords) if keywords else '(none)'}")
 
@@ -491,19 +638,27 @@ def publish_asset(asset: dict, album_map: dict, multi_root: Path | None,
     desc = build_description(existing_desc, people, albums)
     keywords = people + albums
 
-    # Detect the real file type ONCE per asset (from the source), rather
-    # than once per fan-out target -- the content doesn't change between
-    # copies, so re-detecting it per copy was pure waste (measured ~30% of
-    # total exiftool calls in a typical run).
-    real_ext = "" if dry_run else detect_real_extension(src, logger)
+    # Read the source ONCE per asset, not once per fan-out target.
+    real_ext, fixes = "", []
+    if not dry_run:
+        info = read_file_info(src, logger)
+        real_ext = str(info.get("File:FileTypeExtension") or src.suffix.lstrip(".")).lower()
+        if info and real_ext not in NOEMBED_EXTS:
+            dates = date_tags(asset, info, real_ext)
+            gps = gps_tags(asset, info, real_ext)
+            turn = rotation_tags(asset, info, real_ext, logger)
+            fixes = dates + gps + turn
+            STATS["date_fixed"] += bool(dates)
+            STATS["gps_added"] += bool(gps)
+            STATS["rotated"] += bool(turn)
 
     if multi_root is not None:
         publish_multi(asset, people, albums, src, dest_filename, real_ext, desc, keywords,
-                      multi_root, logger, dry_run)
+                      fixes, multi_root, logger, dry_run)
 
     if flat_root is not None:
         publish_flat(asset, src, dest_filename, real_ext, desc, keywords,
-                     flat_root, logger, dry_run)
+                     fixes, flat_root, logger, dry_run)
 
 
 # ---------- filtering ----------
@@ -534,27 +689,6 @@ def filter_assets(assets: list, album_map: dict, only_person: str | None,
 
 
 # ---------- main ----------
-
-def stamp_filesystem_dates(output_roots: list[Path], logger: Logger, dry_run: bool):
-    """Run the exiftool filesystem date-stamp pass against each output root,
-    per Appendix A: 'exiftool "-FileModifyDate<DateTimeOriginal" -r <root>'.
-    Required so sort-by-date works correctly in plain file browsers, since
-    shutil.copy2() leaves the filesystem mtime as the copy time, not the
-    photo's actual date."""
-    for root in output_roots:
-        if not root.exists():
-            continue
-        prefix = "[DRY RUN] " if dry_run else ""
-        logger.log(f"{prefix}STAMP  Running filesystem date-stamp pass on {root}")
-        if dry_run:
-            continue
-        cmd = ["exiftool", "-api", "LargeFileSupport=1", "-FileModifyDate<DateTimeOriginal", "-r", str(root)]
-        try:
-            result = subprocess.run(cmd, check=True, capture_output=True, text=True)
-            logger.log(f"STAMP  exiftool output: {result.stdout.strip()}")
-        except subprocess.CalledProcessError as e:
-            logger.error(f"Filesystem date-stamp pass failed on {root}: {e.stderr.strip()}")
-
 
 def main():
     parser = argparse.ArgumentParser(description="Export immich library to archive folder(s).")
@@ -602,7 +736,8 @@ def main():
         except Exception as e:
             logger.error(f"Unhandled error on asset {asset.get('id', '?')}: {e}")
 
-    stamp_filesystem_dates(output_paths, logger, args.dry_run)
+    logger.log(f"FIXES (queued): dates {STATS['date_fixed']}, locations {STATS['gps_added']}, "
+               f"rotations {STATS['rotated']}")
 
     if not args.no_description_names:
         logger.log(f"DESCRIPTION NAMES: {STATS['gained']} of {STATS['assets']} assets gained a person from "
