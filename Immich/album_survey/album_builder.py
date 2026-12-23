@@ -10,6 +10,16 @@ WRITES only when you press the add/create button (or a thumbnail's +) AND confir
   - album name matches none -> a NEW album is created (name must start with YYYY MM or YYYY MM DD)
 Nothing is ever removed from an album or deleted. Each write is read back and logged to
 cache/builder_log_<time>.json. Stop with Ctrl-C (or kill the pid it prints).
+
+Link parameters (the page reads them on load): /?from=YYYY-MM-DD&to=YYYY-MM-DD&all=1&tf=a|b|c
+  from/to = date range (inclusive); all=1 = also show photos already in an album;
+  tf = show only photos whose description or file name contains ANY of the words separated by |.
+
+Example use - gather unrelated photos on one screen: a set of recovered scans (e.g. 160 files imported on
+2026-12-23, named like "img500 (1997-08-14).jpg") had dates spread over 1993-1999 and no common album. A link with
+the full date range, all=1 and tf= set to those 160 file names joined by | shows exactly those photos in one grid,
+so they can be double-clicked (opens the real Immich photo), selected and added to albums. Build such a link
+from any list of file names (or description words) with urllib.parse.urlencode; ~4 KB of names works fine.
 """
 import ipaddress, json, os, re, socket, subprocess, sys, time, datetime, threading, urllib.request, urllib.error
 from concurrent.futures import ThreadPoolExecutor
