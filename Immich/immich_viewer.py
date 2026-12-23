@@ -50,9 +50,25 @@ def get(path, **params):
     return r
 
 
+_EDIT_METHOD = None
+
+
+def edit_method():
+    """HTTP method that edits an asset: PATCH on Immich 4+, PUT on 2 and 3. Read from the server once;
+    if it cannot be read, stop rather than guess (a wrong method would fail every save)."""
+    global _EDIT_METHOD
+    if _EDIT_METHOD is None:
+        try:
+            major = int(get("/server/version").json()["major"])
+        except Exception as e:
+            sys.exit(f"cannot read the Immich server version ({e}); refusing to save without knowing PUT or PATCH")
+        _EDIT_METHOD = "PATCH" if major >= 4 else "PUT"
+    return _EDIT_METHOD
+
+
 def put_description(asset_id, text):
     """The ONLY write in this program (skipped with --no-save): set one asset's description."""
-    r = S.put(f"{BASE}/assets/{asset_id}", json={"description": text}, timeout=30)
+    r = S.request(edit_method(), f"{BASE}/assets/{asset_id}", json={"description": text}, timeout=30)
     r.raise_for_status()
 
 
@@ -319,6 +335,8 @@ def selftest(args):
 
 
 def run_gui(args):
+    if args.save:
+        edit_method()   # read the server version once, now; stops with an error if it cannot be read
     import tkinter as tk
     from tkinter import ttk
     from PIL import Image, ImageTk
