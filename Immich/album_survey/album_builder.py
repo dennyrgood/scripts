@@ -95,6 +95,28 @@ def fetch_assets(frm, to):
             trunc = True
             break
         page += 1
+    # stacks: Immich lists only a stack's cover in most views; mark every member of a stack with 2+ live photos
+    # and add the hidden members that fall in the date range, so a whole stack shows side by side.
+    have = {x['id']: x for x in out}
+    lo = frm or ''
+    hi = to or '9999-99-99'
+    for st in call('GET', '/api/stacks'):
+        live = [a for a in st['assets'] if not a.get('isTrashed')]
+        if len(live) < 2:
+            continue
+        for a in live:
+            x = have.get(a['id'])
+            if x is None:
+                t = a['localDateTime']
+                if not (lo <= t[:10] <= hi):
+                    continue
+                x = {'id': a['id'], 't': t, 'fn': a['originalFileName'], 'type': a['type'],
+                     'desc': (a.get('exifInfo') or {}).get('description') or ''}
+                out.append(x)
+                have[a['id']] = x
+            x['stk'] = len(live)
+            x['sid'] = st['id']
+            x['cover'] = a['id'] == st['primaryAssetId']
     out.sort(key=lambda x: (x['t'], x['fn']))
     with LOCK:
         for x in out:
@@ -329,6 +351,7 @@ input,select,button{font:inherit;padding:4px 8px;background:#3a3a42;color:#eee;b
 .ph.sel{border-color:#4aa3ff}.ph.hit{outline:2px solid #ffd54a}
 .ph .b{font-size:10px;padding:2px 3px;color:#ccc;line-height:12px;max-height:25px;overflow:hidden}
 .ph .al,.ph .pp{font-size:10px;padding:1px 3px;background:#1d7a4d;color:#fff}.ph .pp{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:12px}.ph .ig,.ph .pp i{font-style:italic;opacity:.7}.ph .al div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:12px}
+.stkb{position:absolute;top:2px;left:2px;background:#000c;color:#ffd54a;font-size:10px;padding:1px 4px;border-radius:3px}
 .plus{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:12px;background:#4aa3ffee;color:#000;font-weight:bold;font-size:18px;text-align:center;line-height:23px;cursor:pointer}.plus:hover{background:#fff}
 #aname{width:100%;box-sizing:border-box}#alist{margin-top:6px;max-height:42vh;overflow:auto;border:1px solid #444;border-radius:4px}
 .row{padding:3px 6px;cursor:pointer;border-bottom:1px solid #333;font-size:12px}.row:hover{background:#3a3a46}
@@ -342,7 +365,9 @@ input,select,button{font:inherit;padding:4px 8px;background:#3a3a42;color:#eee;b
   <button id="load">Load</button><button id="pre2000" title="everything up to 1999-12-31">pre-2000</button>
   <label class="sm" style="background:#34343c;padding:3px 8px;border-radius:4px"><input type="checkbox" id="incl"> show ALL photos (also those already in albums)</label>
   <select id="sort" title="date: photos in date order, one heading per day. scan order: by the file number img###, so each envelope scanned together stays together"><option value="date">sort: by date</option><option value="scan">sort: scan order (img number)</option></select>
-  <button id="all">select all shown</button><span id="stat" class="sm dim"></span></div>
+  <label class="sm" style="background:#34343c;padding:3px 8px;border-radius:4px" title="only photos that are in an Immich stack of 2 or more photos. Immich shows just the cover of a stack in its timeline; here every member is shown, with the cover marked. Ignores the filed/unfiled setting."><input type="checkbox" id="stkonly"> stacks only</label>
+ <label class="sm" style="background:#34343c;padding:3px 8px;border-radius:4px" title="Immich's timeline shows only the cover of a stack. Ticked: the other photos of a stack are hidden here too, so you see what the timeline shows. Unticked: every member is shown. 'stacks only' always shows all members."><input type="checkbox" id="hidestk" checked> hide stack members (cover only)</label>
+ <button id="all">select all shown</button><span id="stat" class="sm dim"></span></div>
  <div class="r"><span class="sm dim">narrow what is shown:</span>
   <input id="tf" size="22" placeholder="description/file contains (a|b)" title="Show only photos whose description or file name contains any of these words, separated by |">
   <input id="q" placeholder="image search, e.g. camping" size="22"><button id="sq">Highlight</button><label class="sm"><input type="checkbox" id="onlyhits"> only matches</label></div>
@@ -377,7 +402,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const api=(p,b)=>fetch(p,b?{method:'POST',headers:{'X-Builder':'1','Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(r=>r.json());
 const NAME_OK=/^\d{4} \d{2}( \d{2})? \S/;
 let GR=[],P=[],PM={},AL={},sel=new Set(),hits=new Set(),VIDS=[],last=-1,RECENT=JSON.parse(localStorage.recent||'[]');
-$('#ign').value=localStorage.getItem('ign')??'people';$('#cnt').value=localStorage.getItem('cnt')||'';$('#from').value=localStorage.from||'';$('#to').value=localStorage.to||'1999-12-31';
+{const sv=localStorage.getItem('ign');$('#ign').value=(sv===null||sv==='people')?'people|1960s|1960 and before':sv};$('#cnt').value=localStorage.getItem('cnt')||'';$('#from').value=localStorage.from||'';$('#to').value=localStorage.to||'1999-12-31';
 function bounds(){return 'from='+$('#from').value+'&to='+$('#to').value}
 async function load(refresh){
  $('#stat').textContent='loading...';localStorage.from=$('#from').value;localStorage.to=$('#to').value;
@@ -389,7 +414,7 @@ const ign=n=>{const l=n.toLowerCase();return $('#ign').value.split('|').map(x=>x
 const cnt=n=>{const v=$('#cnt').value.trim();if(!v)return true;try{return new RegExp(v,'i').test(n)}catch(e){return true}};
 const dim=n=>ign(n)||!cnt(n);
 const real=p=>p.albums.filter(a=>AL[a]&&!dim(AL[a].name));
-const vis=p=>{const ex=exact($('#aname').value.trim());if($('#onlyalb').checked&&ex.length==1)return p.albums.includes(ex[0].id);return $('#incl').checked||real(p).length==0};
+const vis=p=>{if($('#stkonly').checked)return (p.stk||0)>=2;if($('#hidestk').checked&&(p.stk||0)>=2&&!p.cover)return false;const ex=exact($('#aname').value.trim());if($('#onlyalb').checked&&ex.length==1)return p.albums.includes(ex[0].id);return $('#incl').checked||real(p).length==0};
 function render(){
  const oh=$('#onlyhits').checked&&hits.size;
  $('#dsum').textContent='album settings: which albums count as "filed"'+(($('#ign').value.trim()||$('#cnt').value.trim())?'  (active)':'');
@@ -407,7 +432,7 @@ function render(){
 const PEOPLE='People - ';
 function ph(p){const all=p.albums.filter(a=>AL[a]).map(a=>AL[a].name),reg=all.filter(n=>!n.startsWith(PEOPLE)),ppl=all.filter(n=>n.startsWith(PEOPLE)).map(n=>n.slice(PEOPLE.length));
  const strip=(reg.length||ppl.length)?`<div class="albs">${reg.length?`<div class="al">${reg.map(n=>'<div'+(dim(n)?' class="ig"':'')+'>'+esc(n)+'</div>').join('')}</div>`:''}${ppl.length?`<div class="pp">People: ${ppl.map(n=>dim(PEOPLE+n)?'<i>'+esc(n)+'</i>':esc(n)).join(', ')}</div>`:''}</div>`:'';
- return `<div class="ph${sel.has(p.id)?' sel':''}${hits.has(p.id)?' hit':''}" data-i="${p.id}" title="${all.length?'In: '+esc(all.join(' | ')):'In no album'}" onclick="clk(event,'${p.id}')" ondblclick="zoom('${p.id}')"><img loading="lazy" src="/thumb/${p.id}"><span class="plus" title="add this photo to an album (you choose)" onclick="plus(event,'${p.id}')">+</span>${strip}<span class="b">${esc(p.desc||p.fn)}</span></div>`}
+ return `<div class="ph${sel.has(p.id)?' sel':''}${hits.has(p.id)?' hit':''}" data-i="${p.id}" title="${all.length?'In: '+esc(all.join(' | ')):'In no album'}" onclick="clk(event,'${p.id}')" ondblclick="zoom('${p.id}')"><img loading="lazy" src="/thumb/${p.id}">${p.stk>1?`<span class="stkb" title="in an Immich stack of ${p.stk} photos${p.cover?' (this is the cover shown in the timeline)':' (hidden in the timeline)'}">stack ${p.stk}${p.cover?' ★':''}</span>`:''}<span class="plus" title="add this photo to an album (you choose)" onclick="plus(event,'${p.id}')">+</span>${strip}<span class="b">${esc(p.desc||p.fn)}</span></div>`}
 function clk(e,id){const k=VIDS.indexOf(id);
  if(e.shiftKey&&last>=0){for(let j=Math.min(last,k);j<=Math.max(last,k);j++)sel.add(VIDS[j])}else{sel.has(id)?sel.delete(id):sel.add(id)}
  last=k;upd();updTarget()}
@@ -437,7 +462,7 @@ $('#sq').onclick=async()=>{const q=$('#q').value.trim();if(!q)return;$('#stat').
  const r=await api('/search?q='+encodeURIComponent(q)+'&'+bounds());if(r.error){$('#stat').textContent=r.error;return}
  hits=new Set(r.ids);render();$('#stat').textContent+=` | ${hits.size} image-search matches (weak signal)`};
 $('#q').onkeydown=e=>{if(e.key=='Enter')$('#sq').click()};
-$('#load').onclick=()=>load(false);$('#reload').onclick=()=>load(true);$('#incl').onchange=render;$('#tf').oninput=render;$('#ign').oninput=()=>{localStorage.setItem('ign',$('#ign').value);render();updTarget()};
+$('#load').onclick=()=>load(false);$('#reload').onclick=()=>load(true);$('#incl').onchange=render;$('#stkonly').onchange=render;$('#hidestk').onchange=render;$('#tf').oninput=render;$('#ign').oninput=()=>{localStorage.setItem('ign',$('#ign').value);render();updTarget()};
 $('#cnt').oninput=()=>{localStorage.setItem('cnt',$('#cnt').value);render();updTarget()};$('#onlyhits').onchange=render;
 $('#pre2000').onclick=()=>{$('#from').value='';$('#to').value='1999-12-31';load(false)};
 const exact=n=>Object.values(AL).filter(a=>a.name===n);
