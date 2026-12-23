@@ -459,7 +459,7 @@ def run_gui(args):
     def fetch(aid, req):
         try:
             asset = get(f"/assets/{aid}").json()
-            img = get(f"/assets/{aid}/thumbnail", size="preview").content
+            img = get(f"/assets/{aid}/thumbnail", size="preview", edited="true").content
             albums = get("/albums", assetId=aid).json()
         except Exception as e:
             root.after(0, lambda: status.config(text=f"error: {e}"))

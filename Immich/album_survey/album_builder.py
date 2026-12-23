@@ -216,9 +216,10 @@ def undodate():
 def thumb(i, size):
     if not UUID.match(i):
         return None
-    p = f'cache/thumbs/{i}.img' if size == 'thumbnail' else f'cache/thumbs/{i}.prev'
+    # '.e' = edited picture (photos turned in Immich); older cache files without it hold the unturned one
+    p = f'cache/thumbs/{i}.e.img' if size == 'thumbnail' else f'cache/thumbs/{i}.e.prev'
     if not os.path.exists(p):
-        open(p, 'wb').write(call('GET', f'/api/assets/{i}/thumbnail?size={size}', raw=True))
+        open(p, 'wb').write(call('GET', f'/api/assets/{i}/thumbnail?size={size}&edited=true', raw=True))
     return open(p, 'rb').read()
 
 

@@ -73,7 +73,7 @@ def page_name(src, key):
 
 
 OLD_SRC = 'im.src="data:image/jpeg;base64,"+D.thumbs[id];'
-NEW_SRC = 'im.src="/api/assets/"+id+"/thumbnail?size=thumbnail";'
+NEW_SRC = 'im.src="/api/assets/"+id+"/thumbnail?size=thumbnail&edited=true";'
 
 
 def convert(src, replaced):

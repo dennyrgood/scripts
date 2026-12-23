@@ -477,7 +477,7 @@ def thumb(i):
         f = f"{td}/{i}.img"
         if os.path.exists(f): raw = open(f, "rb").read(); break
     if raw is None:
-        r = sess.get(f"{BASE}/api/assets/{i}/thumbnail", params={"size": "thumbnail"}, timeout=60); r.raise_for_status()
+        r = sess.get(f"{BASE}/api/assets/{i}/thumbnail", params={"size": "thumbnail", "edited": "true"}, timeout=60); r.raise_for_status()
         os.makedirs(THUMBDIRS[0], exist_ok=True); open(f"{THUMBDIRS[0]}/{i}.img", "wb").write(r.content); raw = r.content; time.sleep(.15)
     t = Image.open(io.BytesIO(raw)).convert("RGB"); t.thumbnail((240, 240)); b = io.BytesIO(); t.save(b, "JPEG", quality=72); return base64.b64encode(b.getvalue()).decode()
 th = {it[0]: thumb(it[0]) for g in groups.values() for it in g["items"]}; print("thumbs", len(th))

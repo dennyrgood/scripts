@@ -126,7 +126,7 @@ def main():
             if p == "":
                 return self.send(200, doc, "text/html; charset=utf-8")
             if p and p.startswith("t/") and p[2:] in found:
-                r = S.get(f"{BASE}/api/assets/{p[2:]}/thumbnail", params={"size": "preview"}, timeout=60)
+                r = S.get(f"{BASE}/api/assets/{p[2:]}/thumbnail", params={"size": "preview", "edited": "true"}, timeout=60)
                 return self.send(r.status_code, r.content, r.headers.get("Content-Type", "image/jpeg"))
             self.send(404)
 

@@ -211,7 +211,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, page(q, body).encode())
             m = re.fullmatch(r"/t/([0-9a-f-]{36})", url.path)
             if m:
-                r = api("GET", f"/api/assets/{m[1]}/thumbnail", params={"size": "preview"})
+                r = api("GET", f"/api/assets/{m[1]}/thumbnail", params={"size": "preview", "edited": "true"})
                 return self.send(200, r.content, r.headers.get("Content-Type", "image/jpeg"))
         except requests.RequestException as e:
             return self.send(502, f"Immich request failed: {html.escape(type(e).__name__)}".encode())
