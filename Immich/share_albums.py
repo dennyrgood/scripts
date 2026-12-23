@@ -18,7 +18,14 @@ if len(matches) != 1:
     sys.exit(f'expected one user named "{FAMILY}", found {len(matches)}')
 family = matches[0]
 
-mine = [a for a in api("GET", "/api/albums").json() if a["ownerId"] == me]
+
+
+def owner_id(a):
+    """Immich 2 has ownerId; 3 and later list the owner among the album's users."""
+    return a.get("ownerId") or next(u["user"]["id"] for u in a["albumUsers"] if u["role"] == "owner")
+
+
+mine = [a for a in api("GET", "/api/albums").json() if owner_id(a) == me]
 todo, editors = [], []
 for a in mine:
     role = next((u["role"] for u in a["albumUsers"] if u["user"]["id"] == family), None)

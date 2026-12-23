@@ -52,12 +52,32 @@ def call(method, path, body=None, raw=False):
         return d if raw else (json.loads(d) if d else None)
 
 
+def album_ids(aid, count=None):
+    """Ids of all photos in an album. Immich 3 and later no longer list photos in GET /albums/{id}, so ask search (works on 2, 3 and 4).
+    Checked against Immich's own count (read again once, in case the album just changed), so a failed
+    lookup is an error and never looks like an empty album."""
+    for _ in range(2):
+        ids = set()
+        for vis in ('timeline', 'archive'):
+            page = 1
+            while page:
+                r = call('POST', '/api/search/metadata',
+                         {'albumIds': [aid], 'visibility': vis, 'size': 1000, 'page': int(page)})['assets']
+                ids.update(x['id'] for x in r['items'])
+                page = r.get('nextPage')
+        if count is None:
+            count = next(a['assetCount'] for a in call('GET', '/api/albums') if a['id'] == aid)
+        if len(ids) == count:
+            return ids
+        found, expected, count = len(ids), count, None
+    raise RuntimeError(f'album {aid}: found {found} photos, Immich counts {expected}')
+
+
 def load_albums():
     lst = call('GET', '/api/albums')
 
     def one(a):
-        d = call('GET', f"/api/albums/{a['id']}")
-        return a['id'], a['albumName'], [x['id'] for x in d['assets']]
+        return a['id'], a['albumName'], album_ids(a['id'], a['assetCount'])
     with ThreadPoolExecutor(8) as ex:
         res = list(ex.map(one, lst))
     alb, memb = {}, {}
@@ -134,12 +154,12 @@ def remove(name, ids):
     if len(live) != 1:
         raise ValueError('need exactly one album with that name')
     aid = live[0]['id']
-    before = {x['id'] for x in call('GET', f'/api/albums/{aid}')['assets']}
+    before = album_ids(aid)
     todo = [i for i in ids if i in before]
     if not todo:
         raise ValueError('none of the selected photos are in that album')
     call('DELETE', f'/api/albums/{aid}/assets', {'ids': todo})
-    after = {x['id'] for x in call('GET', f'/api/albums/{aid}')['assets']}
+    after = album_ids(aid)
     gone = [i for i in todo if i not in after]
     with LOCK:
         ALB[aid] = {'id': aid, 'name': name, 'n': len(after)}
@@ -180,8 +200,7 @@ def add(name, ids, expect):
     else:
         aid = live[0]['id']
         call('PUT', f'/api/albums/{aid}/assets', {'ids': ids})
-    back = call('GET', f'/api/albums/{aid}')
-    have = {x['id'] for x in back['assets']}
+    have = album_ids(aid)
     added = [i for i in ids if i in have]
     with LOCK:
         ALB[aid] = {'id': aid, 'name': name, 'n': len(have)}
@@ -198,9 +217,11 @@ def _asset_t(i):
 
 
 def _shift(groups):
+    # Immich 4 edits photos with PATCH, 2 and 3 with PUT. Asked each time: this server outlives an upgrade.
+    edit = 'PATCH' if call('GET', '/api/server/version')['major'] >= 4 else 'PUT'
     for mins, ids in groups.items():
         for k in range(0, len(ids), 500):
-            call('PUT', '/api/assets', {'ids': ids[k:k + 500], 'dateTimeRelative': mins})
+            call(edit, '/api/assets', {'ids': ids[k:k + 500], 'dateTimeRelative': mins})
 
 
 def _readback(ids, check, tries=6):

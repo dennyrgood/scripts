@@ -13,16 +13,28 @@ def get(path):
 def post(path, body):
     r = requests.post(BASE + path, headers=H, json=body, timeout=120); r.raise_for_status(); return r.json()
 
+def album_ids(aid, count):
+    """Immich 3 and later no longer list photos in GET /albums/{id}, so ask search (works on 2, 3 and 4)."""
+    ids = {}
+    for vis in ("timeline", "archive"):
+        page = 1
+        while page:
+            r = post("/search/metadata", {"albumIds": [aid], "visibility": vis, "size": 1000, "page": int(page)})["assets"]
+            ids.update((x["id"], 1) for x in r["items"])
+            page = r.get("nextPage")
+    if len(ids) != count:
+        sys.exit(f"album {aid}: found {len(ids)} photos, Immich counts {count}; run again")
+    return list(ids)
+
 ap = os.path.join(C, "albums.json")
 if refresh or not os.path.exists(ap):
     albums = get("/albums")
     out = []
     for a in albums:
-        d = get(f"/albums/{a['id']}")
         out.append({"id": a["id"], "name": a["albumName"], "assetCount": a.get("assetCount"),
                     "shared": a.get("shared"), "createdAt": a.get("createdAt"),
                     "startDate": a.get("startDate"), "endDate": a.get("endDate"),
-                    "assetIds": [x["id"] for x in d.get("assets", [])]})
+                    "assetIds": album_ids(a["id"], a["assetCount"])})
         time.sleep(0.1)
     json.dump(out, open(ap, "w"))
     print("albums", len(out))

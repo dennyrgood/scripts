@@ -189,7 +189,12 @@ def run(args) -> dict:
         album_id = found[0]["id"] if found else None
         in_album = {}
         if album_id:
-            in_album = {x["id"]: x for x in call("GET", f"/albums/{album_id}").get("assets", [])}
+            try:
+                in_album = {x["id"]: x for x in ea.album_assets(album_id, found[0]["assetCount"])}
+            except RuntimeError as e:  # count mismatch: leave this album alone, do the others
+                say(f"ERROR {name}: {e}, skipped", mail=True)
+                tot["errors"] += 1
+                continue
         have = set(in_album)
         to_add = [i for i in ids if i not in have]
         to_remove = [] if args.no_prune else sorted(have - set(ids))

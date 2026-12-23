@@ -134,16 +134,36 @@ def api_post(path: str, body: dict) -> dict:
     return r.json()
 
 
+def album_assets(album_id: str, count: int | None = None) -> list:
+    """All photos in an album. Immich 3 and later no longer list photos in GET /albums/{id},
+    so ask search (works on 2, 3 and 4).
+    Checked against Immich's own count (read again once, in case the album just
+    changed), so a failed lookup is an error and never looks like an empty album."""
+    for _ in range(2):
+        found = {}
+        for visibility in ("timeline", "archive"):
+            page = 1
+            while page:
+                r = api_post("/search/metadata", {"albumIds": [album_id], "visibility": visibility,
+                                                  "size": 1000, "page": int(page)})["assets"]
+                found.update((a["id"], a) for a in r["items"])
+                page = r.get("nextPage")
+        if count is None:
+            count = next(a["assetCount"] for a in api_get("/albums") if a["id"] == album_id)
+        if len(found) == count:
+            return list(found.values())
+        expected, count = count, None
+    raise RuntimeError(f"album {album_id}: found {len(found)} photos, Immich counts {expected}")
+
+
 def get_albums() -> dict:
-    # Verified live: /api/albums returns [{id, albumName, ...}] (no nested
-    # assets at this level -- assets come from /api/albums/{id}).
+    # /api/albums returns [{id, albumName, assetCount, ...}], without the photos.
     data = api_get("/albums")
     albums = {}
     for album in data:
-        detail = api_get(f"/albums/{album['id']}")
         albums[album["id"]] = {
-            "name": detail["albumName"],
-            "assets": {a["id"] for a in detail.get("assets", [])},
+            "name": album["albumName"],
+            "assets": {a["id"] for a in album_assets(album["id"], album["assetCount"])},
         }
     return albums
 

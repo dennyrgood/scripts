@@ -63,6 +63,11 @@ with open(KEY_FILE) as f:
     S = requests.Session()
     S.headers["x-api-key"] = f.read().strip()
 
+# Immich 4 edits photos with PATCH, 2 and 3 with PUT.
+r = S.get(f"{BASE}/server/version", timeout=30)
+r.raise_for_status()
+EDIT = "PATCH" if r.json()["major"] >= 4 else "PUT"
+
 print("APPLYING" if args.apply else "DRY RUN (nothing will be changed; add --apply)")
 for e in targets:
     aid = e["id"]
@@ -74,7 +79,7 @@ for e in targets:
         continue
     print(f"  {'RESTORE' if args.apply else 'would restore'} {label}: {now!r} -> {e['old']!r}")
     if args.apply:
-        r = S.put(f"{BASE}/assets/{aid}", json={"description": e["old"]}, timeout=30)
+        r = S.request(EDIT, f"{BASE}/assets/{aid}", json={"description": e["old"]}, timeout=30)
         r.raise_for_status()
         with open(LOG, "a", encoding="utf-8") as f:
             f.write(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), "id": aid,

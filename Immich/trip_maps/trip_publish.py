@@ -56,7 +56,9 @@ def trip_key():
         time.sleep(2)
     time.sleep(3)
     key = secrets.token_bytes(32)
-    p.api("PUT", f"/api/assets/{up['id']}", json={"description": PREFIX + base64.b64encode(key).decode()})
+    # Immich 4 edits photos with PATCH, 2 and 3 with PUT.
+    edit = "PATCH" if p.api("GET", "/api/server/version").json()["major"] >= 4 else "PUT"
+    p.api(edit, f"/api/assets/{up['id']}", json={"description": PREFIX + base64.b64encode(key).decode()})
     return up["id"], key
 
 
