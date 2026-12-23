@@ -8,7 +8,8 @@ Reads Immich freely (photo list, thumbnails, smart search, album membership).
 WRITES only when you press the add/create button (or a thumbnail's +) AND confirm in the page:
   - album name matches exactly one existing album -> photos are ADDED to it
   - album name matches none -> a NEW album is created (name must start with YYYY MM or YYYY MM DD)
-Nothing is ever removed from an album or deleted. Each write is read back and logged to
+The one other write is 'remove selected from this album' (takes photos OUT of an album only; a photo is never
+deleted from Immich; logged to cache/builder_remove_log_<time>.json, undo = add them back). Each write is read back and logged to
 cache/builder_log_<time>.json. Stop with Ctrl-C (or kill the pid it prints).
 
 Link parameters (the page reads them on load): /?from=YYYY-MM-DD&to=YYYY-MM-DD&all=1&tf=a|b|c
@@ -99,6 +100,33 @@ def fetch_assets(frm, to):
         for x in out:
             x['albums'] = sorted(MEMB.get(x['id'], ()))
     return {'photos': out, 'truncated': trunc}
+
+
+def remove(name, ids):
+    """Take photos OUT OF one album (never deletes a photo from Immich). Read back and logged."""
+    name = name.strip()
+    ids = list(dict.fromkeys(ids))
+    if not ids or any(not UUID.match(i) for i in ids):
+        raise ValueError('no photos, or bad photo ids')
+    live = [a for a in call('GET', '/api/albums') if a['albumName'] == name]
+    if len(live) != 1:
+        raise ValueError('need exactly one album with that name')
+    aid = live[0]['id']
+    before = {x['id'] for x in call('GET', f'/api/albums/{aid}')['assets']}
+    todo = [i for i in ids if i in before]
+    if not todo:
+        raise ValueError('none of the selected photos are in that album')
+    call('DELETE', f'/api/albums/{aid}/assets', {'ids': todo})
+    after = {x['id'] for x in call('GET', f'/api/albums/{aid}')['assets']}
+    gone = [i for i in todo if i not in after]
+    with LOCK:
+        ALB[aid] = {'id': aid, 'name': name, 'n': len(after)}
+        for i in gone:
+            MEMB.get(i, set()).discard(aid)
+    json.dump({'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'mode': 'remove', 'albumName': name, 'albumId': aid,
+               'requested': len(ids), 'in_album': len(todo), 'removed': len(gone), 'assetIds': gone},
+              open(f'cache/builder_remove_log_{time.strftime("%Y%m%d-%H%M%S")}.json', 'w'))
+    return {'album': ALB[aid], 'removed': gone, 'still_in': len(todo) - len(gone)}
 
 
 def search(q, frm, to):
@@ -278,6 +306,8 @@ class H(BaseHTTPRequestHandler):
             if self.path == '/undodate':
                 with LOCK:
                     return self.send(200, undodate())
+            if self.path == '/remove':
+                return self.send(200, remove(body['name'], body['ids']))
             if self.path == '/add':
                 return self.send(200, add(body['name'], body['ids'], body['expect']))
         except urllib.error.HTTPError as e:
@@ -332,6 +362,8 @@ input,select,button{font:inherit;padding:4px 8px;background:#3a3a42;color:#eee;b
  <div id="pfxline" class="sm" style="margin:4px 0"></div>
  <div id="tmsg" class="sm" style="margin:4px 0"></div>
  <button id="go" style="width:100%" disabled>Add</button>
+ <button id="rm" style="width:100%;margin-top:4px" disabled>Remove from this album</button>
+ <label class="sm" style="display:block;margin:4px 0"><input type="checkbox" id="onlyalb"> show only photos in this album (any date in range, ignores the filed/unfiled filter)</label>
  <div id="recent" style="margin-top:6px"></div>
  <div id="alist"></div>
  <p class="sm dim">Adding only adds. Nothing is removed from albums or deleted. Each write is confirmed first, read back, and logged in cache/.</p>
@@ -357,7 +389,7 @@ const ign=n=>{const l=n.toLowerCase();return $('#ign').value.split('|').map(x=>x
 const cnt=n=>{const v=$('#cnt').value.trim();if(!v)return true;try{return new RegExp(v,'i').test(n)}catch(e){return true}};
 const dim=n=>ign(n)||!cnt(n);
 const real=p=>p.albums.filter(a=>AL[a]&&!dim(AL[a].name));
-const vis=p=>$('#incl').checked||real(p).length==0;
+const vis=p=>{const ex=exact($('#aname').value.trim());if($('#onlyalb').checked&&ex.length==1)return p.albums.includes(ex[0].id);return $('#incl').checked||real(p).length==0};
 function render(){
  const oh=$('#onlyhits').checked&&hits.size;
  $('#dsum').textContent='album settings: which albums count as "filed"'+(($('#ign').value.trim()||$('#cnt').value.trim())?'  (active)':'');
@@ -420,6 +452,8 @@ function updTarget(){
  else msg='<span class="warn">A new album name must start with YYYY MM or YYYY MM DD, then a title.</span>';
  $('#tmsg').innerHTML=msg;const p=prefix();
  $('#pfxline').innerHTML=p?`suggested date prefix for the selection: <a href="#" onclick="setp();return false" style="color:#8cf">${p.trim()}</a>`:'';
+ const inAlb=ex.length==1?[...sel].filter(i=>PM[i].albums.includes(ex[0].id)).length:0;
+ $('#rm').disabled=!inAlb;$('#rm').textContent=ex.length==1?`Remove ${inAlb} selected from this album (photos are NOT deleted)`:'Remove from this album';
  $('#go').disabled=!ok||!n;$('#go').textContent=ex.length==1?`Add ${n} selected to this album`:`Create new album with ${n} selected`;
  const f=name.toLowerCase();
  $('#recent').innerHTML=RECENT.filter(r=>exact(r).length==1).map(r=>`<span class="chip" onclick="pick(this.dataset.n)" data-n="${esc(r)}">${esc(r)}</span>`).join('');
@@ -442,6 +476,14 @@ async function go(ids,nameOverride){
  if(r.missing)alert(r.missing+' photo(s) were NOT in the album after read-back.');
  $('#stat').textContent+=` | ${r.mode=='add'?'added to':'created'} "${name}": now ${r.album.n} photos`}
 $('#go').onclick=()=>go([...sel]);
+$('#onlyalb').onchange=()=>{render();updTarget()};
+$('#rm').onclick=async()=>{const name=$('#aname').value.trim(),ex=exact(name);if(ex.length!=1)return;
+ const ids=[...sel].filter(i=>PM[i].albums.includes(ex[0].id));if(!ids.length)return;
+ const r=await api('/remove',{name,ids});if(r.error){alert('Not done: '+r.error);return}
+ AL[r.album.id]=r.album;r.removed.forEach(i=>{PM[i].albums=PM[i].albums.filter(a=>a!=r.album.id);sel.delete(i)});
+ const y=scrollY;render();scrollTo(0,y);updTarget();
+ if(r.still_in)alert(r.still_in+' photo(s) were STILL in the album after read-back.');
+ $('#stat').textContent+=` | removed ${r.removed.length} from "${name}": now ${r.album.n} photos (log in cache/)`};
 let popId=null;
 function plus(e,id){e.stopPropagation();popId=id;const pop=$('#pop');pop.style.display='block';
  pop.style.left=Math.max(4,Math.min(e.clientX,innerWidth-344))+'px';pop.style.top=Math.max(52,Math.min(e.clientY,innerHeight-430))+'px';
