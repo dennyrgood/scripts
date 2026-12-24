@@ -1,6 +1,9 @@
 # Upgrade Immich v2.7.5 -> v3.4.3 on wbu, then cwhu
 
-Written 2026-12-24, after a rehearsal on a clone of cwhu. PLAN ONLY: nothing here has been run on wbu or cwhu.
+Written 2026-12-24, after a rehearsal on a clone of cwhu.
+**Status 2026-12-24 11:34: wbu upgraded to v3.4.3.** Parts A-C done, D1-D4 passed. Backup:
+`/mnt/immich-data/immich/pre-upgrade/v2.7.5_2026-12-24_113121`, also on FleetNAS. D5 passed too, and v3 is kept.
+**cwhu upgraded to v3.4.3 the same day (E3).** Still open: check the first v3 nightly copy on cwhu (25 Dec, 04:00), then E4 after about a week.
 Work from top to bottom. Every command is meant to be pasted one line at a time.
 "wbu" and "cwhu" in a heading say which machine to be on.
 
@@ -25,14 +28,14 @@ loses everything done after the backup. That includes phones (auto-backup), fami
 
 ## Which Immich is which
 
-As of 2026-12-24, before the upgrade. "ivt" is the test clone, `immich-v3-test`.
+As of 2026-12-24, after wbu and cwhu were upgraded. "ivt" is the test clone, `immich-v3-test`.
 
 ```
 ┌─────────────┬─────────────────────┬───────────────────┬────────────────────┐
 │             │ wbu                 │ cwhu              │ ivt                │
 │             │ REAL, LIVE          │ warm backup       │ test clone         │
 ├─────────────┼─────────────────────┼───────────────────┼────────────────────┤
-│ Version     │ v2.7.5              │ v2.7.5            │ v3.4.3             │
+│ Version     │ v3.4.3              │ v3.4.3            │ v3.4.3             │
 ├─────────────┼─────────────────────┼───────────────────┼────────────────────┤
 │ Runs on     │ wbu itself          │ VM on cwh         │ VM on cwh          │
 ├─────────────┼─────────────────────┼───────────────────┼────────────────────┤
@@ -202,7 +205,7 @@ If it does not answer after 10 minutes, look here, then go to Part F:
     docker logs immich_machine_learning 2>&1 | grep -A1 'providers to'
     nvidia-smi
 
-Good: the log names `CUDAExecutionProvider`, and nvidia-smi shows well over 1000 MiB in use.
+Good: the log names `nv_tensorrt_rtx` (what v3.4.3 used on wbu) or `CUDAExecutionProvider`, and nvidia-smi shows well over 1000 MiB in use.
 If it is only using the CPU, Immich still works but slowly, and it writes about 8 GB of model copies to `/`. Run
 `df -h /`. If less than 5 GB is free, stop machine learning until it is sorted out:
 
@@ -292,7 +295,7 @@ but this whole sequence has not been rehearsed.
 
 **F2. Go to the newest backup and check it.** `pwd` must show the folder from B4; the second check must print nothing:
 
-    cd $(ls -td /mnt/immich-data/immich-pre-upgrade/v2* | head -1)
+    cd $(ls -td /mnt/immich-data/immich/pre-upgrade/v2* | head -1)
     pwd
     sha256sum -c --quiet SHA256SUMS
 

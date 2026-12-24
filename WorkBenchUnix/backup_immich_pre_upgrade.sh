@@ -26,7 +26,7 @@ set -euo pipefail
 umask 077
 
 APP_DIR="/home/dhm/immich-app"
-LOCAL_BASE="/mnt/immich-data/immich-pre-upgrade"
+LOCAL_BASE="/mnt/immich-data/immich/pre-upgrade"
 IMAGES_DIR="/mnt/immich-data/immich/images/"
 DEST_HOST="dhm@192.168.178.123"
 SSH_KEY="/home/dhm/.ssh/id_ed25519_fleetnas"
@@ -97,6 +97,11 @@ VERSION=${SERVER_IMAGE##*:}
 NEED_GB=15; [ "$WITH_PROGRAMS" = 1 ] && NEED_GB=40
 FREE_GB=$(df -BG --output=avail /mnt/immich-data | tail -1 | tr -dc 0-9)
 [ "$FREE_GB" -ge "$NEED_GB" ] || die "only $FREE_GB GB free on /mnt/immich-data, want $NEED_GB"
+# Can the backup folders be created? Asked here so that --check catches a permission problem.
+[ -w "$(dirname "$LOCAL_BASE")" ] || die "not allowed to write in $(dirname "$LOCAL_BASE")"
+[ ! -e "$LOCAL_BASE" ] || [ -w "$LOCAL_BASE" ] || die "not allowed to write in $LOCAL_BASE"
+nas "test -w '$(dirname "$DEST_PATH")' && { test ! -e '$DEST_PATH' || test -w '$DEST_PATH'; }" \
+    || die "not allowed to write in $DEST_PATH on FleetNAS"
 NAS_FREE_KB=$(nas "df -Pk /volume1 | tail -1" | awk '{print $4}') || die "cannot reach FleetNAS"
 [ "$NAS_FREE_KB" -ge $((NEED_GB * 1024 * 1024)) ] || die "FleetNAS has too little free space"
 

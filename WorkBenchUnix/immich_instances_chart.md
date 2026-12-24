@@ -2,11 +2,11 @@
 
 Markdown table version, for `glow`, VS Code or GitHub. `RUNBOOK_immich_v3_upgrade.md` has the plain-text one for `less` and `vi`.
 
-As of 2026-12-24, before the upgrade. "ivt" is the test clone, `immich-v3-test`.
+As of 2026-12-24, after wbu and cwhu were upgraded. "ivt" is the test clone, `immich-v3-test`.
 
 | What | **wbu** (real, live) | **cwhu** (warm backup) | **ivt** (test clone) |
 |---|---|---|---|
-| **Immich version** | v2.7.5 | v2.7.5 | v3.4.3 |
+| **Immich version** | v3.4.3 | v3.4.3 | v3.4.3 |
 | **Runs on** | wbu itself | VirtualBox VM on cwh | VirtualBox VM on cwh |
 | **Immich web page** | `http://workbenchunix:2283` | `http://chatworkhorseunix:2283` | `http://chatworkhorse:2284` |
 | **Public address** | `https://workbenchunix.tailb73767.ts.net` | none | none |
