@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Show a Markdown file in the browser, looking much like GitHub.
+"""Show a Markdown file nicely: in the browser, or right in the terminal over SSH.
 
     mdview file.md [more.md ...]
+    mdview -t file.md     in the terminal, also when not on SSH (q quits)
+    mdview -b file.md     in the browser, also on SSH (it opens on that machine's screen)
 
+In the browser it looks much like GitHub. In the terminal, tables are drawn as boxes that fit the window and
+the rest is done by glow (brew install glow / sudo snap install glow); without glow it is plain text.
 Works offline and on files that have not been pushed; nothing is sent anywhere. The page is a snapshot:
 after editing the file, run mdview again. It is written to ~/.cache/mdview and overwritten each time.
 The conversion is done by mdview_files/marked.umd.js (marked 18.4.4, MIT license).
 """
-import hashlib, html, json, os, secrets, subprocess, sys
+import hashlib, html, json, os, re, secrets, shutil, subprocess, sys, unicodedata
 from pathlib import Path
 
 PAGE = """<!doctype html><html><head><meta charset="utf-8">
@@ -49,8 +53,102 @@ def build(path):
     return page
 
 
+def cells(line):
+    """The cells of one table row, without the Markdown marks."""
+    line = re.sub(r"^\||(?<!\\)\|$", "", line.strip())
+    out = []
+    for c in re.split(r"(?<!\\)\|", line):
+        c = re.sub(r"!?\[([^\]]*)\]\(([^)]*)\)", r"\1 (\2)", c.replace("\\|", "|"))
+        out.append(re.sub(r"<br ?/?>", " ", c).replace("**", "").replace("`", "").strip())
+    return out
+
+
+def shown(s):
+    """Columns the text takes on screen."""
+    return sum(0 if unicodedata.combining(c) or c == "\ufe0f" else 2 if unicodedata.east_asian_width(c) in "WF" else 1
+               for c in s)
+
+
+def wrap(text, width):
+    """Lines of at most `width`. A longer word, such as a web address, starts on its own line and is cut to fit."""
+    lines = [""]
+    for word in text.split():
+        if shown(lines[-1]) + bool(lines[-1]) + shown(word) <= width:
+            lines[-1] += (" " if lines[-1] else "") + word
+            continue
+        if lines[-1]:
+            lines.append("")
+        for c in word:
+            if shown(lines[-1] + c) > width:
+                lines.append("")
+            lines[-1] += c
+    return lines
+
+
+def box(rows, room):
+    """A table as drawn boxes, at most `room` columns wide."""
+    n = len(rows[0])
+    rows = [(r + [""] * n)[:n] for r in rows]
+    w = [max(1, *(shown(r[i]) for r in rows)) for i in range(n)]
+    while sum(w) + 3 * n + 1 > room and max(w) > 5:   # narrow the widest column until it fits
+        w[w.index(max(w))] -= 1
+    rule = lambda a, b, c: a + b.join("─" * (x + 2) for x in w) + c
+    out = [rule("┌", "┬", "┐")]
+    for k, r in enumerate(rows):
+        if k:
+            out.append(rule("├", "┼", "┤"))
+        wrapped = [wrap(c, x) for c, x in zip(r, w)]
+        for j in range(max(map(len, wrapped))):
+            line = [(p[j] if j < len(p) else "") for p in wrapped]
+            out.append("│" + "│".join(f" {t}{' ' * (x - shown(t))} " for t, x in zip(line, w)) + "│")
+    return out + [rule("└", "┴", "┘")]
+
+
+def draw_tables(text, room):
+    """Replace the Markdown tables in the text with drawn ones, leaving code blocks alone."""
+    lines, out, i, fence = text.splitlines(), [], 0, None
+    while i < len(lines):
+        m = re.match(r" {0,3}(`{3,}|~{3,})", lines[i])
+        if m and (fence is None or lines[i].strip().startswith(fence)):
+            fence = m[1] if fence is None else None
+        if (fence is None and "|" in lines[i] and not lines[i].startswith("    ") and i + 1 < len(lines)
+                and re.fullmatch(r" {0,3}\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*", lines[i + 1]) and "|" in lines[i + 1]
+                and len(cells(lines[i])) == len(cells(lines[i + 1]))):
+            rows = [cells(lines[i])]
+            i += 2
+            while i < len(lines) and "|" in lines[i]:
+                rows.append(cells(lines[i]))
+                i += 1
+            out += ["", "```", *box(rows, room), "```", ""]
+            continue
+        out.append(lines[i])
+        i += 1
+    return "\n".join(out) + "\n"
+
+
+def in_terminal(path):
+    width = shutil.get_terminal_size().columns
+    text = draw_tables(path.read_text(encoding="utf-8", errors="replace"), width - 6)   # glow indents code by 4
+    glow = shutil.which("glow", path=os.environ.get("PATH", "") + ":/opt/homebrew/bin:/usr/local/bin:/snap/bin")
+    if glow:
+        # glow drops its colours when its output is not a terminal, unless told otherwise
+        style = os.environ.get("GLAMOUR_STYLE", "dark") if sys.stdout.isatty() else "notty"
+        done = subprocess.run([glow, "-s", style, "-w", str(width), "-"], input=text.encode(), stdout=subprocess.PIPE,
+                              env={**os.environ, "CLICOLOR_FORCE": "1"})
+        if done.returncode == 0:
+            text = done.stdout.decode("utf-8", "replace")
+    if sys.stdout.isatty() and shutil.which("less"):
+        return subprocess.run(["less", "-R"], input=text.encode(), env={**os.environ, "LESSCHARSET": "utf-8"}).returncode
+    sys.stdout.buffer.write(text.encode())
+    return 0
+
+
 def main():
     args = sys.argv[1:]
+    screen = sys.platform == "darwin" or os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    terminal = bool(os.environ.get("SSH_CONNECTION")) or not screen
+    if args and args[0] in ("-t", "-b"):
+        terminal = args.pop(0) == "-t"
     if not args or args[0] in ("-h", "--help"):
         print(__doc__.strip())
         return 0 if args else 2
@@ -61,13 +159,10 @@ def main():
             print(f"mdview: file not found: {path}", file=sys.stderr)
             bad = 1
             continue
-        page = build(path)
-        if sys.platform == "darwin":
-            bad |= subprocess.run(["open", str(page)]).returncode != 0
-        elif os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
-            bad |= subprocess.run(["xdg-open", str(page)]).returncode != 0
+        if terminal:
+            bad |= in_terminal(path) != 0
         else:
-            print(f"No browser here (SSH session?). Try: glow -p {a}\nThe page is in {page}")
+            bad |= subprocess.run(["open" if sys.platform == "darwin" else "xdg-open", str(build(path))]).returncode != 0
     return int(bad)
 
 
