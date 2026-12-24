@@ -11,7 +11,7 @@
 #   immich-dump.sql.zst    full database dump, taken with Immich stopped
 #   postgres-data.tar.zst  raw database folder, taken with Postgres stopped (fastest way back)
 #   immich-app.tar.zst     docker-compose.yml, .env and the other files in ~/immich-app
-#   undo-data.tar.zst      ~/sideways_review (without thumbnails/previews) and ~/takeout-review
+#   undo-data.tar.zst      ~/sideways_review (without thumbnails/previews) and ~/takeout-review, if present
 #   crontab-dhm.txt, VERSIONS.txt, SHA256SUMS
 # Photos are NOT copied here: backup_immich_images_to_fleetnas.sh does that nightly.
 # This script only reports whether that copy is current.
@@ -83,7 +83,7 @@ trap 'exit 143' TERM HUP
 for c in immich_server immich_postgres immich_redis immich_machine_learning; do
     [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" = true ] || die "container $c is not running"
 done
-for d in "$APP_DIR" "$HOME/sideways_review" "$HOME/takeout-review" "$IMAGES_DIR"; do
+for d in "$APP_DIR" "$IMAGES_DIR"; do
     [ -d "$d" ] || die "folder missing: $d"
 done
 mountpoint -q /mnt/immich-data || die "/mnt/immich-data is not mounted"
@@ -137,10 +137,15 @@ mkdir -p "$LOCAL_BASE"
 mkdir "$OUT"      # fails if it exists, so an earlier run is never overwritten
 log "Saving settings and undo data..."
 tar -C "$(dirname "$APP_DIR")" -cf - "$(basename "$APP_DIR")" | zstd -q -o "$OUT/immich-app.tar.zst"
+# Folders of finished cleanups: saved if they are still there.
 # data/token is the secret link of the finished review page; no use in a backup.
-tar -C "$HOME" --exclude=sideways_review/thumbs --exclude=sideways_review/prev \
-    --exclude=sideways_review/data/token --exclude=__pycache__ \
-    -cf - sideways_review takeout-review | zstd -q -T0 -o "$OUT/undo-data.tar.zst"
+UNDO=()
+for d in sideways_review takeout-review; do [ ! -d "$HOME/$d" ] || UNDO+=("$d"); done
+if [ "${#UNDO[@]}" -gt 0 ]; then
+    tar -C "$HOME" --exclude=sideways_review/thumbs --exclude=sideways_review/prev \
+        --exclude=sideways_review/data/token --exclude=__pycache__ \
+        -cf - "${UNDO[@]}" | zstd -q -T0 -o "$OUT/undo-data.tar.zst"
+fi
 crontab -l > "$OUT/crontab-dhm.txt"
 {
     echo "Immich $VERSION, saved $(date)"
