@@ -55,14 +55,16 @@ def call(method, path, body=None, raw=False):
 def album_ids(aid, count=None):
     """Ids of all photos in an album. Immich 3 and later no longer list photos in GET /albums/{id}, so ask search (works on 2, 3 and 4).
     Checked against Immich's own count (read again once, in case the album just changed), so a failed
-    lookup is an error and never looks like an empty album."""
-    for _ in range(2):
+    lookup is an error and never looks like an empty album.
+    Immich 2 can repeat some photos and skip others between pages when dates are equal
+    (fixed in 3), so the second try also reads the album in the opposite order."""
+    for orders in (('desc',), ('desc', 'asc')):
         ids = set()
-        for vis in ('timeline', 'archive'):
+        for vis, order in ((v, o) for v in ('timeline', 'archive') for o in orders):
             page = 1
             while page:
                 r = call('POST', '/api/search/metadata',
-                         {'albumIds': [aid], 'visibility': vis, 'size': 1000, 'page': int(page)})['assets']
+                         {'albumIds': [aid], 'visibility': vis, 'order': order, 'size': 1000, 'page': int(page)})['assets']
                 ids.update(x['id'] for x in r['items'])
                 page = r.get('nextPage')
         if count is None:

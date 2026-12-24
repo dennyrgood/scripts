@@ -146,13 +146,15 @@ def album_assets(album_id: str, count: int | None = None) -> list:
     """All photos in an album. Immich 3 and later no longer list photos in GET /albums/{id},
     so ask search (works on 2, 3 and 4).
     Checked against Immich's own count (read again once, in case the album just
-    changed), so a failed lookup is an error and never looks like an empty album."""
-    for _ in range(2):
+    changed), so a failed lookup is an error and never looks like an empty album.
+    Immich 2 can repeat some photos and skip others between pages when dates are equal
+    (fixed in 3), so the second try also reads the album in the opposite order."""
+    for orders in (("desc",), ("desc", "asc")):
         found = {}
-        for visibility in ("timeline", "archive"):
+        for visibility, order in ((v, o) for v in ("timeline", "archive") for o in orders):
             page = 1
             while page:
-                r = api_post("/search/metadata", {"albumIds": [album_id], "visibility": visibility,
+                r = api_post("/search/metadata", {"albumIds": [album_id], "visibility": visibility, "order": order,
                                                   "size": 1000, "page": int(page)})["assets"]
                 found.update((a["id"], a) for a in r["items"])
                 page = r.get("nextPage")

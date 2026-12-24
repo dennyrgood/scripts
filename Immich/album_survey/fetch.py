@@ -14,15 +14,20 @@ def post(path, body):
     r = requests.post(BASE + path, headers=H, json=body, timeout=120); r.raise_for_status(); return r.json()
 
 def album_ids(aid, count):
-    """Immich 3 and later no longer list photos in GET /albums/{id}, so ask search (works on 2, 3 and 4)."""
-    ids = {}
-    for vis in ("timeline", "archive"):
-        page = 1
-        while page:
-            r = post("/search/metadata", {"albumIds": [aid], "visibility": vis, "size": 1000, "page": int(page)})["assets"]
-            ids.update((x["id"], 1) for x in r["items"])
-            page = r.get("nextPage")
-    if len(ids) != count:
+    """Immich 3 and later no longer list photos in GET /albums/{id}, so ask search (works on 2, 3 and 4).
+    Immich 2 can repeat some photos and skip others between pages when dates are equal
+    (fixed in 3), so the second try also reads the album in the opposite order."""
+    for orders in (("desc",), ("desc", "asc")):
+        ids = {}
+        for vis, order in ((v, o) for v in ("timeline", "archive") for o in orders):
+            page = 1
+            while page:
+                r = post("/search/metadata", {"albumIds": [aid], "visibility": vis, "order": order, "size": 1000, "page": int(page)})["assets"]
+                ids.update((x["id"], 1) for x in r["items"])
+                page = r.get("nextPage")
+        if len(ids) == count:
+            break
+    else:
         sys.exit(f"album {aid}: found {len(ids)} photos, Immich counts {count}; run again")
     return list(ids)
 
