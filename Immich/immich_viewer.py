@@ -371,9 +371,13 @@ def run_gui(args):
     img_label.pack()
 
     def open_in_browser(_event=None):
-        """Left-click the photo: open it in Immich in the browser (read-only; no draft or save is touched)."""
-        if st["cur"]:
-            webbrowser.open(f"{BASE[:-4]}/photos/{st['cur']}")
+        """Left-click the photo: open it in Immich in Firefox (read-only; no draft or save is touched)."""
+        if not st["cur"]:
+            return
+        url = f"{BASE[:-4]}/photos/{st['cur']}"
+        if sys.platform == "darwin" and subprocess.run(["open", "-a", "Firefox", url]).returncode == 0:
+            return
+        webbrowser.open(url)   # Firefox not installed (or not a Mac): the default browser
 
     img_label.bind("<Button-1>", open_in_browser)
     info = ttk.Label(root, text="", justify="left", wraplength=IMG_W, font=("Courier", 11))
