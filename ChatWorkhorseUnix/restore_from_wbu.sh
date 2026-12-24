@@ -46,6 +46,10 @@
 # comment at the pg_isready line for the full mechanism. Recovered manually by
 # restoring the still-staged dump into the live container (no wipe needed) after
 # DROP DATABASE immich to undo the schema Immich had auto-migrated onto the empty DB.
+# 2026-12-24: Skip the night when IMMICH_VERSION in .env differs between WBU and CWHU.
+# A dump from a newer Immich loaded into an older one leaves CWHU's Immich unusable, and
+# this lets WBU run a new version for a while before CWHU follows. CWHU keeps running with
+# its last good copy. Both nightly summary emails look for the words "Warm-sync SKIPPED".
 set -e
 WBU_HOST="workbenchunix"   # Tailscale name
 WBU_USER="dhm"
@@ -75,6 +79,12 @@ recover_stack() {
 }
 trap recover_stack EXIT
 
+# WBU's nightly summary reads these logs from its own disk, so a skipped night has to
+# send them too, or WBU would go on showing the previous night's "complete".
+send_logs() {
+    rsync -aq --delete -e "ssh $SSH_OPTS" /home/dhm/.cache/cwhu-warm-sync/ "$WBU_USER@$WBU_HOST:/home/dhm/.cache/cwhu-warm-sync/"
+}
+
 echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] Starting warm-sync from WBU's immich-data."
 
 # 0. Preflight: is WBU even up, and not itself mid-meltdown? Checked *before*
@@ -98,6 +108,16 @@ read -r WBU_IOWAIT WBU_DSTATE <<< "$WBU_CHECK"
 echo "WBU: iowait=${WBU_IOWAIT}% D-state-procs=${WBU_DSTATE}"
 if [ "$WBU_IOWAIT" -gt "$IOWAIT_THRESHOLD" ] && [ "$WBU_DSTATE" -gt 0 ]; then
     echo "WBU looks like it's in I/O distress — skipping tonight's sync. CWHU's stack is untouched."
+    exit 0
+fi
+
+# 0b. Same Immich version on both machines? If not, or if it can't be read, change nothing.
+WBU_VERSION=$(ssh $SSH_OPTS "$WBU_USER@$WBU_HOST" "grep '^IMMICH_VERSION=' /home/dhm/immich-app/.env" | cut -d= -f2 | tr -d "\"' \r") || true
+CWHU_VERSION=$(grep '^IMMICH_VERSION=' .env | cut -d= -f2 | tr -d "\"' \r") || true
+echo "Immich version: WBU=${WBU_VERSION:-unknown} CWHU=${CWHU_VERSION:-unknown}"
+if [ -z "$WBU_VERSION" ] || [ -z "$CWHU_VERSION" ] || [ "$WBU_VERSION" != "$CWHU_VERSION" ]; then
+    echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] WARNING: Warm-sync SKIPPED: Immich versions differ (WBU ${WBU_VERSION:-unknown}, CWHU ${CWHU_VERSION:-unknown}). CWHU keeps its last good copy."
+    send_logs || true
     exit 0
 fi
 
@@ -177,4 +197,4 @@ echo "Bringing up full stack..."
 docker compose up -d
 STACK_DOWN=0
 echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] Warm-sync complete."
-rsync -aq --delete -e "ssh $SSH_OPTS" /home/dhm/.cache/cwhu-warm-sync/ "$WBU_USER@$WBU_HOST:/home/dhm/.cache/cwhu-warm-sync/"
+send_logs

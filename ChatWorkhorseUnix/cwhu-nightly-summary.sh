@@ -17,6 +17,9 @@
 #                  client of ups2 on WorkBenchUnix this date; this closes the gap
 #                  where WorkBenchUnix/nightly_summary.sh had the equivalent
 #                  section since 2026-08-04 but CWHU's summary had none.
+# 2026-12-24 — a night restore_from_wbu.sh skipped because WBU and CWHU run different
+#              Immich versions gets its own subject. Checked last, so a skip that goes on
+#              for days can't hide another fault.
 TO="dennyrgood@yahoo.com"
 LINES=5
 MONITOR_STATE="/tmp/cwhu-monitor-state.tmp"
@@ -28,6 +31,8 @@ LOGS=(
     "$SYNC_ERRORS"
 )
 [ -n "$RESTORE_LOG" ] && LOGS+=("$RESTORE_LOG")
+SYNC_SKIPPED=0
+[ -f "$SYNC_LOG" ] && tail -5 "$SYNC_LOG" | grep -q "Warm-sync SKIPPED" && SYNC_SKIPPED=1
 
 # --- UPS / NUT (added 2026-08-12) ---
 # CWHU is a NUT client of ups2 on WorkBenchUnix — the UPS that powers its host, and
@@ -152,7 +157,7 @@ if [ "$UPS_BAD" -eq 1 ]; then
     REASON="$UPS_REASON"
 elif [ ! -f "$SYNC_LOG" ]; then
     REASON="sync_log missing"
-elif ! tail -5 "$SYNC_LOG" | grep -q "Warm-sync complete."; then
+elif [ "$SYNC_SKIPPED" -eq 0 ] && ! tail -5 "$SYNC_LOG" | grep -q "Warm-sync complete."; then
     REASON="$(basename "$SYNC_LOG") did not complete"
 fi
 # --- Staleness check: sync log older than 26 hours ---
@@ -188,6 +193,9 @@ else
     # MONITOR_FRESH_BAD handling in WorkBenchUnix/nightly_summary.sh.
     BODY+="⚠️ WARNING: state file not found — health monitor has not run\n"
     [ "$REASON" = "all healthy" ] && REASON="health monitor stale/missing"
+fi
+if [ "$REASON" = "all healthy" ] && [ "$SYNC_SKIPPED" -eq 1 ]; then
+    REASON="copy from WBU skipped, Immich versions differ"
 fi
 if [ "$REASON" = "all healthy" ]; then EMOJI="✅"; else EMOJI="⚠️"; fi
 SUBJECT="${EMOJI} ChatWorkhorseUnix nightly $(date '+%Y-%m-%d') — ${REASON}"

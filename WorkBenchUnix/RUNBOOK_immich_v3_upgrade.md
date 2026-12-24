@@ -13,7 +13,7 @@ Work from top to bottom. Every command is meant to be pasted one line at a time.
 | after that | Part C: upgrade wbu (34 seconds on the clone) | back up |
 | next hour or so | Part D: checks | up |
 | before 23:00 the same day | Part E: keep v3, or Part F: go back | |
-| before 04:00 | cwhu upgraded too (in Part E) | |
+| days later, when wbu has settled | cwhu upgraded too (E3); until then it skips its nightly copy | |
 
 **Why 08:00:** the nightly jobs run 23:30-06:30, so a morning start with a decision by 23:00 means no job has to be paused.
 **Do not pick** the 18th or 19th (07:00 exports).
@@ -50,6 +50,12 @@ comes back by itself. It proves the backup works and shows how long it takes. It
     ~/repos/scripts/WorkBenchUnix/backup_immich_pre_upgrade.sh
 
 It must end with `DONE. Backup verified on wbu and FleetNAS`.
+
+**A6. Make sure cwhu has the version check** (2026-12-24). Without it, the 04:00 copy loads a v3 database into v2.7.5.
+On **cwhu**; the last line must print a number above 0:
+
+    cd ~/repos/scripts && git pull
+    grep -c 'Warm-sync SKIPPED' ChatWorkhorseUnix/restore_from_wbu.sh
 
 ---
 
@@ -157,7 +163,18 @@ If it is only using the CPU, Immich still works but slowly, and it writes about 
 
 From here you can edit again, and going back would lose those edits.
 
-**E1. Upgrade cwhu. Must be done before 04:00**, or its nightly copy loads a v3 database into v2.7.5. On **cwhu**:
+**E1. Turn phone backup on again**, and tell the family it is done.
+
+**E2. Leave cwhu on v2.7.5 while wbu settles.** At 04:00 cwhu sees that the versions differ and skips the copy. It keeps
+running with its last good copy from before the upgrade. Every morning both nightly emails say so:
+
+    WorkBenchUnix nightly ... - CWHU copy skipped, Immich versions differ
+    ChatWorkhorseUnix nightly ... - copy from WBU skipped, Immich versions differ
+
+A more serious problem takes over the subject line; the skip is then still in the list at the top of the email.
+**While it skips, cwhu gets no new photos or edits.** The nightly FleetNAS backups carry on. Aim for days, not weeks.
+
+**E3. When wbu has settled, upgrade cwhu.** On **cwhu**:
 
     cd ~/immich-app
     cp -p .env .env.v2.7.5
@@ -168,21 +185,16 @@ From here you can edit again, and going back would lose those edits.
     curl -s localhost:2283/api/server/version; echo
 
 Give it a minute before the last line; it should print `"major":3`. If machine learning on cwhu stays `unhealthy`, that is
-the known VirtualBox problem: `sudo reboot` cwhu.
+the known VirtualBox problem: `sudo reboot` cwhu. The next 04:00 copy brings it up to date by itself.
 
-**No time for cwhu tonight?** Pause its nightly copy instead. On cwhu run `crontab -e`, put `#` in front of the
-`0 4 * * *` line, and save with `:wq`. Take the `#` out after upgrading cwhu.
-
-**E2. Turn phone backup on again**, and tell the family it is done.
-
-**E3. Next morning**, check the nightly summary mail, then cwhu's copy. On **cwhu**:
+The morning after, on **cwhu**:
 
     cd ~/.cache/cwhu-warm-sync
     tail -3 $(ls -t sync_log_* | head -1)
 
 Should end with `Warm-sync complete`, with no `WARNING` about restore errors.
 
-**E4. After about a week**, free the space on both machines. This removes only the old program versions, not photos.
+**E4. About a week after both machines are on v3**, free the space on both machines. This removes only the old program versions, not photos.
 Look first, then remove. On **wbu**:
 
     docker images | grep immich
@@ -238,7 +250,7 @@ Wait a minute before the last line. It should print `"major":2`.
     cd ~/repos/scripts/WorkBenchUnix
     ./immich_counts.sh | diff ~/immich-before.txt -
 
-**F6. If cwhu was already upgraded**, set it back before 04:00. Its nightly copy then reloads the v2 database by itself; until
+**F6. If cwhu was already upgraded**, set it back too; until then it skips its nightly copy. Its nightly copy then reloads the v2 database by itself; until
 then Immich on cwhu does not work. On **cwhu**:
 
     cd ~/immich-app

@@ -37,6 +37,9 @@
 #                  more than docker compose progress, monitor state only non-zero
 #                  entries, UPS cut to the fields that change. NO_MAIL=1 prints the
 #                  message instead of sending it, for testing.
+# 2026-12-24 — a night CWHU skipped because the two machines run different Immich
+#                  versions gets its own subject, checked last so a skip that goes on
+#                  for days can't hide another fault.
 
 TO="dennyrgood@yahoo.com"
 LINES=5
@@ -47,6 +50,8 @@ MACMINI_DB=$(ls -1t /home/dhm/.cache/export-sync/macmini_db_*.log 2>/dev/null | 
 MACMINI_IMG=$(ls -1t /home/dhm/.cache/export-sync/macmini_images_*.log 2>/dev/null | head -1)
 CWHU_SYNC=$(ls -1t /home/dhm/.cache/cwhu-warm-sync/sync_log_*.txt 2>/dev/null | head -1)
 CWHU_ERRORS=$(ls -1t /home/dhm/.cache/cwhu-warm-sync/sync_errors_*.txt 2>/dev/null | head -1)
+CWHU_SKIPPED=0
+[ -f "$CWHU_SYNC" ] && tail -5 "$CWHU_SYNC" | grep -q "Warm-sync SKIPPED" && CWHU_SKIPPED=1
 # FleetNAS logs are per-run and timestamped, so pick the newest of each. The `:-`
 # fallback matters: these strings are used as EXPECTED/LABEL array keys below, and
 # an empty key would collide between the two and print an empty name in the subject.
@@ -600,6 +605,8 @@ declare -A LABEL=(
     ["$FLEETNAS_DB"]="FleetNAS DB backup"
     ["$FLEETNAS_IMG"]="FleetNAS image backup"
 )
+# A skipped CWHU night is not a failed one; it gets its own subject at the very end.
+[ "$CWHU_SKIPPED" -eq 1 ] && unset "EXPECTED[$CWHU_SYNC]"
 if [ "$OK" -eq 1 ]; then
     for LOG in "${!EXPECTED[@]}"; do
         if [ ! -f "$LOG" ]; then
@@ -684,6 +691,10 @@ if [ "$OK" -eq 1 ]; then
     elif [ "$MONITOR_ACTIVE_BAD" -eq 1 ]; then
         OK=0; REASON="active health alerts"
     fi
+fi
+
+if [ "$OK" -eq 1 ] && [ "$CWHU_SKIPPED" -eq 1 ]; then
+    OK=0; REASON="CWHU copy skipped, Immich versions differ"
 fi
 
 if [ "$OK" -eq 1 ]; then EMOJI="✅"; else EMOJI="⚠️"; fi
