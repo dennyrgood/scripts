@@ -110,13 +110,8 @@ if [ -f "$MONITOR_STATE" ]; then
     else
         TLDR+="  mb-health-monitor: no active alerts ✓\n"
     fi
-    TLDR+="    comfy-fleet-http:  $(svc_status COMFY_HTTP)\n"
     TLDR+="    metrics-server:    $(svc_status METRICS_SERVER)\n"
     TLDR+="    heartbeat-writer:  $(svc_status HEARTBEAT_WRITER)\n"
-    TLDR+="    search-adv-web:    $(svc_status SEARCH_ADV)\n"
-    TLDR+="    search-shows-web:  $(svc_status SEARCH_SHOWS)\n"
-    TLDR+="    tmdb-explorer:     $(svc_status TMDB)\n"
-    TLDR+="    travel-http:       $(svc_status TRAVEL_HTTP)\n"
 else
     TLDR+="  mb-health-monitor: ⚠️ state file missing ($MONITOR_STATE)\n"
     [ "$OK" -eq 1 ] && { OK=0; REASON="health monitor stale/missing"; }

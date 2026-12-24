@@ -155,8 +155,6 @@ if [ -f "$MONITOR_STATE" ]; then
     TLDR+="    comfy-fleet-http:  $(svc_status COMFY_HTTP)\n"
     TLDR+="    metrics-server:    $(svc_status METRICS_SERVER)\n"
     TLDR+="    heartbeat-writer:  $(svc_status HEARTBEAT_WRITER)\n"
-    TLDR+="    search-adv-web:    $(svc_status SEARCH_ADV)\n"
-    TLDR+="    search-shows-web:  $(svc_status SEARCH_SHOWS)\n"
     TLDR+="    tmdb-explorer:     $(svc_status TMDB)\n"
     TLDR+="    travel-http:       $(svc_status TRAVEL_HTTP)\n"
     TLDR+="    nut-driver:        $(svc_status NUT_DRIVER)\n"

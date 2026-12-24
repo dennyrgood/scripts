@@ -12,14 +12,14 @@
 # here. mb-nightly-summary.sh has its own comfy-fleet-scan freshness check;
 # revisit that one too if it starts firing for the same reason.
 #
-# Services covered here (all launchd KeepAlive, per `launchmgr status` 2026-08-30):
-#   comfy-fleet-http    (5050, static file server for fleet_report_*.html)
+# 2026-12-25: comfy-fleet-http, search-adv-web, search-shows-web, tmdb-explorer and
+# travel-http were decommissioned on this box (plists moved to
+# ~/Library/LaunchAgents-disabled/; fleetdev runs comfy/tmdb/travel, search* retired
+# fleet-wide), so their checks -- and the COMFY_HTTP auto-heal -- were removed here.
+#
+# Services covered here (all launchd KeepAlive):
 #   fleet-metrics-server (9100, serves this box's own heartbeat/metrics files)
 #   heartbeat-writer    (writes those files — no HTTP endpoint of its own)
-#   search-adv-web      (5025)
-#   search-shows-web    (5020)
-#   tmdb-explorer       (5035, this box's own instance — mmm runs an independent copy)
-#   travel-http         (5030, static file server for the travel site)
 #
 # Run via launchd every 5 min (see com.dennis.mb-health-monitor.plist). Alerts on
 # first detection and every 30 min while a condition persists; sends all-clear when
@@ -35,17 +35,6 @@ NOW=$(date +%s)
 ALERT_INTERVAL=$((30 * 60))
 FAIL_THRESHOLD=2   # consecutive 5-min samples before alerting (anti-flap on restarts)
 
-# 2026-08-30: COMFY_HTTP gets its own longer threshold. It's a bare `python3 -m
-# http.server` serving a live OneDrive-synced folder (fleet-output/) -- a real
-# incident this same day showed a transient OneDrive sync lock on that folder can
-# wedge the process's directory listing (curl 404 "No permission to list
-# directory") for 10+ minutes without self-healing (needed a manual kickstart),
-# so the flakiness is real, not a false positive -- but it's also a low-stakes
-# personal convenience server, not fleet-critical infra like heartbeat-writer/
-# metrics-server. Widening ITS threshold alone buys fewer emails for this one
-# known-flaky service without dulling real alerts for the services that actually
-# blind the fleet dashboard if missed.
-FAIL_THRESHOLD_COMFY_HTTP=5   # ~25 min instead of the default ~10 min
 # 2026-10-19: METRICS_SERVER stalls ~20s at random since Internet Sharing went on
 # (Oct 17); even with per-run retries, two unlucky runs in a row still flapped.
 FAIL_THRESHOLD_METRICS_SERVER=3   # ~15 min
@@ -59,8 +48,6 @@ threshold_for() {
 # freshness check below instead of check_service's usual curl. FLEET_METRICS's own
 # liveness proof IS this box's own heartbeat file being served, so that doubles as
 # its check URL.
-COMFY_HTTP_PROC_PATTERN="http.server 5050"
-COMFY_HTTP_URL="http://127.0.0.1:5050/"
 METRICS_SERVER_PROC_PATTERN="fleet_metrics_server.py"
 METRICS_SERVER_URL="http://127.0.0.1:9100/heartbeat_${HOST}.txt"
 HEARTBEAT_WRITER_PROC_PATTERN="onedrive_heartbeat_writer_all_macs.py"
@@ -71,18 +58,11 @@ HEARTBEAT_STALE_SECS=600   # writer heartbeats every 150s — 4x margin before a
 # time.sleep loop hasn't caught up yet -> false "NOT RESPONDING". kern.waketime is
 # updated on dark wakes too, so skip the freshness check this long after any wake.
 HEARTBEAT_WAKE_GRACE_SECS=300
-SEARCH_ADV_PROC_PATTERN="search_adv_web.py"
-SEARCH_ADV_URL="http://127.0.0.1:5025/"
-SEARCH_SHOWS_PROC_PATTERN="search_shows_web.py"
-SEARCH_SHOWS_URL="http://127.0.0.1:5020/"
-TMDB_PROC_PATTERN="tmdb_explorer.py"
-TMDB_URL="http://127.0.0.1:5035/"
 
-TRAVEL_HTTP_PROC_PATTERN="http.server 5030"
-TRAVEL_HTTP_URL="http://127.0.0.1:5030/"
+SERVICES="METRICS_SERVER HEARTBEAT_WRITER"
 
 # --- Load state (defaults to zero/inactive if file absent) ---
-for svc in COMFY_HTTP METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP; do
+for svc in $SERVICES; do
     eval "MISSING_${svc}_LAST_ALERT=0; MISSING_${svc}_ACTIVE=0; MISSING_${svc}_STREAK=0"
     eval "DOWN_${svc}_LAST_ALERT=0;    DOWN_${svc}_ACTIVE=0;    DOWN_${svc}_STREAK=0"
 done
@@ -133,45 +113,8 @@ check_service() {
         fi
     fi
 }
-check_service COMFY_HTTP "$COMFY_HTTP_PROC_PATTERN" "$COMFY_HTTP_URL"
-
-# 2026-08-31: auto-heal COMFY_HTTP instead of just alerting on it. Confirmed twice
-# in <24h (both times: process present, HTTP down for hours straight, `ls` on the
-# served directory works fine interactively the whole time) that this doesn't
-# self-heal, but a plain `launchctl kickstart -k` fixes it instantly every time --
-# a mechanical, known-safe fix (a bare http.server, not a stateful service), so it's
-# worth doing automatically rather than paging for something with a known one-line
-# cure. Only alert (the real HEALTH ALERT path) if the kickstart itself doesn't fix
-# it. Per Dennis: notify on every single occurrence, no rate-limiting/suppression --
-# not styled as urgent (no action needed), but every auto-heal gets its own email.
-COMFY_HTTP_AUTOHEALED=0
-if [ "${DOWN_TRIGGERED[COMFY_HTTP]}" -eq 1 ]; then
-    launchctl kickstart -k "gui/$(id -u)/com.dennis.comfy-fleet-http" >/dev/null 2>&1
-    sleep 3
-    CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "$COMFY_HTTP_URL" 2>/dev/null)
-    if [ "$CODE" = "200" ]; then
-        DOWN_TRIGGERED[COMFY_HTTP]=0
-        COMFY_HTTP_AUTOHEALED=1
-        {
-            echo "Subject: [${HOST}] auto-healed comfy-fleet-http -- $(date '+%Y-%m-%d %H:%M')"
-            echo ""
-            echo "comfy-fleet-http's HTTP endpoint wasn't responding (process was up, but"
-            echo "the OneDrive-cwd issue documented in this script's 2026-08-31 comment)."
-            echo "Ran 'launchctl kickstart -k com.dennis.comfy-fleet-http' automatically and"
-            echo "it's back to 200 now -- no action needed."
-            echo ""
-            echo "FYI only: if this shows up often, it's worth revisiting the underlying"
-            echo "OneDrive/WorkingDirectory issue rather than continuing to auto-heal around it."
-        } | "$MSMTP" -a icloud "$TO"
-    fi
-fi
-
 check_service METRICS_SERVER "$METRICS_SERVER_PROC_PATTERN" "$METRICS_SERVER_URL"
 check_service HEARTBEAT_WRITER "$HEARTBEAT_WRITER_PROC_PATTERN" ""
-check_service SEARCH_ADV "$SEARCH_ADV_PROC_PATTERN" "$SEARCH_ADV_URL"
-check_service SEARCH_SHOWS "$SEARCH_SHOWS_PROC_PATTERN" "$SEARCH_SHOWS_URL"
-check_service TMDB "$TMDB_PROC_PATTERN" "$TMDB_URL"
-check_service TRAVEL_HTTP "$TRAVEL_HTTP_PROC_PATTERN" "$TRAVEL_HTTP_URL"
 
 # --- Check: heartbeat-writer freshness (only meaningful if the basic check above
 # didn't already find it missing) — same shape as mmm's version: no HTTP endpoint
@@ -217,7 +160,7 @@ check_condition_streak() {
 ALERT_BODY=""
 CLEAR_BODY=""
 
-for svc in COMFY_HTTP METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP; do
+for svc in $SERVICES; do
     # Missing (process not found)
     trig=${MISSING_TRIGGERED[$svc]}
     last=$(eval echo \$MISSING_${svc}_LAST_ALERT)
@@ -281,9 +224,7 @@ WHAT THESE ALERTS MEAN AND WHAT TO DO
 <SVC> MISSING:
 No process matching the service's launchd command was found — it quit or
 crashed. Requires ${FAIL_THRESHOLD} consecutive checks (~$((FAIL_THRESHOLD * 5)) min) before
-alerting for most services (COMFY_HTTP uses a longer ${FAIL_THRESHOLD_COMFY_HTTP}-check
-/ ~$((FAIL_THRESHOLD_COMFY_HTTP * 5))-min threshold — it's prone to transient
-OneDrive-sync hiccups on the folder it serves), to ride out a normal restart.
+alerting (METRICS_SERVER uses ${FAIL_THRESHOLD_METRICS_SERVER}), to ride out a normal restart.
 All of these are launchd KeepAlive agents, so this firing at all usually means
 it's crash-looping faster than launchd can win.
 
@@ -330,7 +271,7 @@ What to do:
 
 # --- Save state ---
 {
-    for svc in COMFY_HTTP METRICS_SERVER HEARTBEAT_WRITER SEARCH_ADV SEARCH_SHOWS TMDB TRAVEL_HTTP; do
+    for svc in $SERVICES; do
         for k in MISSING_${svc}_LAST_ALERT MISSING_${svc}_ACTIVE MISSING_${svc}_STREAK \
                  DOWN_${svc}_LAST_ALERT DOWN_${svc}_ACTIVE DOWN_${svc}_STREAK; do
             echo "$k=$(eval echo \$$k)"
@@ -365,6 +306,4 @@ fi
 # gives positive proof the job ran vs. silently broke.
 ACTIVE_COUNT=$(grep -c "_ACTIVE=1" "$STATE_FILE" 2>/dev/null || true)
 ACTIVE_COUNT=${ACTIVE_COUNT:-0}
-AUTOHEAL_NOTE=""
-[ "$COMFY_HTTP_AUTOHEALED" -eq 1 ] && AUTOHEAL_NOTE=" (auto-healed comfy-fleet-http)"
-echo "$(date '+%Y-%m-%d %H:%M:%S') check complete — ${ACTIVE_COUNT} active alert(s)${AUTOHEAL_NOTE}"
+echo "$(date '+%Y-%m-%d %H:%M:%S') check complete — ${ACTIVE_COUNT} active alert(s)"
