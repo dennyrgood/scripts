@@ -3,6 +3,7 @@
 
     mdview file.md [more.md ...]
     mdview -t file.md     in the terminal, also when not on SSH (q quits)
+    mdview -v file.md     in vi, read-only (:q quits); edit the .md file itself, not this view
     mdview -b file.md     in the browser, also on SSH (it opens on that machine's screen)
 
 In the browser it looks much like GitHub. In the terminal, tables are drawn as boxes that fit the window and
@@ -42,12 +43,16 @@ for(const a of main.querySelectorAll('a[href^="#"]'))a.onclick=e=>{e.preventDefa
 </script></body></html>"""
 
 
+def page_path(path, ending):
+    out = Path.home() / ".cache" / "mdview"
+    out.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return out / f"{path.stem}-{hashlib.sha256(str(path).encode()).hexdigest()[:8]}{ending}"
+
+
 def build(path):
     marked = (Path(__file__).resolve().parent / "mdview_files" / "marked.umd.js").read_text(encoding="utf-8")
     text = json.dumps(path.read_text(encoding="utf-8", errors="replace")).replace("<", "\\u003c")
-    out = Path.home() / ".cache" / "mdview"
-    out.mkdir(parents=True, exist_ok=True, mode=0o700)
-    page = out / f"{path.stem}-{hashlib.sha256(str(path).encode()).hexdigest()[:8]}.html"
+    page = page_path(path, ".html")
     page.write_text(PAGE % {"nonce": secrets.token_urlsafe(16), "base": html.escape(path.parent.as_uri() + "/"),
                             "title": html.escape(path.name), "marked": marked, "text": text}, encoding="utf-8")
     return page
@@ -126,17 +131,23 @@ def draw_tables(text, room):
     return "\n".join(out) + "\n"
 
 
-def in_terminal(path):
+def in_terminal(path, vi=False):
     width = shutil.get_terminal_size().columns
     text = draw_tables(path.read_text(encoding="utf-8", errors="replace"), width - 6)   # glow indents code by 4
     glow = shutil.which("glow", path=os.environ.get("PATH", "") + ":/opt/homebrew/bin:/usr/local/bin:/snap/bin")
     if glow:
         # glow drops its colours when its output is not a terminal, unless told otherwise
-        style = os.environ.get("GLAMOUR_STYLE", "dark") if sys.stdout.isatty() else "notty"
+        style = os.environ.get("GLAMOUR_STYLE", "dark") if sys.stdout.isatty() and not vi else "notty"
+        # and it asks the terminal about its colours, which gets in the way of less and vi: hence its own session
         done = subprocess.run([glow, "-s", style, "-w", str(width), "-"], input=text.encode(), stdout=subprocess.PIPE,
+                              start_new_session=True,
                               env={**os.environ, "CLICOLOR_FORCE": "1"})
         if done.returncode == 0:
             text = done.stdout.decode("utf-8", "replace")
+    if vi:
+        page = page_path(path, ".txt")
+        page.write_text("\n".join(x.rstrip() for x in text.splitlines()) + "\n", encoding="utf-8")
+        return subprocess.run(["vi", "-R", str(page)]).returncode
     if sys.stdout.isatty() and shutil.which("less"):
         return subprocess.run(["less", "-R"], input=text.encode(), env={**os.environ, "LESSCHARSET": "utf-8"}).returncode
     sys.stdout.buffer.write(text.encode())
@@ -147,8 +158,10 @@ def main():
     args = sys.argv[1:]
     screen = sys.platform == "darwin" or os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
     terminal = bool(os.environ.get("SSH_CONNECTION")) or not screen
-    if args and args[0] in ("-t", "-b"):
-        terminal = args.pop(0) == "-t"
+    vi = False
+    if args and args[0] in ("-t", "-b", "-v"):
+        vi = args[0] == "-v"
+        terminal = args.pop(0) != "-b"
     if not args or args[0] in ("-h", "--help"):
         print(__doc__.strip())
         return 0 if args else 2
@@ -160,7 +173,7 @@ def main():
             bad = 1
             continue
         if terminal:
-            bad |= in_terminal(path) != 0
+            bad |= in_terminal(path, vi) != 0
         else:
             bad |= subprocess.run(["open" if sys.platform == "darwin" else "xdg-open", str(build(path))]).returncode != 0
     return int(bad)
