@@ -28,6 +28,7 @@ import re
 import subprocess
 import sys
 import threading
+import webbrowser
 from datetime import datetime
 
 import requests
@@ -368,6 +369,13 @@ def run_gui(args):
 
     img_label = tk.Label(root, width=IMG_W, height=IMG_H, bg="black")
     img_label.pack()
+
+    def open_in_browser(_event=None):
+        """Left-click the photo: open it in Immich in the browser (read-only; no draft or save is touched)."""
+        if st["cur"]:
+            webbrowser.open(f"{BASE[:-4]}/photos/{st['cur']}")
+
+    img_label.bind("<Button-1>", open_in_browser)
     info = ttk.Label(root, text="", justify="left", wraplength=IMG_W, font=("Courier", 11))
     info.pack(fill="x", padx=6, pady=2)
     text = tk.Text(root, height=3, width=60, wrap="word", font=("Helvetica", 20), undo=True,
