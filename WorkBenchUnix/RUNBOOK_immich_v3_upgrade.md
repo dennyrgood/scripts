@@ -28,14 +28,16 @@ loses everything done after the backup. That includes phones (auto-backup), fami
 
 ## Which Immich is which
 
-As of 2026-12-24, after wbu and cwhu were upgraded. "ivt" is the test clone, `immich-v3-test`.
+As of 2026-12-24, after wbu and cwhu were upgraded. "pv3" is `pre-v3-clone` in VirtualBox on cwh: the former test clone
+`immich-v3-test`, put back to its `clean v2.7.5` snapshot. It is normally switched off, and can be deleted after about a
+week of trouble-free v3 (around 2026-12-31).
 
 ```
 ┌─────────────┬─────────────────────┬───────────────────┬────────────────────┐
-│             │ wbu                 │ cwhu              │ ivt                │
-│             │ REAL, LIVE          │ warm backup       │ test clone         │
+│             │ wbu                 │ cwhu              │ pv3                │
+│             │ REAL, LIVE          │ warm backup       │ v2.7.5, kept OFF   │
 ├─────────────┼─────────────────────┼───────────────────┼────────────────────┤
-│ Version     │ v3.4.3              │ v3.4.3            │ v3.4.3             │
+│ Version     │ v3.4.3              │ v3.4.3            │ v2.7.5             │
 ├─────────────┼─────────────────────┼───────────────────┼────────────────────┤
 │ Runs on     │ wbu itself          │ VM on cwh         │ VM on cwh          │
 ├─────────────┼─────────────────────┼───────────────────┼────────────────────┤
@@ -45,27 +47,27 @@ As of 2026-12-24, after wbu and cwhu were upgraded. "ivt" is the test clone, `im
 │ Public      │ yes, see below      │ none              │ none               │
 │ address     │                     │                   │                    │
 ├─────────────┼─────────────────────┼───────────────────┼────────────────────┤
-│ Phone app   │ same as web page    │ same as web page  │ same as web page   │
-│             │ or public address   │                   │                    │
+│ Phone app   │ same as web page    │ same as web page  │ no, the 4.0.1 app  │
+│             │ or public address   │                   │ needs v3           │
 ├─────────────┼─────────────────────┼───────────────────┼────────────────────┤
 │ Login       │ the usual one       │ the same          │ the same           │
 ├─────────────┼─────────────────────┼───────────────────┼────────────────────┤
-│ Tagger      │ tag.immich          │ -                 │ tag-v3             │
+│ Tagger      │ tag.immich          │ -                 │ -                  │
 │ (on fd)     │                     │                   │                    │
 ├─────────────┼─────────────────────┼───────────────────┼────────────────────┤
-│ Album       │ fd.ldmathes.cc:5046 │ -                 │ build-v3, then     │
-│ builder     │                     │                   │ 127.0.0.1:5047     │
+│ Album       │ fd.ldmathes.cc:5046 │ -                 │ -                  │
+│ builder     │                     │                   │                    │
 ├─────────────┼─────────────────────┼───────────────────┼────────────────────┤
-│ Photo       │ fd.ldmathes.cc:5045 │ -                 │ search-v3, then    │
-│ search      │                     │                   │ 127.0.0.1:5048     │
+│ Photo       │ fd.ldmathes.cc:5045 │ -                 │ -                  │
+│ search      │                     │                   │                    │
 ├─────────────┼─────────────────────┼───────────────────┼────────────────────┤
-│ New photos  │ made here           │ copied from wbu   │ none since the     │
-│ and edits   │                     │ at 04:00          │ clone was made     │
+│ New photos  │ made here           │ copied from wbu   │ none, photos as of │
+│ and edits   │                     │ at 04:00          │ 2026-12-23 04:00   │
 ├─────────────┼─────────────────────┼───────────────────┼────────────────────┤
-│ If you      │ IT'S REAL           │ lost at the next  │ only the test      │
-│ change it   │                     │ 04:00 copy        │ copy changes       │
+│ If you      │ IT'S REAL           │ lost at the next  │ only this copy     │
+│ change it   │                     │ 04:00 copy        │ changes            │
 ├─────────────┼─────────────────────┼───────────────────┼────────────────────┤
-│ SSH         │ wbu                 │ cwhu              │ ivt (on fd)        │
+│ SSH         │ wbu                 │ cwhu              │ pv3 (on fd)        │
 └─────────────┴─────────────────────┴───────────────────┴────────────────────┘
 ```
 
@@ -74,23 +76,17 @@ To copy and paste:
     wbu web page     http://workbenchunix:2283
     wbu public       https://workbenchunix.tailb73767.ts.net
     cwhu web page    http://chatworkhorseunix:2283
-    ivt web page     http://chatworkhorse:2284
+    pv3 web page     http://chatworkhorse:2284
 
     Album builder    http://fd.ldmathes.cc:5046
     Photo search     http://fd.ldmathes.cc:5045
 
-Test tools for ivt, started on fd (Ctrl-C stops the last two):
-
-    ~/immich-v3-test-tagger/tag-v3
-    ~/immich-v3-test-builder/build-v3
-    ~/immich-v3-test-search/search-v3
-
-SSH to ivt. On fd, `ivt` is an alias for the first line; on wbu use the second:
+SSH to pv3, when it is running. On fd, `pv3` is an alias for the first line; on wbu use the second:
 
     ssh -p 2222 dhm@chatworkhorse
     ssh -p 2222 -i ~/.ssh/id_ed25519_cwhu dhm@chatworkhorse
 
-Easy to mix up: `chatworkhorseunix:2283` is the warm backup, `chatworkhorse:2284` is the test clone.
+Easy to mix up: `chatworkhorseunix:2283` is the warm backup, `chatworkhorse:2284` is the old v2.7.5 copy.
 
 ---
 
@@ -341,4 +337,5 @@ ask Claude to restore from it. Don't try things on the only copy; FleetNAS has a
 - The clone test gave: identical counts, 34 seconds until healthy, all scripts working. The GPU version and phone app were not part of it.
 - v3.4.3 needs no change to `docker-compose.yml`, and uses the same database image as v2.7.5.
 - About 20 old one-off scripts (such as `create_albums_2024.py`, `japan_html8.py`) will not work on v3.
-- Leave the clone `immich-v3-test` in VirtualBox until v3 has run well for a week.
+- Leave `pre-v3-clone` (was `immich-v3-test`) in VirtualBox, switched off, until v3 has run well for a week. Then delete it
+  with all its files (about 290 GB) and remove the `pv3` alias on fd.
