@@ -454,35 +454,52 @@ def _git_frame():
 
 # --- Browser view of the two e-ink screens (read-only pictures + the git buttons) ---
 VIEW_FILES = {"/view/hosts.png": ("epaper", "hosts.png"), "/view/git.png": ("gitpanel", "panel.png")}
-VIEW_PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+VIEW_TEMPLATE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Fleet screens</title>
 <style>body{font:15px -apple-system,sans-serif;background:#222;color:#eee;margin:12px}
 .row{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.box{flex:1 1 560px;max-width:900px}
 img{width:100%;image-rendering:pixelated;background:#fff;border:1px solid #666}
 .age{margin:4px 0 8px}.stale{color:#ff6b6b;font-weight:bold}button{font-size:16px;padding:6px 14px;margin-right:8px}</style>
-<div style="margin-bottom:8px"><a href="/frame/" style="color:#9cf">Photo frame</a></div>
-<div class=row>
-<div class=box><div>Host sheet</div><img id=h><div class=age id=ha></div></div>
-<div class=box><div>Git panel</div><img id=g><div class=age id=ga></div>
-<button onclick="send('pull')">Pull the fleet</button><button onclick="send('check')">Check now</button>
-<span id=msg></span></div></div>
+__BODY__
 <script>
 function ago(s){return s<90?Math.round(s)+' s':s<5400?Math.round(s/60)+' min':(s/3600).toFixed(1)+' h'}
 async function refresh(){
   try{const j=await (await fetch('/view/status.json',{cache:'no-store'})).json();
   for(const [k,id,img] of [['hosts','ha','h'],['git','ga','g']]){
     const o=j[k];const e=document.getElementById(id);
+    if(!e)continue;
     if(o.picture_age===null){e.textContent='no picture yet';e.className='age stale';continue}
     e.textContent='picture '+ago(o.picture_age)+' old'+(o.checked?' | last check '+o.checked:'')+(o.alive_age>1800?' | LOOP STOPPED '+ago(o.alive_age)+' ago':'');
     e.className='age'+(o.alive_age>1800?' stale':'');
     const el=document.getElementById(img),u='/view/'+k+'.png?v='+o.picture_mtime;
     if(!el.src.endsWith(u))el.src=u}
-  }catch(e){document.getElementById('msg').textContent='no contact with FleetDev'}}
+    document.getElementById('err').textContent=''
+  }catch(e){document.getElementById('err').textContent='no contact with FleetDev'}}
 async function send(w){const m=document.getElementById('msg');
   try{const r=await fetch('/git/'+w,{method:'POST'});m.textContent=r.ok?w+' requested, screen updates in a few minutes':'failed '+r.status}
   catch(e){m.textContent='no contact with FleetDev'}}
 refresh();setInterval(refresh,30000)
 </script>"""
+
+_HOSTS_BOX = """<div class=box><div>Host sheet</div><img id=h><div class=age id=ha></div></div>"""
+_GIT_BOX = """<div class=box><div>Git panel</div><img id=g><div class=age id=ga></div>
+<button onclick="send('pull')">Pull the fleet</button><button onclick="send('check')">Check now</button>
+<span id=msg></span></div>"""
+
+
+def _view_page(title, *boxes):
+    links = (("/", "Both"), ("/hosts", "Hosts"), ("/git", "Git"), ("/frame/", "Photo frame"))
+    nav = " | ".join(f'<a href="{url}" style="color:#9cf">{name}</a>' for url, name in links)
+    body = (f'<div style="margin-bottom:8px">{nav} <span id=err class=stale></span></div>\n'
+            '<div class=row>\n' + "\n".join(boxes) + "</div>")
+    return VIEW_TEMPLATE.replace("<title>Fleet screens", "<title>" + title).replace("__BODY__", body)
+
+
+_BOTH = _view_page("Fleet screens", _HOSTS_BOX, _GIT_BOX)
+_HOSTS = _view_page("Host sheet", _HOSTS_BOX)
+_GIT = _view_page("Git panel", _GIT_BOX)
+VIEW_PAGES = {"/": _BOTH, "/view": _BOTH, "/view/": _BOTH,
+              "/hosts": _HOSTS, "/hosts/": _HOSTS, "/git": _GIT, "/git/": _GIT}
 
 
 def _view_status():
@@ -519,8 +536,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         route = urlsplit(self.path).path
-        if route in ("/", "/view", "/view/"):
-            self._send(200, VIEW_PAGE.encode(), "text/html; charset=utf-8")
+        if route in VIEW_PAGES:
+            self._send(200, VIEW_PAGES[route].encode(), "text/html; charset=utf-8")
             return
         if route == "/view/status.json":
             self._send(200, _view_status(), "application/json", {"Cache-Control": "no-store"})
