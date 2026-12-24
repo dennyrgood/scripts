@@ -55,6 +55,7 @@ ALL_AGENTS="$(cd "$HERE" && ls com.dennis.*.plist | sed 's/\.plist$//' | tr '\n'
 # nightly summary, health monitor: Mac mini only) and not comfy-fleet-scan. Before this, mb got ALL_AGENTS.
 # money-copy-off (2026-10-19 04:23 UTC): nightly copy of ~/MoneyData to FleetDev (FleetDev passes it on to FleetNAS). mb only, not in
 # MONEY_AGENTS: FleetDev must not copy to itself once money moves there (money PLAN M9).
+# 2026-12-24 23:36 UTC: the copy-off/take-copies pair is now chosen by role (standby line), below the case statement.
 # 2026-10-21 09:59 UTC: mb-health-monitor, mb-nightly-summary and fleet-digest added. They were loaded on mb but in no list, so
 # a rebuilt mb wouldn't have got them back from this script.
 MB_AGENTS="com.dennis.search-adv-web com.dennis.search-shows-web com.dennis.travel-http com.dennis.comfy-fleet-http $FLEET_ONLY com.dennis.tmdb-explorer $MONEY_AGENTS com.dennis.money-copy-off com.dennis.mb-health-monitor com.dennis.mb-nightly-summary com.dennis.fleet-digest"
@@ -112,6 +113,29 @@ case "$HOST" in
         fi
         ;;
 esac
+
+# money's copy jobs follow the Mac's role, not its name (2026-12-24 23:36 UTC, money PLAN M9 item 2): the primary
+# (standby = false in ~/repos/money/config.toml) gets money-copy-off, the standby gets money-take-copies. Each
+# refuses in the wrong role, so after cutover the old fixed lists would leave mb without a nightly copy. The job
+# that doesn't fit is booted out and its plist removed from ~/Library/LaunchAgents.
+MONEY_CONFIG="$HOME/repos/money/config.toml"
+MONEY_DROP=""
+if [[ " $LABELS " == *" com.dennis.money-web "* && -f "$MONEY_CONFIG" ]]; then
+    LABELS="$(echo " $LABELS " | sed 's/ com\.dennis\.money-copy-off / /; s/ com\.dennis\.money-take-copies / /')"
+    if grep -qE '^[[:space:]]*standby[[:space:]]*=[[:space:]]*true' "$MONEY_CONFIG"; then
+        LABELS="$LABELS com.dennis.money-take-copies"; MONEY_DROP="com.dennis.money-copy-off"
+        echo "money: standby here, so take-copies (not copy-off)"
+    else
+        LABELS="$LABELS com.dennis.money-copy-off"; MONEY_DROP="com.dennis.money-take-copies"
+        echo "money: primary here, so copy-off (not take-copies)"
+    fi
+fi
+if [[ -n "$MONEY_DROP" && "${1:-}" != "--uninstall" ]]; then
+    if launchctl bootout "$DOMAIN/$MONEY_DROP" 2>/dev/null || [[ -f "$DEST/$MONEY_DROP.plist" ]]; then
+        rm -f "$DEST/$MONEY_DROP.plist"
+        echo "removed   $MONEY_DROP (wrong role for this Mac)"
+    fi
+fi
 
 mkdir -p "$DEST"
 
