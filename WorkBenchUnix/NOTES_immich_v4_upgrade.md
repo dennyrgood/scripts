@@ -104,6 +104,7 @@ Graphics card: test search, a face and a photo, and look at `nvidia-smi`. On v3.
 ## Still open from v3
 
 - [ ] 25 Dec: the first nightly copy of a v3 database to cwhu
-- [ ] Remove the v2 images from cwhu, then from wbu after about a week (runbook E4)
+- [ ] Remove the v2 images from cwhu (wbu: done 24 Dec, because the disk passed 85%)
 - [ ] Delete `pre-v3-clone` and the `pv3` alias, around 31 Dec
-- [ ] The pre-upgrade backup, 3.2 GB on wbu and FleetNAS: keep until v3 is beyond doubt
+- [ ] The pre-upgrade backup, 3.2 GB on wbu and FleetNAS: **keep until 23 Jan 2027 at least.** Its `undo-data.tar.zst` now has the
+      only copy of the undo data from the December photo cleanups (`~/sideways_review` was deleted 24 Dec)
