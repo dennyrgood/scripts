@@ -45,7 +45,8 @@ sp = os.path.join(C, "assets.json")
 if refresh or not os.path.exists(sp):
     assets, page = [], 1
     while page:
-        r = post("/search/metadata", {"withExif": True, "withArchived": True, "size": 1000, "page": page, "order": "asc"})
+        # visibility: Immich 3 and later also return the hidden video halves of live photos if this is left out
+        r = post("/search/metadata", {"withExif": True, "visibility": "timeline", "size": 1000, "page": page, "order": "asc"})
         items = r["assets"]["items"]
         for x in items:
             e = x.get("exifInfo") or {}

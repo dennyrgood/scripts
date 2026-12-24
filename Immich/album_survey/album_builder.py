@@ -101,7 +101,8 @@ def bounds(frm, to):
 
 
 def fetch_assets(frm, to):
-    body = {'size': 1000, 'withExif': True, 'withArchived': True, 'order': 'asc', **bounds(frm, to)}
+    # visibility: Immich 3 and later also return the hidden video halves of live photos if this is left out
+    body = {'size': 1000, 'withExif': True, 'visibility': 'timeline', 'order': 'asc', **bounds(frm, to)}
     out, page, trunc = [], 1, False
     while True:
         body['page'] = page
@@ -174,7 +175,7 @@ def remove(name, ids):
 def search(q, frm, to):
     ids = []
     for page in range(1, 6):
-        r = call('POST', '/api/search/smart', {'query': q, 'size': 100, 'page': page, **bounds(frm, to)})['assets']
+        r = call('POST', '/api/search/smart', {'query': q, 'visibility': 'timeline', 'size': 100, 'page': page, **bounds(frm, to)})['assets']
         ids += [i['id'] for i in r['items']]
         if not r.get('nextPage'):
             break

@@ -127,7 +127,7 @@ def find_candidates():
     for term in SEARCH_TERMS:
         page = 1
         while page:
-            r = v.S.post(f"{v.BASE}/search/metadata", json={"description": term, "withExif": True, "size": 500,
+            r = v.S.post(f"{v.BASE}/search/metadata", json={"description": term, "visibility": "timeline", "withExif": True, "size": 500,
                                                            "page": page}, timeout=60)
             r.raise_for_status()
             a = r.json()["assets"]
