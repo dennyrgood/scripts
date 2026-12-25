@@ -9,12 +9,12 @@ at every login, restart automatically if they crash, and log to files.
 
 | Label | What it runs | Port | Log |
 |---|---|---|---|
-| `com.dennis.search-adv-web` | search_adv web GUI (`search_adv/.venv` python, `search_adv_web.py`) | 5025 | `~/Library/Logs/search_adv_web.log` |
-| `com.dennis.search-shows-web` | search_shows web GUI — cast/actor/show-info via TVmaze/TMDB/OMDb (`search_shows/.venv` python, `search_shows_web.py`) | 5020 | `~/Library/Logs/search_shows_web.log` |
-| `com.dennis.travel-http` | `python3 -m http.server` in `~/repos/dennyrgood.github.io/travel` | 5030 | `~/Library/Logs/travel_http.log` |
-| `com.dennis.comfy-fleet-http` | `python3 -m http.server` (bound `0.0.0.0` — LAN + Tailscale, not public internet) in `comfy-reports/fleet-output` — ComfyUI fleet reports/explorer | 5050 | `~/Library/Logs/comfy_fleet_http.log` |
+| `com.dennis.search-adv-web` | **Retired 2026-12-25 on every box** (plist kept here; unloaded copies in `~/Library/LaunchAgents-disabled/` on mb and FleetDev). search_adv web GUI (`search_adv/.venv` python, `search_adv_web.py`) | 5025 | `~/Library/Logs/search_adv_web.log` |
+| `com.dennis.search-shows-web` | **Retired 2026-12-25 on every box**, same as search-adv-web. search_shows web GUI — cast/actor/show-info via TVmaze/TMDB/OMDb (`search_shows/.venv` python, `search_shows_web.py`) | 5020 | `~/Library/Logs/search_shows_web.log` |
+| `com.dennis.travel-http` | `python3 -m http.server` in `~/repos/dennyrgood.github.io/travel`. FleetDev only since 2026-12-25 (retired on mb and mb2). | 5030 | `~/Library/Logs/travel_http.log` |
+| `com.dennis.comfy-fleet-http` | `python3 -m http.server` (bound `0.0.0.0` — LAN + Tailscale, not public internet) in `comfy-reports/fleet-output` — ComfyUI fleet reports/explorer. FleetDev only since 2026-12-25 (retired on mb). | 5050 | `~/Library/Logs/comfy_fleet_http.log` |
 | `com.dennis.comfy-fleet-scan` | `comfyui/scheduled_scan.sh` — daily 5am: SSH-scans ImageBeast/ChatWorkhorse/TravelBeast, refreshes `fleet_report_latest.html`/`fleet_explorer_latest.html`, prunes old runs (keep last 3) | — | `~/Library/Logs/comfy_fleet_scan.log` |
-| `com.dennis.tmdb-explorer` | TMDB explorer web GUI — raw TMDB lookup/browse (`tmdb_explorer/.venv` python, `tmdb_explorer.py`). Runs on both mb (the canonical/live instance at `mb.ldmathes.cc:5035`) and mmm (independent second instance, added 2026-08-11) — different hosts, same plist and port, no conflict. | 5035 | `~/Library/Logs/tmdb_explorer.log` |
+| `com.dennis.tmdb-explorer` | TMDB explorer web GUI — raw TMDB lookup/browse (`tmdb_explorer/.venv` python, `tmdb_explorer.py`). Runs on FleetDev and mmm (mmm's instance added 2026-08-11) — different hosts, same plist and port, no conflict. Retired on mb 2026-12-25. | 5035 | `~/Library/Logs/tmdb_explorer.log` |
 | `com.dennis.heartbeat-writer` | `Status/onedrive_heartbeat_writer_all_macs.py` (fleet heartbeat → local `~/fleet_monitor`) | — | `~/Library/Logs/heartbeat_writer.log` |
 | `com.dennis.fleet-metrics-server` | `Status/fleet_metrics_server.py` (serves `~/fleet_monitor` to the checker over Tailscale) | 9100 | `~/Library/Logs/fleet_metrics_server.log` |
 | `com.dennis.mmm-plex-backup` | `MathesMacMini/backup_plex_to_fleetnas.sh` — daily 4am rsync mirror, Mac Mini Plex library → FleetNAS | — | `~/Library/Logs/mmm_plex_backup.log` (script's own detailed log: `~/.cache/fleetnas-sync/plex_*.log`) |
@@ -47,14 +47,15 @@ grant), see `MIGRATION.md`.
 
 `install.sh` is host-aware — it looks at `scutil --get ComputerName` and
 only installs the agents that machine should run: mb (`denniss-macbook-air`,
-primary) gets its GUIs, the fleet agents, `tmdb-explorer` and the money agents, but not
-the `mmm-*` agents or `comfy-fleet-scan` (changed 2026-10-15 06:21 UTC; before that it got everything); mb2 (`denniss-2nd-macbook-air`) is fleet-only
+primary) gets the fleet agents and the money agents, but not
+the `mmm-*` agents or `comfy-fleet-scan` (changed 2026-10-15 06:21 UTC; before that it got everything;
+since 2026-12-25 no GUIs either: search-*, travel-http, comfy-fleet-http and tmdb-explorer were retired on mb); mb2 (`denniss-2nd-macbook-air`) is fleet-only
 (`heartbeat-writer` + `fleet-metrics-server` — no Ollama, no
 search_adv/search_shows/travel/tmdb GUIs); mmm (`mathes-mac-mini`) gets
 those two plus its own three Plex/Syncthing agents (`mmm-plex-backup`,
 `mmm-nightly-summary`, `mmm-health-monitor`) plus `tmdb-explorer` (added
 2026-08-11 — a second, independent instance for browsing directly on that
-box). FleetDev (`fleetdev`) gets what is loaded there: the GUIs, `comfy-fleet-http`/`-scan`,
+box). FleetDev (`fleetdev`) gets what is loaded there: `travel-http` (search-* retired 2026-12-25), `comfy-fleet-http`/`-scan`,
 the fleet agents, `tmdb-explorer`, its own health monitor and nightly summary, `fleet-digest`
 and the money agents, plus `gitpanel` (added 2026-12-08), `wall-server` and `wall-epaper-hosts` (added 2026-12-02; create `wall-image/venv` with
 Pillow first). Since 2026-10-21 09:59 UTC, mb's list also has its health monitor, nightly summary and
@@ -82,19 +83,19 @@ label to the right host's list in `install.sh`, and re-run.
 
 ```bash
 # restart after a code change (replaces the old Ctrl-C / rerun cycle)
-launchctl kickstart -k gui/$UID/com.dennis.search-shows-web
+launchctl kickstart -k gui/$UID/com.dennis.tmdb-explorer
 
 # stop until next login / reinstall
-launchctl bootout gui/$UID/com.dennis.search-shows-web
+launchctl bootout gui/$UID/com.dennis.tmdb-explorer
 
 # is it running?  (columns: PID, last-exit-status, label — 0 = last exit was clean)
 launchctl list | grep com.dennis
 
 # full detail: state, last run, next scheduled, plist path
-launchctl print gui/$UID/com.dennis.search-shows-web
+launchctl print gui/$UID/com.dennis.tmdb-explorer
 
 # watch a log
-tail -f ~/Library/Logs/search_shows_web.log
+tail -f ~/Library/Logs/tmdb_explorer.log
 ```
 
 (`$UID` is a zsh/bash builtin that expands to the current user's uid —
@@ -109,8 +110,8 @@ immediately (e.g. before double-checking health), bootout + bootstrap instead
 of kickstart:
 
 ```bash
-launchctl bootout gui/$UID/com.dennis.search-shows-web
-launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.dennis.search-shows-web.plist
+launchctl bootout gui/$UID/com.dennis.tmdb-explorer
+launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.dennis.tmdb-explorer.plist
 ```
 
 ## Ollama (not an agent here)

@@ -76,9 +76,10 @@ default that should be tried first on each new machine.
    pkill -f onedrive_heartbeat_writer_all_macs.py
    ```
 
-3. **Install the agent.** `./install.sh` installs *every* plist in the
-   dir — on a Mac that shouldn't run the search_adv GUI (5025) or the
-   travel server (5030), install just the heartbeat plist by hand:
+3. **Install the agent.** (Written when `./install.sh` installed *every* plist
+   in the dir. It has been host-aware since 2026-10-15 and only installs
+   what's in that machine's list, and the search_adv GUI (5025) is retired
+   since 2026-12-25. Installing just the heartbeat plist by hand still works:)
 
    ```bash
    cp ~/repos/scripts/launchagents/com.dennis.heartbeat-writer.plist ~/Library/LaunchAgents/
@@ -135,5 +136,7 @@ then uncomment the `.zshrc` block.
 - A macOS update that replaces `/usr/bin/python3` (Xcode CLT stub) can
   invalidate the FDA grant; if heartbeats go stale after an OS update,
   re-check Full Disk Access first.
-- Don't run `install.sh` blindly on the travel/secondary Macs — it would
-  also start the search_adv web GUI and travel HTTP server there.
+- `install.sh` is host-aware (2026-10-15) and aborts on an unknown host; add
+  the host to its `case` statement first. (This used to warn that it would start
+  the search_adv GUI and travel HTTP server everywhere; search_adv is retired and
+  travel-http is FleetDev only since 2026-12-25.)

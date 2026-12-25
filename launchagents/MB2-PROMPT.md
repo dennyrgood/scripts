@@ -45,6 +45,8 @@ first). Key points:
 - Install ONLY `com.dennis.heartbeat-writer.plist` by hand — do NOT run
   `./install.sh`, which would also start the search_adv GUI (5025) and
   travel HTTP (5030) servers that belong on the other Mac only.
+  (2026-12-25 note: historical. install.sh is now host-aware and gives mb2 only
+  the fleet agents; search_adv is retired, and travel-http runs on FleetDev only.)
 - The step that bites: grant Full Disk Access to `/usr/bin/python3`
   (System Settings → Privacy & Security), else every OneDrive write fails
   with `Operation not permitted` while the agent looks "running".

@@ -70,6 +70,12 @@ missed as a result — the divergence is a destination decision, not a gap:
 
 ## 2. LaunchAgent services (currently on this laptop)
 
+> **Status 2026-12-25:** done for these. search-adv-web and search-shows-web are
+> retired fleet-wide. travel-http, comfy-fleet-http and tmdb-explorer now run on
+> FleetDev (the Mac Mini target) and were decommissioned on mb; travel-http also
+> came off mb2. heartbeat-writer runs per box. Still on the laptop: money's
+> primary role, to be switched to FleetDev later. The table below is the original plan.
+
 Current agents, per `scripts/launchagents/README.md`:
 
 | Label | What it runs | Port |
