@@ -13,6 +13,10 @@
 # via exiftool. NEVER modifies immich originals — only writes into copies
 # under the given output paths.
 #
+# Dates: the camera's own time in the file is KEPT when Immich's is within a day
+# of it (Immich often shows it shifted to another time zone). Immich's date is
+# used when the file has none, or differs by a day or more (a deliberate fix).
+#
 # Immich does not change originals: a date, location or rotation fixed in Immich
 # lives only in its database and XMP sidecars. So each copy also gets those
 # written INTO the file (only where the file disagrees), and its filesystem
@@ -330,8 +334,27 @@ def file_instant(info: dict) -> datetime | None:
     return None
 
 
+def camera_time(asset: dict, info: dict, ext: str) -> datetime | None:
+    """The file's own wall-clock time, if it is the one to keep: present and
+    within a day of Immich's. None means use Immich's date. Not for videos,
+    whose dates are UTC and are compared as instants."""
+    if ext in VIDEO_EXTS:
+        return None
+    local = immich_times(asset)[0]
+    for key in ("EXIF:DateTimeOriginal", "XMP:DateTimeOriginal", "EXIF:CreateDate"):
+        try:
+            have = datetime.strptime(str(info.get(key, ""))[:19], "%Y:%m:%d %H:%M:%S")
+        except ValueError:
+            continue
+        return have if abs(local - have) < timedelta(days=1) else None
+    return None
+
+
 def date_tags(asset: dict, info: dict, ext: str) -> list[str]:
     local, utc, offset = immich_times(asset)
+    kept = camera_time(asset, info, ext)
+    if kept:
+        local, offset = kept, ""
     stamp = local.strftime("%Y:%m:%d %H:%M:%S")
 
     if ext in VIDEO_EXTS:
@@ -433,13 +456,14 @@ def write_metadata(path: Path, description: str, keywords: list[str], fixes: lis
     return ok
 
 
-def set_file_date(path: Path, asset: dict, logger: Logger, dry_run: bool):
+def set_file_date(path: Path, asset: dict, taken: datetime | None, logger: Logger, dry_run: bool):
     """Filesystem date = when the photo was taken, so sort-by-date works in
     plain file browsers. Done last: writing metadata resets it."""
     if dry_run:
         return
     try:
-        ts = parse_iso(asset["fileCreatedAt"]).timestamp()
+        # A kept camera time has no time zone: read it as this machine's local time.
+        ts = taken.timestamp() if taken else parse_iso(asset["fileCreatedAt"]).timestamp()
         os.utime(path, (ts, ts))
     except (OSError, ValueError, KeyError) as e:
         logger.error(f"Could not set file date on {path}: {e}")
@@ -456,9 +480,10 @@ def build_description(existing: str, people: list[str], albums: list[str]) -> st
     return "\n".join(parts)
 
 
-def make_dest_filename(asset: dict, src: Path) -> str:
+def make_dest_filename(asset: dict, src: Path, taken: datetime | None = None) -> str:
     date_str = (
-        asset.get("localDateTime", "")[:10]
+        (taken.strftime("%Y-%m-%d") if taken else "")
+        or asset.get("localDateTime", "")[:10]
         or asset.get("fileCreatedAt", "")[:10]
         or "0000-00-00"
     )
@@ -582,7 +607,8 @@ def resolve_dest(dst: Path, asset_id: str) -> Path:
 
 def publish_multi(asset: dict, people: list[str], albums: list[str], src: Path,
                    dest_filename: str, real_ext: str, desc: str, keywords: list[str],
-                   fixes: list[str], multi_root: Path, logger: Logger, dry_run: bool):
+                   fixes: list[str], multi_root: Path, logger: Logger, dry_run: bool,
+                   taken: datetime | None):
     targets = []
     for p in people:
         targets.append(multi_root / "People" / p / dest_filename)
@@ -597,14 +623,14 @@ def publish_multi(asset: dict, people: list[str], albums: list[str], src: Path,
         ok = safe_copy(src, dst, multi_root, logger, dry_run)
         if ok:
             metadata_ok = write_metadata(dst, desc, keywords, fixes, logger, dry_run)
-            set_file_date(dst, asset, logger, dry_run)
+            set_file_date(dst, asset, taken, logger, dry_run)
             if metadata_ok:
                 logger.log(f"{prefix}MULTI  {dst}  | keywords: {', '.join(keywords) if keywords else '(none)'}")
 
 
 def publish_flat(asset: dict, src: Path, dest_filename: str, real_ext: str, desc: str,
                   keywords: list[str], fixes: list[str], flat_root: Path, logger: Logger,
-                  dry_run: bool):
+                  dry_run: bool, taken: datetime | None):
     date_str = dest_filename[:4] if dest_filename[:4].isdigit() else "0000"
     dst = flat_root / "Archive" / date_str / dest_filename
     dst = resolve_dest(with_real_extension(dst, real_ext, logger), asset["id"])
@@ -612,7 +638,7 @@ def publish_flat(asset: dict, src: Path, dest_filename: str, real_ext: str, desc
     ok = safe_copy(src, dst, flat_root, logger, dry_run)
     if ok:
         metadata_ok = write_metadata(dst, desc, keywords, fixes, logger, dry_run)
-        set_file_date(dst, asset, logger, dry_run)
+        set_file_date(dst, asset, taken, logger, dry_run)
         if metadata_ok:
             logger.log(f"{prefix}FLAT   {dst}  | keywords: {', '.join(keywords) if keywords else '(none)'}")
 
@@ -621,7 +647,6 @@ def publish_asset(asset: dict, album_map: dict, multi_root: Path | None,
                    flat_root: Path | None, logger: Logger, dry_run: bool):
     aid = asset["id"]
     src = resolve_original_path(asset)
-    dest_filename = make_dest_filename(asset, src)
 
     base_people = immich_people(asset)
     people = resolve_people(asset)
@@ -634,17 +659,18 @@ def publish_asset(asset: dict, album_map: dict, multi_root: Path | None,
         if not base_people and not albums:
             STATS["left_unmatched"] += 1
         if len(STATS["examples"]) < 15:
-            STATS["examples"].append((dest_filename, extra))
+            STATS["examples"].append((asset.get("originalFileName") or src.name, extra))
 
     existing_desc = asset.get("exifInfo", {}).get("description") or ""
     desc = build_description(existing_desc, people, albums)
     keywords = people + albums
 
     # Read the source ONCE per asset, not once per fan-out target.
-    real_ext, fixes = "", []
+    real_ext, fixes, taken = "", [], None
     if not dry_run:
         info = read_file_info(src, logger)
         real_ext = str(info.get("File:FileTypeExtension") or src.suffix.lstrip(".")).lower()
+        taken = camera_time(asset, info, real_ext)
         if info and real_ext not in NOEMBED_EXTS:
             dates = date_tags(asset, info, real_ext)
             gps = gps_tags(asset, info, real_ext)
@@ -654,13 +680,16 @@ def publish_asset(asset: dict, album_map: dict, multi_root: Path | None,
             STATS["gps_added"] += bool(gps)
             STATS["rotated"] += bool(turn)
 
+    # The name carries the date, so it is chosen after the file has been read.
+    dest_filename = make_dest_filename(asset, src, taken)
+
     if multi_root is not None:
         publish_multi(asset, people, albums, src, dest_filename, real_ext, desc, keywords,
-                      fixes, multi_root, logger, dry_run)
+                      fixes, multi_root, logger, dry_run, taken)
 
     if flat_root is not None:
         publish_flat(asset, src, dest_filename, real_ext, desc, keywords,
-                     fixes, flat_root, logger, dry_run)
+                     fixes, flat_root, logger, dry_run, taken)
 
 
 # ---------- filtering ----------
