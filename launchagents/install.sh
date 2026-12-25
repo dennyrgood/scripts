@@ -58,7 +58,9 @@ ALL_AGENTS="$(cd "$HERE" && ls com.dennis.*.plist | sed 's/\.plist$//' | tr '\n'
 # 2026-12-24 23:36 UTC: the copy-off/take-copies pair is now chosen by role (standby line), below the case statement.
 # 2026-10-21 09:59 UTC: mb-health-monitor, mb-nightly-summary and fleet-digest added. They were loaded on mb but in no list, so
 # a rebuilt mb wouldn't have got them back from this script.
-MB_AGENTS="com.dennis.search-adv-web com.dennis.search-shows-web com.dennis.travel-http com.dennis.comfy-fleet-http $FLEET_ONLY com.dennis.tmdb-explorer $MONEY_AGENTS com.dennis.money-copy-off com.dennis.mb-health-monitor com.dennis.mb-nightly-summary com.dennis.fleet-digest"
+# 2026-12-25: search-adv-web, search-shows-web, travel-http, comfy-fleet-http and tmdb-explorer decommissioned on mb
+# (FleetDev serves travel/comfy/tmdb); search-* dropped from FleetDev too. mb2 no longer runs travel-http either.
+MB_AGENTS="$FLEET_ONLY $MONEY_AGENTS com.dennis.money-copy-off com.dennis.mb-health-monitor com.dennis.mb-nightly-summary com.dennis.fleet-digest"
 # FleetDev (2026-10-20 19:24 UTC): money only at first. money-take-copies: FleetDev is money's read-only standby until cutover (money PLAN M9 item 4);
 # it refuses once FleetDev is the primary, so it comes out at cutover. money-copy-to-nas: FleetDev's copy to FleetNAS.
 # notes-to-self (2026-10-24): FleetDev only -- it reads this Mac's Messages chat.db (see the README row for the FDA grant).
@@ -72,7 +74,7 @@ MB_AGENTS="com.dennis.search-adv-web com.dennis.search-shows-web com.dennis.trav
 # wall-frame13-sync (2026-12-08): FleetDev only -- photos for the 13.3" colour frame (wall-image/frame13_sync.py).
 # wall-frame13-battery (2026-12-10): FleetDev only -- daily battery mail for that frame (wall-image/frame13_battery.py).
 # wall-frame13-immich (2026-12-11): FleetDev only -- that frame's second library, the Immich favorites (wall-image/frame13_immich.py).
-FLEETDEV_AGENTS="com.dennis.wall-server com.dennis.wall-epaper-hosts com.dennis.wall-frame13-sync com.dennis.wall-frame13-battery com.dennis.wall-frame13-immich com.dennis.gitpanel com.dennis.fleetbar-live com.dennis.search-adv-web com.dennis.search-shows-web com.dennis.travel-http com.dennis.comfy-fleet-http com.dennis.comfy-fleet-scan $FLEET_ONLY com.dennis.tmdb-explorer com.dennis.fleetdev-health-monitor com.dennis.fleetdev-nightly-summary com.dennis.fleet-digest $MONEY_AGENTS com.dennis.money-take-copies com.dennis.money-copy-to-nas com.dennis.notes-to-self com.dennis.photo-search com.dennis.album-builder"
+FLEETDEV_AGENTS="com.dennis.wall-server com.dennis.wall-epaper-hosts com.dennis.wall-frame13-sync com.dennis.wall-frame13-battery com.dennis.wall-frame13-immich com.dennis.gitpanel com.dennis.fleetbar-live com.dennis.travel-http com.dennis.comfy-fleet-http com.dennis.comfy-fleet-scan $FLEET_ONLY com.dennis.tmdb-explorer com.dennis.fleetdev-health-monitor com.dennis.fleetdev-nightly-summary com.dennis.fleet-digest $MONEY_AGENTS com.dennis.money-take-copies com.dennis.money-copy-to-nas com.dennis.notes-to-self com.dennis.photo-search com.dennis.album-builder"
 # photo-search (2026-12-22): FleetDev only -- Immich photo search page (Immich/photo_search.py); needs Immich/venv and
 # ~/.config/immich/tools.key.
 # album-builder (2026-12-22): FleetDev only -- Immich album builder (Immich/album_survey/album_builder.py, port 5046); same needs.

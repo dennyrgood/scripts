@@ -14,7 +14,7 @@
 # Services covered here (all launchd KeepAlive, confirmed actually running 2026-08-30):
 #   fleet-metrics-server (9100, serves this box's own heartbeat/metrics files)
 #   heartbeat-writer    (writes those files — no HTTP endpoint of its own)
-#   travel-http         (5030, static file server for the travel site)
+#   (travel-http removed 2026-12-25 -- decommissioned here; fleetdev serves it)
 #
 # Run via launchd every 5 min (see com.dennis.mb2-health-monitor.plist). Alerts on
 # first detection and every 30 min while a condition persists; sends all-clear when
@@ -39,11 +39,9 @@ METRICS_SERVER_URL="http://127.0.0.1:9100/heartbeat_${HOST}.txt"
 HEARTBEAT_WRITER_PROC_PATTERN="onedrive_heartbeat_writer_all_macs.py"
 HEARTBEAT_FILE="$HOME/fleet_monitor/heartbeat_${HOST}.txt"
 HEARTBEAT_STALE_SECS=600   # writer heartbeats every 150s — 4x margin before alerting
-TRAVEL_HTTP_PROC_PATTERN="http.server 5030"
-TRAVEL_HTTP_URL="http://127.0.0.1:5030/"
 
 # --- Load state (defaults to zero/inactive if file absent) ---
-for svc in METRICS_SERVER HEARTBEAT_WRITER TRAVEL_HTTP; do
+for svc in METRICS_SERVER HEARTBEAT_WRITER; do
     eval "MISSING_${svc}_LAST_ALERT=0; MISSING_${svc}_ACTIVE=0; MISSING_${svc}_STREAK=0"
     eval "DOWN_${svc}_LAST_ALERT=0;    DOWN_${svc}_ACTIVE=0;    DOWN_${svc}_STREAK=0"
 done
@@ -108,7 +106,6 @@ check_service() {
 }
 check_service METRICS_SERVER "$METRICS_SERVER_PROC_PATTERN" "$METRICS_SERVER_URL"
 check_service HEARTBEAT_WRITER "$HEARTBEAT_WRITER_PROC_PATTERN" ""
-check_service TRAVEL_HTTP "$TRAVEL_HTTP_PROC_PATTERN" "$TRAVEL_HTTP_URL"
 
 # --- Check: heartbeat-writer freshness (only meaningful if the basic check above
 # didn't already find it missing) — same shape as mb/mmm's version: no HTTP endpoint
@@ -152,7 +149,7 @@ check_condition_streak() {
 ALERT_BODY=""
 CLEAR_BODY=""
 
-for svc in METRICS_SERVER HEARTBEAT_WRITER TRAVEL_HTTP; do
+for svc in METRICS_SERVER HEARTBEAT_WRITER; do
     # Missing (process not found)
     trig=${MISSING_TRIGGERED[$svc]}
     last=$(eval echo \$MISSING_${svc}_LAST_ALERT)
@@ -284,7 +281,7 @@ What to do:
 
 # --- Save state ---
 {
-    for svc in METRICS_SERVER HEARTBEAT_WRITER TRAVEL_HTTP; do
+    for svc in METRICS_SERVER HEARTBEAT_WRITER; do
         for k in MISSING_${svc}_LAST_ALERT MISSING_${svc}_ACTIVE MISSING_${svc}_STREAK \
                  DOWN_${svc}_LAST_ALERT DOWN_${svc}_ACTIVE DOWN_${svc}_STREAK; do
             echo "$k=$(eval echo \$$k)"

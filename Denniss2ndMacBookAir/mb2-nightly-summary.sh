@@ -73,7 +73,6 @@ if [ -f "$MONITOR_STATE" ]; then
     fi
     TLDR+="    metrics-server:    $(svc_status METRICS_SERVER)\n"
     TLDR+="    heartbeat-writer:  $(svc_status HEARTBEAT_WRITER)\n"
-    TLDR+="    travel-http:       $(svc_status TRAVEL_HTTP)\n"
 else
     TLDR+="  mb2-health-monitor: ⚠️ state file missing ($MONITOR_STATE)\n"
     OK=0; REASON="health monitor stale/missing"
