@@ -13,7 +13,7 @@ param([Parameter(Mandatory = $true)][string]$Base)
 if ($Base -notmatch 'fleet-configs') { Write-Error "-Base must be inside fleet-configs"; return }
 
 function Copy-Capture($Source, $SubDir, $Name) {
-    if (-not (Test-Path $Source)) { return }
+    if (-not (Test-Path $Source -PathType Leaf)) { return }
     $dir = Join-Path $Base $SubDir
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     try {
@@ -66,8 +66,11 @@ $python = @("C:\misc\Python313\python.exe", "D:\misc\Python313\python.exe") |
 if ($python) { Save-Lines (& $python -m pip freeze 2>$null) "." "requirements.txt" }
 
 # OpenWebUI launch scripts.
+# No Join-Path here: it fails on a missing drive, and Get-ChildItem with the resulting
+# empty path lists the CURRENT folder (that copied home-folder files on 2026-12-25).
 foreach ($root in "C:\OpenWebUI", "D:\OpenWebUI") {
-    Get-ChildItem (Join-Path $root "run_openwebui*.bat") -ErrorAction SilentlyContinue |
+    if (-not (Test-Path $root)) { continue }
+    Get-ChildItem "$root\run_openwebui*.bat" -File -ErrorAction SilentlyContinue |
         ForEach-Object { Copy-Capture $_.FullName "OpenWebUI" $_.Name }
 }
 
