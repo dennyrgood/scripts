@@ -205,6 +205,24 @@ def get_assets() -> list:
     return list(assets.values())
 
 
+# Which Immich photo each exported file came from, so a sync can recognise a
+# photo after its file has been rewritten. One list per output tree, written
+# beside it (export_flat.manifest.tsv), never inside it.
+MANIFEST = collections.defaultdict(list)   # output root -> [(relative path, asset id)]
+ASSET_NOTES = {}                           # asset id -> (date written, rotation tags)
+
+
+def write_manifests(output_paths: list[Path]):
+    for root in output_paths:
+        target = root.with_name(root.name + ".manifest.tsv")
+        tmp = target.with_name(target.name + ".tmp")
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write("path\tasset_id\ttaken\trotation\n")
+            for rel, aid in sorted(MANIFEST[root]):
+                fh.write("\t".join((rel, aid, *ASSET_NOTES[aid])) + "\n")
+        tmp.replace(target)
+
+
 def build_album_lookup(albums: dict) -> dict:
     mapping = {}
     for a in albums.values():
@@ -622,6 +640,7 @@ def publish_multi(asset: dict, people: list[str], albums: list[str], src: Path,
         prefix = "[DRY RUN] " if dry_run else ""
         ok = safe_copy(src, dst, multi_root, logger, dry_run)
         if ok:
+            MANIFEST[multi_root].append((str(dst.relative_to(multi_root)), asset["id"]))
             metadata_ok = write_metadata(dst, desc, keywords, fixes, logger, dry_run)
             set_file_date(dst, asset, taken, logger, dry_run)
             if metadata_ok:
@@ -637,6 +656,7 @@ def publish_flat(asset: dict, src: Path, dest_filename: str, real_ext: str, desc
     prefix = "[DRY RUN] " if dry_run else ""
     ok = safe_copy(src, dst, flat_root, logger, dry_run)
     if ok:
+        MANIFEST[flat_root].append((str(dst.relative_to(flat_root)), asset["id"]))
         metadata_ok = write_metadata(dst, desc, keywords, fixes, logger, dry_run)
         set_file_date(dst, asset, taken, logger, dry_run)
         if metadata_ok:
@@ -679,6 +699,9 @@ def publish_asset(asset: dict, album_map: dict, multi_root: Path | None,
             STATS["date_fixed"] += bool(dates)
             STATS["gps_added"] += bool(gps)
             STATS["rotated"] += bool(turn)
+
+    ASSET_NOTES[aid] = ((taken or immich_times(asset)[0]).strftime("%Y-%m-%d %H:%M:%S"),
+                        " ".join(t for t in fixes if "Orientation" in t or "Rotation" in t))
 
     # The name carries the date, so it is chosen after the file has been read.
     dest_filename = make_dest_filename(asset, src, taken)
@@ -766,6 +789,9 @@ def main():
                           logger, args.dry_run)
         except Exception as e:
             logger.error(f"Unhandled error on asset {asset.get('id', '?')}: {e}")
+
+    if not args.dry_run:
+        write_manifests(output_paths)
 
     logger.log(f"FIXES (queued): dates {STATS['date_fixed']}, locations {STATS['gps_added']}, "
                f"rotations {STATS['rotated']}")
