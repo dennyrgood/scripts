@@ -6,22 +6,18 @@
 # 07:00 on the 18th; push_exports_to_fleetnas.sh pushes the result at 07:00 on the 19th).
 # Emails the result (success or failure) via sudo msmtp, same account as the health monitor.
 #
-# Why wipe first: export_archive.py never overwrites. If a destination file
-# already exists, resolve_dest() writes a second copy named <stem>_<id6><ext>,
-# so re-running into a populated tree duplicates nearly every photo (~200 GB).
-# It also never deletes, so photos removed/untagged/renamed in Immich would
-# linger as orphans (export_audit.py, 2026-12-17: 3,082 in flat, 4,506+ in multi).
-# Emptying both trees first makes each run an exact copy of what's active in
-# Immich right now, and needs no extra disk space.
+# 2026-12-25: builds into export_flat.new / export_multi.new and swaps them in only
+# after export_check.py passes, so a failed run leaves the previous export (and its
+# marker) as it was. It used to empty the old export first. Each photo is written
+# once and hard-linked into its other folders, so both trees together need about
+# the size of export_flat (87 GB in 2026-12).
 #
-# Completion marker: $MARKER is deleted at the very start and only written back when
-# the export ran to the end AND export_flat holds >= MIN_PCT% of the assets it processed.
-# The FleetNAS push scripts refuse to run without it, so a half-built export can never
-# be mirrored (with --delete) over the good copy on FleetNAS. The marker lives OUTSIDE
-# the export trees so it is never itself pushed.
+# Completion marker: replaced at the swap, so it always describes the export that
+# is in place. The FleetNAS push scripts refuse to run without it. The marker and
+# the .manifest.json files live OUTSIDE the export trees so they are never pushed.
 #
-# Safety: checks Immich + the API key BEFORE deleting anything, and only ever
-# empties the two exact paths below (contents only, the dirs themselves stay).
+# Deletes only: leftover *.new folders of a failed run, and the previous export
+# once the new one is in place.
 
 set -euo pipefail
 
@@ -29,7 +25,8 @@ EXPORT_ROOT="/mnt/immich-data/immich"
 FLAT="$EXPORT_ROOT/export_flat"
 MULTI="$EXPORT_ROOT/export_multi"
 MARKER="$EXPORT_ROOT/.export_complete"
-MIN_PCT=98
+CHECK_SCRIPT="/home/dhm/repos/scripts/WorkBenchUnix/export_check.py"
+REPORT="/home/dhm/.cache/immich-export/check"
 KEY_FILE="/home/dhm/.config/immich/tools.key"
 IMMICH_URL="http://localhost:2283"
 EXPORT_SCRIPT="/home/dhm/repos/scripts/WorkBenchUnix/export_archive.py"
@@ -70,7 +67,6 @@ if ! flock -n 9; then
 fi
 
 trap send_mail EXIT
-rm -f "$MARKER"
 log "=== start ==="
 
 # 1. Preflight: Immich reachable and key can read albums. Nothing is touched if this fails.
@@ -86,47 +82,65 @@ if [ "$CODE" != "200" ]; then
 fi
 log "Immich API OK."
 
-# 2. Empty both export trees (contents only).
+# 2. Clear what a failed run left behind, and make sure there is room.
 for d in "$FLAT" "$MULTI"; do
-    if [ -d "$d" ]; then
-        log "emptying $d ($(find "$d" -type f | wc -l) files)"
-        find "$d" -mindepth 1 -delete
-    else
-        mkdir -p "$d"
+    if [ -d "$d.old" ]; then
+        log "ABORT: $d.old exists: an earlier swap did not finish. Look at it first; nothing was changed."
+        exit 1
     fi
+    if [ -d "$d.new" ]; then
+        log "removing unfinished $d.new"
+        rm -rf "$d.new"
+    fi
+    mkdir -p "$d.new"
 done
+NEED_KB=$(( $(du -sk /mnt/immich-data/immich/images/upload | cut -f1) * 11 / 10 ))
+FREE_KB=$(df -k --output=avail "$EXPORT_ROOT" | tail -1)
+if [ "$FREE_KB" -lt "$NEED_KB" ]; then
+    log "ABORT: $((FREE_KB / 1048576)) GB free, about $((NEED_KB / 1048576)) GB needed. The previous export is untouched."
+    exit 1
+fi
 
-# 3. Rebuild. export_archive.py prints only its one-line summary to stdout:
-#    "Done. N assets processed. ... E errors -> <errfile>."
+# 3. Build. export_archive.py prints "Done. N assets processed. ... E errors -> <errfile>."
 log "running export_archive.py"
 set +e
-SUMMARY="$("$EXPORT_SCRIPT" --multi-output "$MULTI" --flat-output "$FLAT" 2>&1)"
+SUMMARY="$("$EXPORT_SCRIPT" --multi-output "$MULTI.new" --flat-output "$FLAT.new" 2>&1)"
 RC=$?
 set -e
 log "export_archive.py exited $RC: $SUMMARY"
-
-FLAT_N=$(find "$FLAT" -type f | wc -l)
-MULTI_N=$(find "$MULTI" -type f | wc -l)
-log "files now: export_flat=$FLAT_N  export_multi=$MULTI_N"
-
 ERR_FILE="$(sed -n 's/.* errors -> \(.*\)\.$/\1/p' <<<"$SUMMARY")"
 if [ -n "$ERR_FILE" ] && [ -s "$ERR_FILE" ]; then
     log "first error lines from $ERR_FILE:"
     while IFS= read -r line; do log "  $line"; done < <(head -20 "$ERR_FILE")
 fi
-
 if [ "$RC" -ne 0 ]; then
-    log "Export did not finish — NO completion marker; the FleetNAS push will skip."
+    log "Export did not finish. The previous export is untouched."
     exit "$RC"
 fi
 
-ASSETS=$(sed -n 's/^Done\. \([0-9]*\) assets processed.*/\1/p' <<<"$SUMMARY")
-if [ -z "$ASSETS" ] || [ "$ASSETS" -eq 0 ] || [ $((FLAT_N * 100)) -lt $((ASSETS * MIN_PCT)) ]; then
-    log "export_flat has $FLAT_N files for ${ASSETS:-?} assets (< ${MIN_PCT}%) — NO completion marker; the FleetNAS push will skip."
-    exit 1
+# 4. Check every file against Immich and the originals.
+log "running export_check.py"
+set +e
+CHECK="$(python3 "$CHECK_SCRIPT" --flat "$FLAT.new" --multi "$MULTI.new" --report "$REPORT" 2>&1)"
+RC=$?
+set -e
+log "$CHECK"
+if [ "$RC" -ne 0 ]; then
+    log "The check failed, so the previous export stays in place. Details: $REPORT/details.tsv; new files: $FLAT.new"
+    exit "$RC"
 fi
 
-echo "completed $(date -u +%Y-%m-%dT%H:%M:%SZ) assets=$ASSETS flat=$FLAT_N multi=$MULTI_N" > "$MARKER"
+# 5. Swap.
+FLAT_N=$(find "$FLAT.new" -type f | wc -l)
+MULTI_N=$(find "$MULTI.new" -type f | wc -l)
+rm -f "$MARKER"
+for d in "$FLAT" "$MULTI"; do
+    if [ -d "$d" ]; then mv "$d" "$d.old"; fi
+    mv "$d.new" "$d"
+    mv "$d.new.manifest.json" "$d.manifest.json"
+done
+echo "completed $(date -u +%Y-%m-%dT%H:%M:%SZ) flat=$FLAT_N multi=$MULTI_N" > "$MARKER"
 STATUS="OK"
-log "Completion marker written — the FleetNAS push will run."
+log "New export in place: export_flat=$FLAT_N export_multi=$MULTI_N files. The FleetNAS push will run."
+rm -rf "$FLAT.old" "$MULTI.old" || log "WARNING: could not remove $FLAT.old / $MULTI.old"
 log "=== done ==="

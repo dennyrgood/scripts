@@ -93,6 +93,8 @@ fi
 log "Export marker: $(cat "$EXPORT_MARKER")"
 ssh -n -i "$SSH_KEY" $SSH_TIMEOUT_OPTS "$DEST_HOST" "mkdir -p '$DEST_PATH'"
 
+# --checksum: a photo whose only change is its rotation keeps its size and its date
+# (the file date is the day it was taken), so the default comparison misses it.
 log "Syncing export_flat (--delete, --max-delete=$MAX_DELETE)..."
 set +e
 # --no-perms: the UGREEN share forces mode 777 on everything it stores, so the source's
@@ -101,7 +103,7 @@ set +e
 # Measured on the images backup 2026-08-03: 283,460 of 283,460 files falsely reported as
 # drift on a transfer that was byte-perfect. Must stay in sync with the --no-perms on the
 # verification rsync.
-rsync -aq --no-perms --delete --max-delete="$MAX_DELETE" -e "$SSH_OPTS" "$SRC" "$DEST" >/dev/null 2>>"$LOG_FILE"
+rsync -aq --checksum --no-perms --delete --max-delete="$MAX_DELETE" -e "$SSH_OPTS" "$SRC" "$DEST" >/dev/null 2>>"$LOG_FILE"
 RSYNC_EXIT=$?
 set -e
 # Exit 25 is specifically --max-delete tripping. Call that out, because unlike a
@@ -123,7 +125,7 @@ DRIFT_FILE="$WORK_DIR/drift.txt"
 # directories still itemize as ".d..t......" — those are noise, so drop them.
 # --no-perms must match the sync rsync above, or this check can never pass.
 set +e
-rsync -ain --no-perms --delete -e "$SSH_OPTS" --out-format='%i|%n' "$SRC" "$DEST" 2>>"$LOG_FILE" \
+rsync -ain --checksum --no-perms --delete -e "$SSH_OPTS" --out-format='%i|%n' "$SRC" "$DEST" 2>>"$LOG_FILE" \
     | grep -v '^\.d' > "$DRIFT_FILE"
 set -e
 DRIFT_COUNT=$(wc -l < "$DRIFT_FILE")

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # export_archive.py
 # Created: 2026-06-23 17:48 UTC
-# Modified: 2026-12-23 UTC
+# Modified: 2026-12-25 UTC
 #
 # Export script: pulls asset/people/album data from the live immich API,
 # writes photos into one or both of:
-#   --multi-output : People/<name>/, Events/<album>/, UnMatched/  (duplicated
-#                    copies, one per person/album the photo belongs to)
+#   --multi-output : People/<name>/, Events/<album>/, UnMatched/  (one
+#                    copy per person/album the photo belongs to; written
+#                    once and hard-linked, so they take no extra disk space)
 #   --flat-output  : Archive/<YYYY>/                              (single
 #                    canonical copy per photo, full metadata regardless)
 # Both copies get the SAME full metadata (all people, all albums) embedded
@@ -30,12 +31,15 @@
 
 import argparse
 import collections
+import concurrent.futures
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import threading
+import types
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -63,6 +67,7 @@ LOG_DIR = Path.home() / ".cache" / "immich-export"
 EXIFTOOL_TIMEOUT_SECONDS = 300   # rewriting a multi-GB video is slow
 NOEMBED_EXTS = {"avi", "mpg", "mpeg", "m2ts", "mts"}   # exiftool cannot write these
 VIDEO_EXTS = {"mp4", "mov", "m4v", "3gp"}
+WORKERS = 6   # photos handled at the same time
 
 # Immich's API returns originalPath as an absolute path INSIDE the docker
 # container (e.g. /data/upload/<owner-id>/<xx>/<yy>/<uuid>.jpg). On the host
@@ -100,14 +105,17 @@ class Logger:
         self._err_fh = open(self.err_path, "w", encoding="utf-8")
         self.error_count = 0
         self.log_line_count = 0
+        self._lock = threading.Lock()
 
     def log(self, msg: str):
-        self._log_fh.write(msg + "\n")
-        self.log_line_count += 1
+        with self._lock:
+            self._log_fh.write(msg + "\n")
+            self.log_line_count += 1
 
     def error(self, msg: str):
-        self._err_fh.write(msg + "\n")
-        self.error_count += 1
+        with self._lock:
+            self._err_fh.write(msg + "\n")
+            self.error_count += 1
 
     def close(self):
         self._log_fh.close()
@@ -183,6 +191,17 @@ def get_albums() -> dict:
 
 
 def get_assets() -> list:
+    """Every photo and video, checked against Immich's own count (read again
+    once, in case something was just added), so a short read is an error."""
+    for _ in range(2):
+        assets = read_assets()
+        expected = api_get("/assets/statistics", {"isTrashed": "false"})["total"]
+        if len(assets) == expected:
+            return assets
+    raise RuntimeError(f"read {len(assets)} photos, Immich counts {expected}")
+
+
+def read_assets() -> list:
     # CRITICAL: withPeople and withExif must be True or those fields are absent.
     # /search/metadata returns only visibility=timeline photos by default, so archived
     # photos (706 on 2026-12-19, mostly 2018-2019) were silently never exported.
@@ -205,22 +224,34 @@ def get_assets() -> list:
     return list(assets.values())
 
 
-# Which Immich photo each exported file came from, so a sync can recognise a
-# photo after its file has been rewritten. One list per output tree, written
-# beside it (export_flat.manifest.tsv), never inside it.
-MANIFEST = collections.defaultdict(list)   # output root -> [(relative path, asset id)]
-ASSET_NOTES = {}                           # asset id -> (date written, rotation tags)
-
-
-def write_manifests(output_paths: list[Path]):
-    for root in output_paths:
-        target = root.with_name(root.name + ".manifest.tsv")
-        tmp = target.with_name(target.name + ".tmp")
-        with open(tmp, "w", encoding="utf-8") as fh:
-            fh.write("path\tasset_id\ttaken\trotation\n")
-            for rel, aid in sorted(MANIFEST[root]):
-                fh.write("\t".join((rel, aid, *ASSET_NOTES[aid])) + "\n")
-        tmp.replace(target)
+def write_manifest(root: Path, jobs: list[dict], albums: dict):
+    """What each exported file came from, written beside the output tree
+    (export_flat.manifest.json), never inside it. The Google Photos sync works
+    from this: ids stay the same when a file is rewritten or an album renamed."""
+    album_ids = collections.defaultdict(list)
+    for album_id, album in albums.items():
+        for aid in album["assets"]:
+            album_ids[aid].append(album_id)
+    photos = {}
+    for job in jobs:
+        asset, exif = job["asset"], job["asset"].get("exifInfo") or {}
+        paths = [str(dst.relative_to(root)) for r, dst in job["targets"] if r == root]
+        if not job.get("done") or not paths:
+            continue
+        photos[asset["id"]] = {
+            "paths": paths, "type": asset.get("type"), "checksum": asset.get("checksum"),
+            "taken": (job["taken"] or immich_times(asset)[0]).strftime("%Y-%m-%d %H:%M:%S"),
+            "rotation": [t for t in job["fixes"] if "Orientation" in t or "Rotation" in t],
+            "gps": [exif.get("latitude"), exif.get("longitude")],
+            "description": exif.get("description") or "",
+            "albums": sorted(album_ids[asset["id"]]),
+        }
+    target = root.with_name(root.name + ".manifest.json")
+    tmp = target.with_name(target.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump({"created": datetime.now(timezone.utc).isoformat(),
+                   "albums": {i: a["name"] for i, a in albums.items()}, "photos": photos}, fh)
+    tmp.replace(target)
 
 
 def build_album_lookup(albums: dict) -> dict:
@@ -228,7 +259,7 @@ def build_album_lookup(albums: dict) -> dict:
     for a in albums.values():
         for aid in a["assets"]:
             mapping.setdefault(aid, []).append(a["name"])
-    return mapping
+    return {aid: sorted(names) for aid, names in mapping.items()}
 
 
 # ---------- name matching (exact or "prefix*" wildcard, case-insensitive) ----------
@@ -274,15 +305,32 @@ def run_exiftool(cmd: list[str], description: str, logger: Logger) -> tuple[bool
     return True, stdout
 
 
+INFO_TAGS = ["-FileTypeExtension", "-DateTimeOriginal", "-CreateDate", "-CreationDate",
+             "-Composite:GPSLatitude", "-Composite:GPSLongitude", "-EXIF:Orientation", "-QuickTime:Rotation"]
+
+
+def read_file_infos(paths: list[Path], tags: list[str] = INFO_TAGS) -> dict:
+    """{path: what the file says about itself}, read many files per exiftool run."""
+    names = sorted({str(p) for p in paths})
+
+    def batch(part):
+        cmd = ["exiftool", "-j", "-n", "-G0", "-api", "LargeFileSupport=1",
+               "-charset", "filename=utf8", *tags, "-@", "-"]
+        r = subprocess.run(cmd, input="\n".join(part), capture_output=True, text=True, errors="replace")
+        return json.loads(r.stdout) if r.stdout.strip() else []
+
+    with concurrent.futures.ThreadPoolExecutor(WORKERS) as pool:
+        parts = pool.map(batch, [names[i:i + 200] for i in range(0, len(names), 200)])
+        return {row["SourceFile"]: row for rows in parts for row in rows}
+
+
 def read_file_info(src: Path, logger: Logger) -> dict:
     """Read, once per asset, what the SOURCE file says about itself: real type,
     dates, location, rotation. Read once because every copy is identical.
     Returns {} if unreadable (logged, non-fatal)."""
     ok, stdout = run_exiftool(
         ["exiftool", "-j", "-n", "-G0", "-api", "LargeFileSupport=1",
-         "-FileTypeExtension", "-DateTimeOriginal", "-CreateDate", "-CreationDate",
-         "-Composite:GPSLatitude", "-Composite:GPSLongitude",
-         "-EXIF:Orientation", "-QuickTime:Rotation", str(src)],
+         *INFO_TAGS, str(src)],
         f"reading {src}", logger,
     )
     if not ok or not stdout.strip():
@@ -470,7 +518,19 @@ def write_metadata(path: Path, description: str, keywords: list[str], fixes: lis
         cmd += [f"-IPTC:Keywords+={kw}", f"-XMP-dc:Subject+={kw}"]
     cmd += fixes
     cmd.append(str(path))
-    ok, _ = run_exiftool(cmd, f"writing metadata to {path}", logger)
+    problems = []
+    ok, _ = run_exiftool(cmd, f"writing metadata to {path}", types.SimpleNamespace(error=problems.append))
+    if not ok and path.suffix.lower() in (".jpg", ".jpeg"):
+        # Damaged metadata block: rebuild it from what is readable (the picture
+        # itself is not touched), then try once more.
+        run_exiftool(["exiftool", "-overwrite_original", "-m", "-all=", "-tagsfromfile", "@",
+                      "-all:all", "-unsafe", "-icc_profile", str(path)], f"repairing {path}", logger)
+        ok, _ = run_exiftool(cmd, f"writing metadata to {path} after repair", logger)
+        if ok:
+            logger.log(f"REPAIRED {path}")
+    elif not ok:
+        for problem in problems:
+            logger.error(problem)
     return ok
 
 
@@ -613,64 +673,75 @@ def safe_copy(src: Path, dst: Path, allowed_root: Path, logger: Logger, dry_run:
         return False
 
 
-def resolve_dest(dst: Path, asset_id: str) -> Path:
-    if not dst.exists():
-        return dst
-    stem = dst.stem
-    suffix = dst.suffix
-    return dst.with_name(f"{stem}_{asset_id[:6]}{suffix}")
+# ---------- naming ----------
+
+def safe_name(name: str) -> str:
+    """A folder or file name that also works on Windows and exFAT drives."""
+    name = re.sub(r"[?*]", "", name.replace('"', "'"))
+    name = re.sub(r"[<>:/\\|\x00-\x1f]", "-", name)
+    return re.sub(r"\s+", " ", name).strip().rstrip(".") or "_"
 
 
-# ---------- per-asset processing ----------
-
-def publish_multi(asset: dict, people: list[str], albums: list[str], src: Path,
-                   dest_filename: str, real_ext: str, desc: str, keywords: list[str],
-                   fixes: list[str], multi_root: Path, logger: Logger, dry_run: bool,
-                   taken: datetime | None):
-    targets = []
-    for p in people:
-        targets.append(multi_root / "People" / p / dest_filename)
-    for a in albums:
-        targets.append(multi_root / "Events" / a / dest_filename)
-    if not targets:
-        targets.append(multi_root / UNMATCHED_DIRNAME / dest_filename)
-
-    for dst in targets:
-        dst = resolve_dest(with_real_extension(dst, real_ext, logger), asset["id"])
-        prefix = "[DRY RUN] " if dry_run else ""
-        ok = safe_copy(src, dst, multi_root, logger, dry_run)
-        if ok:
-            MANIFEST[multi_root].append((str(dst.relative_to(multi_root)), asset["id"]))
-            metadata_ok = write_metadata(dst, desc, keywords, fixes, logger, dry_run)
-            set_file_date(dst, asset, taken, logger, dry_run)
-            if metadata_ok:
-                logger.log(f"{prefix}MULTI  {dst}  | keywords: {', '.join(keywords) if keywords else '(none)'}")
+def folder_names(names) -> dict:
+    """{real name: folder name}, never giving two names the same folder."""
+    result, used = {}, set()
+    for name in sorted(set(names)):
+        folder, n = safe_name(name), 2
+        while folder.lower() in used:
+            folder, n = f"{safe_name(name)} ({n})", n + 1
+        used.add(folder.lower())
+        result[name] = folder
+    return result
 
 
-def publish_flat(asset: dict, src: Path, dest_filename: str, real_ext: str, desc: str,
-                  keywords: list[str], fixes: list[str], flat_root: Path, logger: Logger,
-                  dry_run: bool, taken: datetime | None):
-    date_str = dest_filename[:4] if dest_filename[:4].isdigit() else "0000"
-    dst = flat_root / "Archive" / date_str / dest_filename
-    dst = resolve_dest(with_real_extension(dst, real_ext, logger), asset["id"])
-    prefix = "[DRY RUN] " if dry_run else ""
-    ok = safe_copy(src, dst, flat_root, logger, dry_run)
-    if ok:
-        MANIFEST[flat_root].append((str(dst.relative_to(flat_root)), asset["id"]))
-        metadata_ok = write_metadata(dst, desc, keywords, fixes, logger, dry_run)
-        set_file_date(dst, asset, taken, logger, dry_run)
-        if metadata_ok:
-            logger.log(f"{prefix}FLAT   {dst}  | keywords: {', '.join(keywords) if keywords else '(none)'}")
+def unique_path(dst: Path, asset_id: str, used: set) -> Path:
+    """Same date and name as another photo: add part of the id. Upper and lower
+    case count as the same, because they do on Windows and exFAT."""
+    for path in (dst, dst.with_name(f"{dst.stem}_{asset_id[:6]}{dst.suffix}"),
+                 dst.with_name(f"{dst.stem}_{asset_id}{dst.suffix}")):
+        if str(path).lower() not in used:
+            used.add(str(path).lower())
+            return path
+    raise RuntimeError(f"no free name for {dst}")
 
 
-def publish_asset(asset: dict, album_map: dict, multi_root: Path | None,
-                   flat_root: Path | None, logger: Logger, dry_run: bool):
-    aid = asset["id"]
-    src = resolve_original_path(asset)
+def plan(assets: list, album_map: dict, multi_root: Path | None, flat_root: Path | None,
+         logger: Logger) -> list[dict]:
+    """Decide every file name before anything is written. Oldest upload first, so
+    a photo keeps its name when a same-named one is added later."""
+    infos = read_file_infos([resolve_original_path(a) for a in assets])
+    people_map = {a["id"]: resolve_people(a) for a in assets}
+    people_dirs = folder_names(n for names in people_map.values() for n in names)
+    album_dirs = folder_names(n for names in album_map.values() for n in names)
+    used, jobs = set(), []
+    for asset in sorted(assets, key=lambda a: (a.get("createdAt") or "", a["id"])):
+        aid, src = asset["id"], resolve_original_path(asset)
+        people, albums = people_map[aid], album_map.get(aid, [])
+        info = infos.get(str(src)) or read_file_info(src, logger)
+        real_ext = str(info.get("File:FileTypeExtension") or src.suffix.lstrip(".")).lower()
+        taken = camera_time(asset, info, real_ext)
+        name = safe_name(make_dest_filename(asset, src, taken))
+        folders = []
+        if flat_root is not None:
+            folders.append((flat_root, flat_root / "Archive" / (name[:4] if name[:4].isdigit() else "0000")))
+        if multi_root is not None:
+            folders += [(multi_root, multi_root / "People" / people_dirs[p]) for p in people]
+            folders += [(multi_root, multi_root / "Events" / album_dirs[a]) for a in albums]
+            if not people and not albums:
+                folders.append((multi_root, multi_root / UNMATCHED_DIRNAME))
+        jobs.append({
+            "asset": asset, "src": src, "info": info, "ext": real_ext, "taken": taken, "fixes": [],
+            "desc": build_description((asset.get("exifInfo") or {}).get("description") or "", people, albums),
+            "keywords": people + albums,
+            "targets": [(root, unique_path(with_real_extension(folder / name, real_ext, logger), aid, used))
+                        for root, folder in folders],
+        })
+        note_description_names(asset, src, people, albums)
+    return jobs
 
+
+def note_description_names(asset: dict, src: Path, people: list[str], albums: list[str]):
     base_people = immich_people(asset)
-    people = resolve_people(asset)
-    albums = album_map.get(aid, [])
     extra = [p for p in people if p not in base_people]
     STATS["assets"] += 1
     if extra:
@@ -681,38 +752,41 @@ def publish_asset(asset: dict, album_map: dict, multi_root: Path | None,
         if len(STATS["examples"]) < 15:
             STATS["examples"].append((asset.get("originalFileName") or src.name, extra))
 
-    existing_desc = asset.get("exifInfo", {}).get("description") or ""
-    desc = build_description(existing_desc, people, albums)
-    keywords = people + albums
 
-    # Read the source ONCE per asset, not once per fan-out target.
-    real_ext, fixes, taken = "", [], None
+# ---------- per-asset processing ----------
+
+def link_or_copy(first: Path, dst: Path, allowed_root: Path):
+    if not dst.resolve().is_relative_to(allowed_root.resolve()):
+        raise RuntimeError(f"Refusing to write outside allowed root {allowed_root}: {dst}")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.link(first, dst)
+    except FileExistsError:
+        raise
+    except OSError:   # other disk, or one that has no hard links
+        shutil.copy2(first, dst)
+
+
+def publish(job: dict, logger: Logger, dry_run: bool):
+    """Write one photo once, with its metadata, then link it into its other folders."""
+    asset, info, ext = job["asset"], job["info"], job["ext"]
+    if info and ext not in NOEMBED_EXTS:
+        dates = date_tags(asset, info, ext)
+        gps = gps_tags(asset, info, ext)
+        turn = rotation_tags(asset, info, ext, logger)
+        job["fixes"] = dates + gps + turn
+        job["fixed"] = (bool(dates), bool(gps), bool(turn))
+    (root, first), *others = job["targets"]
+    if not safe_copy(job["src"], first, root, logger, dry_run):
+        return
+    write_metadata(first, job["desc"], job["keywords"], job["fixes"], logger, dry_run)
+    set_file_date(first, asset, job["taken"], logger, dry_run)
     if not dry_run:
-        info = read_file_info(src, logger)
-        real_ext = str(info.get("File:FileTypeExtension") or src.suffix.lstrip(".")).lower()
-        taken = camera_time(asset, info, real_ext)
-        if info and real_ext not in NOEMBED_EXTS:
-            dates = date_tags(asset, info, real_ext)
-            gps = gps_tags(asset, info, real_ext)
-            turn = rotation_tags(asset, info, real_ext, logger)
-            fixes = dates + gps + turn
-            STATS["date_fixed"] += bool(dates)
-            STATS["gps_added"] += bool(gps)
-            STATS["rotated"] += bool(turn)
-
-    ASSET_NOTES[aid] = ((taken or immich_times(asset)[0]).strftime("%Y-%m-%d %H:%M:%S"),
-                        " ".join(t for t in fixes if "Orientation" in t or "Rotation" in t))
-
-    # The name carries the date, so it is chosen after the file has been read.
-    dest_filename = make_dest_filename(asset, src, taken)
-
-    if multi_root is not None:
-        publish_multi(asset, people, albums, src, dest_filename, real_ext, desc, keywords,
-                      fixes, multi_root, logger, dry_run, taken)
-
-    if flat_root is not None:
-        publish_flat(asset, src, dest_filename, real_ext, desc, keywords,
-                     fixes, flat_root, logger, dry_run, taken)
+        for other_root, dst in others:
+            link_or_copy(first, dst, other_root)
+    for _, dst in job["targets"]:
+        logger.log(f"{'[DRY RUN] ' if dry_run else ''}FILE {dst}  | keywords: {', '.join(job['keywords']) or '(none)'}")
+    job["done"] = True
 
 
 # ---------- filtering ----------
@@ -770,6 +844,9 @@ def main():
 
     output_paths = [p for p in (args.multi_output, args.flat_output) if p is not None]
     assert_paths_safe(output_paths)
+    for p in output_paths:
+        if not args.dry_run and p.is_dir() and any(p.iterdir()):
+            sys.exit(f"ERROR: {p} is not empty. Export into an empty folder.")
 
     logger = Logger(dry_run=args.dry_run)
     logger.log(f"RUN {' '.join(sys.argv)}")
@@ -783,15 +860,24 @@ def main():
     if args.limit is not None:
         assets = assets[:args.limit]
 
-    for asset in assets:
+    jobs = plan(assets, album_map, args.multi_output, args.flat_output, logger)
+
+    def run(job):
         try:
-            publish_asset(asset, album_map, args.multi_output, args.flat_output,
-                          logger, args.dry_run)
+            publish(job, logger, args.dry_run)
         except Exception as e:
-            logger.error(f"Unhandled error on asset {asset.get('id', '?')}: {e}")
+            logger.error(f"Unhandled error on asset {job['asset'].get('id', '?')}: {e}")
+
+    with concurrent.futures.ThreadPoolExecutor(WORKERS) as pool:
+        list(pool.map(run, jobs))
+    for job in jobs:
+        for key, fixed in zip(("date_fixed", "gps_added", "rotated"), job.get("fixed", ())):
+            STATS[key] += fixed
+    failed = sum(not job.get("done") for job in jobs)
 
     if not args.dry_run:
-        write_manifests(output_paths)
+        for root in output_paths:
+            write_manifest(root, jobs, albums)
 
     logger.log(f"FIXES (queued): dates {STATS['date_fixed']}, locations {STATS['gps_added']}, "
                f"rotations {STATS['rotated']}")
@@ -811,6 +897,9 @@ def main():
     print(f"Done. {len(assets)} assets processed. "
           f"{logger.log_line_count} log lines -> {logger.log_path}. "
           f"{logger.error_count} errors -> {logger.err_path}.")
+    if failed:
+        print(f"{failed} photos were NOT exported.")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -2,30 +2,31 @@
 # export_check.py
 # Created: 2026-12-25 UTC
 #
-# REPORT ONLY. Compares the existing export_flat / export_multi trees with what
-# export_archive.py would write today, and says which files are still good,
-# stale, missing or surplus. Reads Immich (GET and search only), the originals
-# and the export. Writes nothing except its report files under --report.
+# Checks a finished export (export_flat + export_multi, each with its
+# .manifest.json beside it) against Immich and the originals. Reads only; writes
+# nothing but its report files under --report. rebuild_exports.sh runs it on a
+# new export before that replaces the old one.
 #
 # A file is good when its caption, People/Events lists, keywords, date,
 # location and rotation match Immich, AND its image data is the same as the
-# original's (so a same-named different photo is caught).
+# original's (so a mixed-up photo is caught).
+#
+# Exit 1 when a photo is missing, a picture differs from its original, a file is
+# in no manifest, or more than 1% of photos are out of date. Photos added or
+# trashed in Immich since the export started are reported, not counted.
 
 import argparse
 import collections
 import json
 import os
-import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 import export_archive as ea
 
-EXPORT_ROOT = Path("/mnt/immich-data/immich")
-TAGS = ["-FileTypeExtension", "-DateTimeOriginal", "-CreateDate", "-CreationDate",
-        "-Composite:GPSLatitude", "-Composite:GPSLongitude", "-EXIF:Orientation",
-        "-QuickTime:Rotation", "-XMP:Description", "-XMP:Subject", "-ImageDataHash"]
+ROOT = Path("/mnt/immich-data/immich")
+TAGS = [*ea.INFO_TAGS, "-XMP:Description", "-XMP:Subject", "-ImageDataHash"]
 
 
 class Quiet:
@@ -40,30 +41,10 @@ class Quiet:
         self.errors.append(msg)
 
 
-def read_batch(paths):
-    cmd = ["exiftool", "-j", "-n", "-G0", "-api", "LargeFileSupport=1",
-           "-charset", "filename=utf8", *TAGS, "-@", "-"]
-    r = subprocess.run(cmd, input="\n".join(paths), capture_output=True, text=True, errors="replace")
-    return json.loads(r.stdout) if r.stdout.strip() else []
-
-
-def read_all(paths, label):
-    paths = sorted({str(p) for p in paths})
-    batches = [paths[i:i + 200] for i in range(0, len(paths), 200)]
-    info, done = {}, 0
-    with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-        for rows in pool.map(read_batch, batches):
-            info.update((row["SourceFile"], row) for row in rows)
-            done += 1
-            if done % 50 == 0 or done == len(batches):
-                print(f"  reading {label}: {min(done * 200, len(paths))}/{len(paths)}", flush=True)
-    return info
-
-
 def as_list(value):
     if value is None:
         return []
-    return [str(v) for v in value] if isinstance(value, list) else [str(value)]
+    return [str(v) for v in (value if isinstance(value, list) else [value]) if str(v)]
 
 
 def split_desc(text):
@@ -129,125 +110,100 @@ def problems(want, have, src, log):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Report how much of the existing export is reusable.")
+    parser = argparse.ArgumentParser(description="Check a finished export against Immich.")
+    parser.add_argument("--flat", type=Path, default=ROOT / "export_flat")
+    parser.add_argument("--multi", type=Path, default=ROOT / "export_multi")
+    parser.add_argument("--only-album", help="the same filter the export was made with")
     parser.add_argument("--report", type=Path, required=True, help="Folder for the report files.")
     args = parser.parse_args()
-    flat, multi = EXPORT_ROOT / "export_flat", EXPORT_ROOT / "export_multi"
     log = Quiet()
 
     ea.init_description_names(ea.DEFAULT_PEOPLE_JSON, log)
-    print("asking Immich ...", flush=True)
     album_map = ea.build_album_lookup(ea.get_albums())
-    assets = ea.get_assets()
-    print(f"  {len(assets)} assets", flush=True)
+    assets = {a["id"]: a for a in ea.filter_assets(ea.get_assets(), album_map, None, args.only_album)}
+    lists = {root: json.loads(root.with_name(root.name + ".manifest.json").read_text())
+             for root in (args.flat, args.multi)}
+    started = min(datetime.fromisoformat(m["created"]) for m in lists.values())
 
-    sources = {a["id"]: ea.resolve_original_path(a) for a in assets}
-    src_info = read_all(sources.values(), "originals")
+    people_of = {i: ea.resolve_people(a) for i, a in assets.items()}
+    people_dirs = ea.folder_names(n for names in people_of.values() for n in names)
+    album_dirs = ea.folder_names(n for i in assets for n in album_map.get(i, []))
 
-    existing = {tree: {str(p) for p in root.rglob("*") if p.is_file()}
-                for tree, root in (("flat", flat), ("multi", multi))}
+    counts, reasons, rows = collections.Counter(), collections.Counter(), []
 
-    wants = []  # one per expected file
-    for asset in assets:
-        src = sources[asset["id"]]
-        src_row = src_info.get(str(src))
-        if src_row is None:
-            log.error(f"original unreadable: {src} (asset {asset['id']})")
+    def note(state, aid, path, why=()):
+        counts[state] += 1
+        reasons.update(why)
+        rows.append((state, ",".join(why), aid, str(path)))
+
+    # 1. Every photo is there, in every folder it belongs to, and nothing else is.
+    todo = {}   # asset id -> its different files (hard links count once)
+    for aid, asset in assets.items():
+        entry = lists[args.flat]["photos"].get(aid)
+        if entry is None:
+            added = datetime.fromisoformat(asset["createdAt"].replace("Z", "+00:00"))
+            note("added since" if added > started else "missing", aid, asset.get("originalFileName"))
             continue
-        real_ext = str(src_row.get("File:FileTypeExtension") or src.suffix.lstrip(".")).lower()
-        people = ea.resolve_people(asset)
-        albums = album_map.get(asset["id"], [])
-        taken = ea.camera_time(asset, src_row, real_ext)
-        name = ea.make_dest_filename(asset, src, taken)
-        dirs = [("flat", flat / "Archive" / (name[:4] if name[:4].isdigit() else "0000"))]
-        dirs += [("multi", multi / "People" / p) for p in people]
-        dirs += [("multi", multi / "Events" / a) for a in albums]
-        if not people and not albums:
-            dirs.append(("multi", multi / ea.UNMATCHED_DIRNAME))
-        base = dict(asset=asset, src=src_row, ext=real_ext, keywords=people + albums,
-                    desc=ea.build_description(asset.get("exifInfo", {}).get("description") or "",
-                                              people, albums),
-                    mtime=taken.timestamp() if taken else ea.parse_iso(asset["fileCreatedAt"]).timestamp())
-        for tree, folder in dirs:
-            wants.append(dict(base, tree=tree, dst=ea.with_real_extension(folder / name, real_ext, log),
-                              path=None))
+        flat_file = args.flat / entry["paths"][0]
+        multi_files = [args.multi / p for p in lists[args.multi]["photos"].get(aid, {"paths": []})["paths"]]
+        gone = [f for f in [flat_file, *multi_files] if not f.is_file()]
+        for f in gone:
+            note("missing", aid, f)
+        want = ({f"People/{people_dirs[p]}" for p in people_of[aid]}
+                | {f"Events/{album_dirs[a]}" for a in album_map.get(aid, [])}) or {ea.UNMATCHED_DIRNAME}
+        if want != {str(f.parent.relative_to(args.multi)) for f in multi_files}:
+            note("stale", aid, flat_file, ["folders"])
+        if not gone:
+            todo[aid] = list({os.stat(f).st_ino: f for f in [flat_file, *multi_files]}.values())
+    listed = {str(root / p) for root, m in lists.items() for e in m["photos"].values() for p in e["paths"]}
+    for root in lists:
+        for f in root.rglob("*"):
+            if f.is_file() and str(f) not in listed:
+                note("surplus", "", f)
+    counts["trashed since"] = len(set(lists[args.flat]["photos"]) - set(assets))
 
-    # Claim existing files: suffixed names are certain; plain names are shared
-    # by same-named photos, so match those on image data.
-    claimed = set()
-    for w in wants:
-        d = w["dst"]
-        suffixed = str(d.with_name(f"{d.stem}_{w['asset']['id'][:6]}{d.suffix}"))
-        if suffixed in existing[w["tree"]] and suffixed not in claimed:
-            w["path"] = suffixed
-            claimed.add(suffixed)
-
-    exp_info = read_all(existing["flat"] | existing["multi"], "export")
-
-    plain = collections.defaultdict(list)
-    for w in wants:
-        if w["path"] is None and str(w["dst"]) in existing[w["tree"]]:
-            plain[str(w["dst"])].append(w)
-    for path, group in plain.items():
-        if path in claimed:
-            continue
-        have = exp_info.get(path, {}).get("File:ImageDataHash")
-        match = [w for w in group if w["src"].get("File:ImageDataHash") == have]
-        winner = min(match or group, key=lambda w: len(problems(w, exp_info.get(path, {}), w["src"], log)))
-        winner["path"] = path
-        claimed.add(path)
-
-    counts = {t: collections.Counter() for t in existing}
-    reasons = {t: collections.Counter() for t in existing}
-    redo_bytes = collections.Counter()
-    unverified = collections.Counter()
-    rows = []
-    for w in wants:
-        tree = w["tree"]
-        source = sources[w["asset"]["id"]]
-        if w["path"] is None:
-            state, why = "missing", []
-        else:
-            have = exp_info.get(w["path"])
-            if have is None:
-                state, why = "stale", ["unreadable"]
-            else:
-                why = problems(w, have, w["src"], log)
-                if w["ext"] in ea.NOEMBED_EXTS and os.path.getsize(w["path"]) != source.stat().st_size:
+    # 2. Each file's contents.
+    sources = {aid: ea.resolve_original_path(assets[aid]) for aid in todo}
+    src_info = ea.read_file_infos(sources.values(), TAGS)
+    exp_info = ea.read_file_infos([f for files in todo.values() for f in files], TAGS)
+    unverified = 0
+    for aid, files in todo.items():
+        asset, src = assets[aid], src_info.get(str(sources[aid]), {})
+        ext = str(src.get("File:FileTypeExtension") or sources[aid].suffix.lstrip(".")).lower()
+        taken = ea.camera_time(asset, src, ext)
+        mtime = taken.timestamp() if taken else ea.parse_iso(asset["fileCreatedAt"]).timestamp()
+        people, albums = people_of[aid], album_map.get(aid, [])
+        want = dict(asset=asset, ext=ext, keywords=people + albums, desc=ea.build_description(
+            (asset.get("exifInfo") or {}).get("description") or "", people, albums))
+        for f in files:
+            have = exp_info.get(str(f))
+            why = ["unreadable"] if have is None else problems(want, have, src, log)
+            if not src.get("File:ImageDataHash"):
+                unverified += 1
+                if f.stat().st_size == 0 or (ext in ea.NOEMBED_EXTS and f.stat().st_size != sources[aid].stat().st_size):
                     why.append("image differs")
-                if not why and abs(os.path.getmtime(w["path"]) - w["mtime"]) > 2:
-                    state = "file date only"
-                else:
-                    state = "stale" if why else "good"
-                if not w["src"].get("File:ImageDataHash") and w["ext"] not in ea.NOEMBED_EXTS:
-                    unverified[tree] += 1
-        counts[tree][state] += 1
-        reasons[tree].update(why)
-        if state in ("stale", "missing"):
-            redo_bytes[tree] += source.stat().st_size
-        if state != "good":
-            rows.append((tree, state, ",".join(why), w["asset"]["id"], w["path"] or str(w["dst"])))
+            if abs(f.stat().st_mtime - mtime) > 2:
+                why.append("file date")
+            if why:
+                note("image differs" if "image differs" in why else "stale", aid, f, why)
+            else:
+                counts["good"] += 1
 
-    for tree, files in existing.items():
-        for path in sorted(files - claimed):
-            counts[tree]["surplus"] += 1
-            rows.append((tree, "surplus", "", "", path))
-
+    fatal = counts["missing"] + counts["image differs"] + counts["surplus"]
+    passed = fatal == 0 and counts["stale"] <= max(1, len(assets) // 100)
+    lines = [f"Export check {'PASSED' if passed else 'FAILED'}: {len(assets)} photos in Immich, "
+             f"{len(lists[args.flat]['photos'])} exported"]
+    lines += [f"  {state:14s} {counts[state]:7d}" for state in
+              ("good", "stale", "missing", "image differs", "surplus", "added since", "trashed since")]
+    lines += [f"  because of {why}: {n}" for why, n in reasons.most_common()]
+    lines.append(f"  no image-data check possible: {unverified}")
+    lines.append(f"  other errors: {len(log.errors)}")
     args.report.mkdir(parents=True, exist_ok=True)
-    lines = [f"Assets in Immich: {len(assets)}"]
-    for tree, files in existing.items():
-        lines.append(f"\nexport_{tree}: {len(files)} files now")
-        for state in ("good", "file date only", "stale", "missing", "surplus"):
-            lines.append(f"  {state:15s} {counts[tree][state]:7d}")
-        lines.append(f"  to rewrite or add: {redo_bytes[tree] / 1e9:.1f} GB")
-        lines.append(f"  compared without an image-data check: {unverified[tree]}")
-        for why, n in reasons[tree].most_common():
-            lines.append(f"  stale because of {why}: {n}")
-    lines.append(f"\nErrors: {len(log.errors)}")
     (args.report / "summary.txt").write_text("\n".join(lines) + "\n")
     (args.report / "details.tsv").write_text("".join("\t".join(r) + "\n" for r in rows))
     (args.report / "errors.txt").write_text("".join(e + "\n" for e in log.errors))
-    print("\n" + "\n".join(lines))
+    print("\n".join(lines))
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":
