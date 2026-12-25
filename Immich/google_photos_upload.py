@@ -1,68 +1,105 @@
 #!/usr/bin/env python3
-"""Upload exported album folders to the family archive's Google Photos library.
+"""Keep the family archive's Google Photos library the same as the Immich export.
 
-Each folder given on the command line becomes one Google Photos album with the
-folder's name. A file that appears in several folders (same bytes) is uploaded
-once and added to each album. --library uploads whatever is left in a folder tree
-(export_flat) without an album. Progress is saved after every batch, so a stopped or expired run can simply be started again.
+    google_photos_upload.py signin             once, on a machine with a browser
+    google_photos_upload.py sync --dry-run     say what would be done, change nothing
+    google_photos_upload.py sync [--mail]      do it (cron on wbu, daily)
+    google_photos_upload.py check              compare Google with what was sent
 
-    google_photos_upload.py signin
-    google_photos_upload.py upload --dry-run [--no-videos] FOLDER...
-    google_photos_upload.py upload [--library EXPORT_FLAT] FOLDER...
-    google_photos_upload.py check
+It works from export_flat and export_flat.manifest.json (written by
+WorkBenchUnix/export_archive.py) and remembers in state.json which Google item
+belongs to which Immich photo. The first upload is simply the first sync:
 
-Sign-in only accepts the account named by --account, so that a wrong browser
-login cannot send the photos into a personal library.
+  new in Immich              uploaded, and added to its albums
+  caption changed            changed in Google
+  album renamed / changed    renamed; photos added or taken out
+  date, rotation or picture  uploaded again; the old one goes to TOBETRASHED
+  deleted from Immich        taken out of its albums and put in TOBETRASHED
 
-The caption is the Immich description only: the "People:" and "Events:" lines that
-the export appends are left off. Google reads the text embedded in a file when it
-is given no caption, so those lines are also removed from a temporary copy before
-upload; the exported files are not changed. Uses only the standard library and
-needs exiftool.
+Google lets no program delete a photo or an album. Empty TOBETRASHED by hand.
+
+Google allows 10,000 requests a day and every photo costs one, so the first upload
+takes about a week. Run it daily: each run goes on where the last one stopped, and
+once an export is fully in Google it does nothing, silently, until the next export.
+An export younger than --min-age hours is left alone, so the monthly rebuild (18th)
+and the FleetNAS push (19th) come first and the sync follows on the 20th.
+
+The caption is the Immich description only. The export also writes "People:" and
+"Events:" lines into each file and Google would show those, so they are taken out
+of a temporary copy; the exported files are never changed. Sign-in only accepts the
+account named by --account, so a wrong browser login cannot send the photos into a
+personal library. Standard library only; needs exiftool.
 """
 
 import argparse
 import base64
+import collections
+import fcntl
 import glob
 import hashlib
+import html
+import http.client
 import http.server
 import json
 import mimetypes
 import os
-import re
 import secrets
-import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ACCOUNT = "mathesfamilyarchive@gmail.com"
+MAIL_TO = "dennyrgood@yahoo.com"
 CONF_DIR = Path.home() / ".config" / "family-archive"
 TOKEN_FILE = CONF_DIR / "token.json"
-STATE_FILE = CONF_DIR / "state.json"
 CLIENT_GLOBS = [
     str(CONF_DIR / "client.json"),
     str(Path.home() / "Desktop/Vault/google family-archive client_secret*.json"),
 ]
-SCOPES = [
-    "openid",
-    "email",
+EXPORT = Path("/mnt/immich-data/immich/export_flat")
+PHOTO_SCOPES = [
     "https://www.googleapis.com/auth/photoslibrary.appendonly",
     "https://www.googleapis.com/auth/photoslibrary.readonly.appcreateddata",
+    "https://www.googleapis.com/auth/photoslibrary.edit.appcreateddata",
 ]
 API = "https://photoslibrary.googleapis.com/v1"
-BATCH = 50
-VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".3gp", ".avi", ".mpg", ".mpeg", ".m2ts", ".mts",
-              ".wmv", ".mkv", ".webm"}
-NO_WRITE_EXTS = {".avi", ".mpg", ".mpeg", ".m2ts", ".mts", ".wmv", ".mkv", ".webm"}
-EXTRA_MIME = {".heic": "image/heic", ".mpg": "video/mpeg", ".m2ts": "video/mp2t",
-              ".mts": "video/mp2t", ".3gp": "video/3gpp", ".m4v": "video/x-m4v"}
+TRASH = "TOBETRASHED"
+BATCH = 50                     # Google's maximum per call
+BATCH_BYTES = 500 * 1000**2    # and no more than this in temporary copies, one file aside
+RESUMABLE = 50 * 1000**2       # larger files are sent in pieces that can be resumed
+PIECE = 64 * 1024**2
+DAY_LIMIT = 9500               # requests a day; Google stops at 10,000
+MANY = 300                     # more deletions + re-uploads than this need --allow-many
+EXTRA_MIME = {".heic": "image/heic", ".heif": "image/heif", ".m4v": "video/x-m4v",
+              ".mpg": "video/mpeg", ".m2ts": "video/mp2t", ".mts": "video/mp2t", ".3gp": "video/3gpp"}
+
+
+class ApiError(Exception):
+    def __init__(self, code, text):
+        super().__init__(f"HTTP {code}: {text}" if code else text)
+        self.code = code
+
+
+class DayDone(Exception):
+    """Today's requests are used up; the next run goes on from here."""
+
+
+class Stop(Exception):
+    """Something needs a person, or the next run."""
+
+
+class AlbumGone(Exception):
+    """The album no longer exists in Google."""
 
 
 def save_json(path, data):
@@ -70,43 +107,46 @@ def save_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = path.with_suffix(".tmp")
     with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-        json.dump(data, f, indent=1)
+        json.dump(data, f)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, path)
 
+
+def chunks(items, n=BATCH):
+    for i in range(0, len(items), n):
+        yield items[i:i + n]
+
+
+# ---------- Google ----------
 
 def load_client(path):
     found = [path] if path else [m for g in CLIENT_GLOBS for m in sorted(glob.glob(g))]
     if not found:
-        sys.exit("No client JSON found. Give it with --client.")
+        raise Stop("No client JSON found. Give it with --client.")
     return json.loads(Path(found[0]).read_text())["installed"]
 
 
-def send(req, tries=6, quota_hours=30):
-    """Send a request, waiting and retrying on rate limits and server errors."""
-    attempt, waited = 0, 0
-    while True:
+def request(url, data=None, headers=None, method=None, count=lambda: None, tries=5):
+    """Send a request and return (body, headers), waiting and retrying when Google
+    is busy. `count` is called for every attempt, because every attempt costs one."""
+    for attempt in range(1, tries + 1):
+        count()
         try:
-            with urllib.request.urlopen(req, timeout=600) as resp:
-                return resp.read()
+            req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
+            with urllib.request.urlopen(req, timeout=300) as resp:
+                return resp.read(), resp.headers
         except urllib.error.HTTPError as e:
-            body = e.read().decode("utf-8", "replace")
-            if e.code == 429 and attempt >= tries - 1 and waited < quota_hours:
-                print("  Google's limit reached; trying again in an hour.", flush=True)
-                time.sleep(3600)
-                waited += 1
-                continue
-            if e.code not in (429, 500, 502, 503, 504) or attempt >= tries - 1:
-                sys.exit(f"HTTP {e.code} from {req.full_url}\n{body[:800]}")
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-            if attempt >= tries - 1:
-                sys.exit(f"Network error on {req.full_url}: {e}")
-        attempt += 1
+            error = ApiError(e.code, e.read().decode("utf-8", "replace")[:500])
+            if e.code == 429 and attempt == tries:
+                raise DayDone("Google said its limit is reached.")
+            if e.code not in (429, 500, 502, 503, 504):
+                raise error
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
+            error = ApiError(0, f"network: {e}")
+        if attempt == tries:
+            raise error
         time.sleep(30 * attempt)
-
-
-def token_request(fields):
-    data = urllib.parse.urlencode(fields).encode()
-    return json.loads(send(urllib.request.Request("https://oauth2.googleapis.com/token", data=data)))
 
 
 def signin(args):
@@ -134,7 +174,7 @@ def signin(args):
     redirect = f"http://127.0.0.1:{server.server_port}"
     url = "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode({
         "client_id": client["client_id"], "redirect_uri": redirect, "response_type": "code",
-        "scope": " ".join(SCOPES), "state": state, "access_type": "offline",
+        "scope": " ".join(["openid", "email", *PHOTO_SCOPES]), "state": state, "access_type": "offline",
         "prompt": "consent select_account", "login_hint": args.account,
         "code_challenge": challenge, "code_challenge_method": "S256",
     })
@@ -145,229 +185,561 @@ def signin(args):
         server.handle_request()
     server.server_close()
     if "code" not in result:
-        sys.exit(f"Sign-in did not finish: {result.get('error', 'timed out')}")
+        raise Stop(f"Sign-in did not finish: {result.get('error', 'timed out')}")
 
-    tok = token_request({
+    tok = json.loads(request("https://oauth2.googleapis.com/token", urllib.parse.urlencode({
         "code": result["code"], "client_id": client["client_id"],
         "client_secret": client["client_secret"], "redirect_uri": redirect,
         "grant_type": "authorization_code", "code_verifier": verifier,
-    })
+    }).encode())[0])
     part = tok["id_token"].split(".")[1]
     email = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))).get("email", "")
     if email.lower() != args.account.lower():
-        sys.exit(f"Signed in as {email}, not {args.account}. Nothing saved.")
-    missing = [s for s in SCOPES[2:] if s not in tok.get("scope", "").split()]
-    if missing:
-        sys.exit("Not all Google Photos boxes were ticked. Sign in again and allow both.")
+        raise Stop(f"Signed in as {email}, not {args.account}. Nothing saved.")
+    if set(PHOTO_SCOPES) - set(tok.get("scope", "").split()):
+        raise Stop("Not all Google Photos boxes were ticked. Sign in again and allow all of them.")
     save_json(TOKEN_FILE, {"refresh_token": tok["refresh_token"], "email": email})
-    print(f"Signed in as {email}.")
+    print(f"Signed in as {email}. Saved in {TOKEN_FILE}")
 
 
 class Google:
-    def __init__(self, args):
+    def __init__(self, args, used):
+        """`used` maps a day to the number of requests made on it."""
         if not TOKEN_FILE.exists():
-            sys.exit("Not signed in. Run: google_photos_upload.py signin")
+            raise Stop("Not signed in. Run: google_photos_upload.py signin")
         self.saved = json.loads(TOKEN_FILE.read_text())
         if self.saved["email"].lower() != args.account.lower():
-            sys.exit(f"Saved sign-in is for {self.saved['email']}, not {args.account}.")
+            raise Stop(f"Saved sign-in is for {self.saved['email']}, not {args.account}.")
         self.client = load_client(args.client)
+        self.used, self.limit = used, args.day_limit
         self.access, self.expires = None, 0
 
+    def count(self):
+        today = datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")  # Google's day
+        if self.used.get(today, 0) >= self.limit:
+            raise DayDone("Today's requests are used up.")
+        self.used[today] = self.used.get(today, 0) + 1
+
     def auth(self):
-        if time.time() > self.expires - 300:
-            tok = token_request({
-                "client_id": self.client["client_id"], "client_secret": self.client["client_secret"],
-                "refresh_token": self.saved["refresh_token"], "grant_type": "refresh_token",
-            })
+        if time.time() > self.expires - 600:
+            try:
+                tok = json.loads(request("https://oauth2.googleapis.com/token", urllib.parse.urlencode({
+                    "client_id": self.client["client_id"], "client_secret": self.client["client_secret"],
+                    "refresh_token": self.saved["refresh_token"], "grant_type": "refresh_token",
+                }).encode())[0])
+            except ApiError as e:
+                if e.code in (400, 401):
+                    raise Stop("Google no longer accepts the saved sign-in. Run `signin` again and "
+                               "copy token.json to wbu.") from e
+                raise
+            if set(PHOTO_SCOPES) - set(tok.get("scope", "").split()):
+                raise Stop("The saved sign-in may not change captions and albums. Run `signin` again.")
             self.access, self.expires = tok["access_token"], time.time() + tok["expires_in"]
         return {"Authorization": f"Bearer {self.access}"}
 
-    def call(self, path, body=None):
-        headers = self.auth()
-        data = None
+    def call(self, path, body=None, method=None):
+        headers, data = self.auth(), None
         if body is not None:
             headers["Content-Type"] = "application/json"
             data = json.dumps(body).encode()
-        return json.loads(send(urllib.request.Request(API + path, data=data, headers=headers)) or b"{}")
+        return json.loads(request(API + path, data, headers, method, self.count)[0] or b"{}")
 
-    def upload_bytes(self, path):
-        mime = EXTRA_MIME.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0]
-        headers = self.auth()
-        headers.update({"Content-Type": "application/octet-stream",
-                        "Content-Length": str(path.stat().st_size),
-                        "X-Goog-Upload-Content-Type": mime or "application/octet-stream",
-                        "X-Goog-Upload-Protocol": "raw"})
+    def pages(self, path, key, size):
+        token = ""
+        while True:
+            reply = self.call(f"{path}?pageSize={size}" + (f"&pageToken={urllib.parse.quote(token)}" if token else ""))
+            yield from reply.get(key, [])
+            token = reply.get("nextPageToken")
+            if not token:
+                return
+
+    def upload(self, path):
+        """Send a file's bytes; returns the token that turns them into a photo."""
+        size = path.stat().st_size
+        mime = (EXTRA_MIME.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0]
+                or "application/octet-stream")
+        if size <= RESUMABLE:
+            headers = {**self.auth(), "Content-Type": "application/octet-stream",
+                       "X-Goog-Upload-Content-Type": mime, "X-Goog-Upload-Protocol": "raw"}
+            return request(API + "/uploads", path.read_bytes(), headers, "POST", self.count)[0].decode()
+
+        _, reply = request(API + "/uploads", b"", {
+            **self.auth(), "X-Goog-Upload-Command": "start", "X-Goog-Upload-Content-Type": mime,
+            "X-Goog-Upload-Protocol": "resumable", "X-Goog-Upload-Raw-Size": str(size)}, "POST", self.count)
+        url = reply["X-Goog-Upload-URL"]
+        grain = int(reply.get("X-Goog-Upload-Chunk-Granularity") or 262144)
+        piece = max(grain, PIECE // grain * grain)
+        offset = failures = 0
         with path.open("rb") as f:
-            class Rewind:
-                def __iter__(self):
-                    f.seek(0)
-                    return iter(lambda: f.read(1 << 20), b"")
-            req = urllib.request.Request(API + "/uploads", data=Rewind(), headers=headers, method="POST")
-            return send(req).decode()
+            while True:
+                f.seek(offset)
+                data = f.read(piece)
+                last = offset + len(data) >= size
+                try:
+                    body, _ = request(url, data, {
+                        **self.auth(), "Content-Type": "application/octet-stream",
+                        "X-Goog-Upload-Command": "upload, finalize" if last else "upload",
+                        "X-Goog-Upload-Offset": str(offset)}, "POST", self.count, tries=1)
+                    if last:
+                        return body.decode()
+                    offset, failures = offset + len(data), 0
+                except ApiError:
+                    failures += 1
+                    if failures == 5:
+                        raise
+                    time.sleep(30 * failures)
+                    _, at = request(url, b"", {**self.auth(), "X-Goog-Upload-Command": "query"},
+                                    "POST", self.count)
+                    if at.get("X-Goog-Upload-Status") != "active":
+                        raise
+                    offset = int(at.get("X-Goog-Upload-Size-Received") or 0)
+
+    def album_change(self, album, verb, ids):
+        """Add or Remove items. Google refuses a whole call when one item in it is
+        gone, so then try them singly. Returns the ids that were refused."""
+        path = f"/albums/{album}:batch{verb}MediaItems"
+        try:
+            self.call(path, {"mediaItemIds": ids})
+            return []
+        except ApiError as e:
+            if e.code not in (400, 403, 404):
+                raise
+        try:
+            self.call(f"/albums/{album}")
+        except ApiError as e:
+            if e.code in (400, 404):
+                raise AlbumGone from e
+            raise
+        if len(ids) == 1:
+            return ids
+        refused = []
+        for i in ids:
+            try:
+                self.call(path, {"mediaItemIds": [i]})
+            except ApiError as e:
+                if e.code not in (400, 403, 404):
+                    raise
+                refused.append(i)
+        return refused
 
 
-def md5(path):
-    h = hashlib.md5()
-    with path.open("rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
+# ---------- the sync ----------
+
+def clean_copies(jobs, folder):
+    """Copy [(source, copy, caption)] with the caption as the only embedded text.
+    exiftool -o writes a new file and leaves the source alone. Returns its messages."""
+    lines = []
+    for src, dst, text in jobs:
+        lines += ["-m", "-E", "-api", "LargeFileSupport=1", "-IPTC:Caption-Abstract=",
+                  *(f"-{tag}={html.escape(text).replace(chr(13), '').replace(chr(10), '&#10;')}"
+                    for tag in ("EXIF:ImageDescription", "XMP-dc:Description")),
+                  "-o", str(dst), str(src), "-execute"]
+    argfile = Path(folder) / "args.txt"
+    argfile.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    out = subprocess.run(["exiftool", "-@", str(argfile)], capture_output=True, text=True, errors="replace")
+    return out.stderr
 
 
-def description_only(text):
-    """Cut off the People/Events blocks that export_archive.py adds after the description."""
-    return re.split(r"(?:^|\n)\n(?:People|Events):\n", text.replace("\r\n", "\n"))[0].strip()
+def photo_key(p):
+    """What makes a photo need sending again when it changes."""
+    return "|".join([p["checksum"], p["taken"], *p["rotation"]])
 
 
-def captions(files):
-    """Return {path: (caption, file_has_extra_text)} for files with embedded text."""
-    if not shutil.which("exiftool"):
-        sys.exit("exiftool is needed for the captions; install it or run this on wbu.")
-    out = subprocess.run(["exiftool", "-j", "-XMP:Description", "-@", "-"],
-                         input="\n".join(str(f) for f in files), capture_output=True, text=True)
-    if not out.stdout.strip():
-        sys.exit(f"exiftool failed: {out.stderr[:400]}")
-    notes = {}
-    for r in json.loads(out.stdout):
-        raw = str(r.get("Description", "")).replace("\r\n", "\n")
-        if raw:
-            text = description_only(raw)
-            notes[r["SourceFile"]] = (text[:1000], text != raw.strip())
-    return notes
+def caption_of(p):
+    return p["description"].replace("\r\n", "\n").strip()[:999]
 
 
-def clean_copy(path, text, folder):
-    """Copy a file, replacing its embedded description with the caption (or nothing)."""
-    copy = Path(folder) / path.name
-    shutil.copy2(path, copy)
-    out = subprocess.run(["exiftool", "-overwrite_original", "-m", "-P", "-api", "LargeFileSupport=1",
-                          f"-EXIF:ImageDescription={text}", f"-IPTC:Caption-Abstract={text}",
-                          f"-XMP-dc:Description={text}", str(copy)], capture_output=True, text=True)
+class Sync:
+    def __init__(self, args):
+        self.args = args
+        self.manifest_file = args.manifest or args.export.with_name(args.export.name + ".manifest.json")
+        self.stamp = self.manifest_file.stat().st_mtime_ns
+        self.manifest = json.loads(self.manifest_file.read_text())
+        self.photos, self.names = self.manifest["photos"], self.manifest["albums"]
+        self.state = {"photos": {}, "albums": {}, "retired": [], "trash_album": None,
+                      "requests": {}, "done": None}
+        if args.state.exists():
+            self.state.update(json.loads(args.state.read_text()))
+        self.failed = {}                       # photo id -> why, this run
+        self.did = collections.Counter()
+        self.notes = []
+        self.google = None
+
+    def save(self):
+        save_json(self.args.state, self.state)
+
+    def say(self, text):
+        print(f"{datetime.now():%H:%M:%S} {text}", flush=True)
+
+    def size(self, a):
+        try:
+            return (self.args.export / self.photos[a]["paths"][0]).stat().st_size
+        except FileNotFoundError:
+            return 0          # upload_batch reports it
+
+    # --- what has to be done
+
+    def plan(self):
+        have = self.state["photos"]
+        by_date = sorted(self.photos, key=lambda a: (self.photos[a]["taken"], a))
+        self.new = [a for a in by_date if a not in have]
+        self.again = [a for a in by_date if a in have and have[a]["key"] != photo_key(self.photos[a])]
+        self.gone = [a for a in have if a not in self.photos]
+        self.captions = [a for a in by_date if a in have and a not in set(self.again)
+                         and have[a]["caption"] != caption_of(self.photos[a])]
+        self.members = {i: [] for i in self.names}
+        for a in by_date:
+            for i in self.photos[a]["albums"]:
+                self.members[i].append(a)
+
+    def describe_plan(self):
+        size = sum(self.size(a) for a in self.new + self.again)
+        albums = self.state["albums"]
+        filled = {i for i, m in self.members.items() if m}
+        return "\n".join([
+            f"Photos and videos in the export:   {len(self.photos):6d}",
+            f"To upload, new:                    {len(self.new):6d}",
+            f"To upload again (changed):         {len(self.again):6d}   ({size / 1e9:.1f} GB in all)",
+            f"Captions to change:                {len(self.captions):6d}",
+            f"Deleted in Immich, to {TRASH}: {len(self.gone):4d}",
+            f"Albums to create:                  {len(filled - set(albums)):6d}",
+            f"Albums to rename:                  "
+            f"{sum(albums[i]['title'] != self.names[i] for i in filled & set(albums)):6d}",
+        ])
+
+    # --- doing it
+
+    def same_export(self):
+        if self.manifest_file.stat().st_mtime_ns != self.stamp:
+            raise Stop("The export was rebuilt while this was running. The next run goes on with the new one.")
+
+    def retire(self, gid, name, why):
+        self.state["retired"].append({"id": gid, "name": name, "why": why, "moved": False})
+
+    def drop_deleted(self):
+        for a in self.gone:
+            old = self.state["photos"].pop(a)
+            self.retire(old["id"], old["name"], "deleted in Immich")
+            self.did["deleted"] += 1
+        self.gone = []
+        self.save()
+
+    def change_captions(self):
+        for n, a in enumerate(self.captions, 1):
+            text, entry = caption_of(self.photos[a]), self.state["photos"][a]
+            try:
+                self.google.call(f"/mediaItems/{entry['id']}?updateMask=description", {"description": text}, "PATCH")
+                entry["caption"] = text
+                self.did["captions"] += 1
+            except ApiError as e:
+                if e.code not in (400, 403, 404):
+                    raise
+                self.notes.append(f"Caption not changed: {entry['name']} ({e})")
+            if n % BATCH == 0:
+                self.save()
+        self.save()
+
+    def upload_all(self):
+        todo = self.new + self.again
+        batch, size = [], 0
+        for n, a in enumerate(todo, 1):
+            length = self.size(a)
+            if batch and (len(batch) == BATCH or size + length > BATCH_BYTES):
+                self.upload_batch(batch)
+                self.say(f"uploaded {n - 1} of {len(todo)}")
+                batch, size = [], 0
+            batch.append(a)
+            size += length
+        if batch:
+            self.upload_batch(batch)
+
+    def upload_batch(self, batch):
+        self.same_export()
+        self.args.tmp.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=self.args.tmp) as tmp:
+            jobs = {}
+            for n, a in enumerate(batch):
+                src = self.args.export / self.photos[a]["paths"][0]
+                jobs[a] = (src, Path(tmp) / f"{n}{src.suffix}", caption_of(self.photos[a]))
+            messages = clean_copies(jobs.values(), tmp)
+            tokens, entries, day_done = {}, [], None
+            for a, (src, copy, text) in jobs.items():
+                if not copy.exists() or not copy.stat().st_size:
+                    self.failed[a] = "exiftool could not copy it: " + " ".join(
+                        line for line in messages.splitlines() if str(src) in line)[:300]
+                    continue
+                try:
+                    token = self.google.upload(copy)
+                except DayDone as e:
+                    day_done = e      # still turn what was already sent into photos
+                    break
+                except ApiError as e:
+                    self.failed[a] = str(e)
+                    continue
+                finally:
+                    copy.unlink(missing_ok=True)
+                tokens[token] = a
+                entry = {"simpleMediaItem": {"fileName": src.name[-255:], "uploadToken": token}}
+                if text:
+                    entry["description"] = text
+                entries.append(entry)
+        made = 0
+        if entries:
+            if day_done:
+                self.google.limit += 5      # Google itself allows a little more than DAY_LIMIT
+            for r in self.google.call("/mediaItems:batchCreate", {"newMediaItems": entries}).get("newMediaItemResults", []):
+                a = tokens.pop(r["uploadToken"])
+                if "mediaItem" not in r:
+                    self.failed[a] = f"Google: {r.get('status', {}).get('message')}"
+                    continue
+                p, old, gid = self.photos[a], self.state["photos"].get(a), r["mediaItem"]["id"]
+                self.state["photos"][a] = {"id": gid, "key": photo_key(p), "caption": caption_of(p),
+                                           "gps": p["gps"], "name": Path(p["paths"][0]).name}
+                if old and old["id"] != gid:
+                    self.retire(old["id"], old["name"], "replaced by a changed version")
+                self.did["again" if old else "new"] += 1
+                made += 1
+            for a in tokens.values():
+                self.failed[a] = "Google gave no answer for it"
+        self.save()
+        if day_done:
+            raise day_done
+        if not made and len(batch) >= 5:
+            raise Stop(f"None of the last {len(batch)} photos were accepted, so the upload stopped. "
+                       f"First reason: {self.failed.get(batch[0])}")
+
+    def update_albums(self):
+        """Make each album hold what it holds in Immich. A new album waits until all
+        its photos are uploaded, so that they go in by date."""
+        uploaded, albums = self.state["photos"], self.state["albums"]
+        for i, members in self.members.items():
+            entry = albums.get(i)
+            if not entry and (not members or any(a not in uploaded and a not in self.failed for a in members)):
+                continue
+            want = list(dict.fromkeys(uploaded[a]["id"] for a in members if a in uploaded))
+            try:
+                if not entry:
+                    if not want:
+                        continue
+                    made = self.google.call("/albums", {"album": {"title": self.names[i][:500]}})
+                    entry = albums[i] = {"id": made["id"], "title": self.names[i], "items": []}
+                    self.did["albums created"] += 1
+                    self.save()
+                elif entry["title"] != self.names[i]:
+                    self.google.call(f"/albums/{entry['id']}?updateMask=title", {"title": self.names[i][:500]}, "PATCH")
+                    self.notes.append(f"Album renamed: {entry['title']} -> {self.names[i]}")
+                    entry["title"] = self.names[i]
+                    self.save()
+                self.set_items(entry, want)
+            except AlbumGone:
+                self.album_gone(i)
+            except ApiError as e:
+                if e.code not in (400, 403, 404):
+                    raise
+                self.notes.append(f"Album not updated: {self.names[i]} ({e})")
+        for i in [i for i in albums if i not in self.names]:
+            entry = albums[i]
+            try:
+                self.set_items(entry, [])
+                self.google.call(f"/albums/{entry['id']}?updateMask=title",
+                                 {"title": f"{TRASH} (empty album) {entry['title']}"[:500]}, "PATCH")
+                self.notes.append(f"Album deleted in Immich; now empty and named {TRASH} in Google: {entry['title']}")
+            except AlbumGone:
+                pass
+            del albums[i]
+            self.save()
+
+    def album_gone(self, i):
+        self.notes.append(f"Album was deleted in Google and will be made again: {self.names[i]}")
+        del self.state["albums"][i]
+        self.save()
+
+    def set_items(self, entry, want):
+        has, wanted = set(entry["items"]), set(want)
+        for verb, ids in (("Add", [g for g in want if g not in has]),
+                          ("Remove", [g for g in entry["items"] if g not in wanted])):
+            for part in chunks(ids):
+                refused = self.google.album_change(entry["id"], verb, part)
+                if verb == "Add":
+                    entry["items"] += [g for g in part if g not in refused]
+                    if refused:
+                        self.notes.append(f"{len(refused)} photos could not be added to {entry['title']}; "
+                                          "they may have been deleted in Google")
+                else:             # refused here means it is no longer in Google at all
+                    entry["items"] = [g for g in entry["items"] if g not in set(part)]
+                self.did[f"album {verb}"] += len(part) - len(refused)
+                self.save()
+
+    def fill_trash(self):
+        """Put retired items in TOBETRASHED; take out any that are in use again."""
+        used = {p["id"] for p in self.state["photos"].values()}
+        back = [r for r in self.state["retired"] if r["id"] in used]
+        for part in chunks([r["id"] for r in back if r["moved"]]):
+            try:
+                self.google.album_change(self.state["trash_album"], "Remove", part)
+            except AlbumGone:
+                pass
+        self.state["retired"] = [r for r in self.state["retired"] if r["id"] not in used]
+        for part in chunks([r for r in self.state["retired"] if not r["moved"]]):
+            ids = list(dict.fromkeys(r["id"] for r in part))
+            for attempt in (1, 2):
+                if not self.state["trash_album"]:
+                    self.state["trash_album"] = self.google.call("/albums", {"album": {"title": TRASH}})["id"]
+                    self.save()
+                try:
+                    self.google.album_change(self.state["trash_album"], "Add", ids)
+                    break
+                except AlbumGone:
+                    if attempt == 2:
+                        raise Stop(f"Could not make the {TRASH} album.")
+                    self.state["trash_album"] = None
+            for r in part:
+                r["moved"] = True
+                self.did["trash"] += 1
+            self.save()
+
+    # --- is it right?
+
+    def check(self):
+        """Compare what Google holds with what was sent. Returns lines for the report."""
+        state, lines, bad = self.state, [], collections.defaultdict(list)
+        # One id can stand for two photos when Google saw them as the same picture.
+        want = {p["id"]: a for a, p in state["photos"].items()}
+        found = {}
+        for m in self.google.pages("/mediaItems", "mediaItems", 100):
+            found[m["id"]] = m
+        for gid, a in want.items():
+            name, m = state["photos"][a]["name"], found.get(gid)
+            if not m:
+                bad["not in Google any more (deleted there by hand?)"].append(name)
+                continue
+            meta = m.get("mediaMetadata", {})
+            status = meta.get("video", {}).get("status", "READY")
+            if status != "READY":
+                bad[f"videos Google has not finished ({status})"].append(name)
+            if m.get("description", "").strip() != state["photos"][a]["caption"]:
+                bad["caption differs"].append(name)
+            if a in self.photos and status == "READY":
+                shown = datetime.fromisoformat(meta["creationTime"][:19])
+                taken = datetime.fromisoformat(self.photos[a]["taken"])
+                if abs(shown - taken) > timedelta(hours=26):   # Google gives UTC, the export local time
+                    bad["date differs"].append(f"{name}: Google has {shown:%Y-%m-%d}")
+        counts = {m["id"]: int(m.get("mediaItemsCount", 0)) for m in self.google.pages("/albums", "albums", 50)}
+        for entry in state["albums"].values():
+            if counts.get(entry["id"], 0) != len(entry["items"]):
+                bad["albums with another number of photos"].append(
+                    f"{entry['title']}: {counts.get(entry['id'], 0)} instead of {len(entry['items'])}")
+        lines.append(f"Check: {len(want.keys() & found.keys())} of {len(want)} photos and videos are in Google, "
+                     f"{len(state['albums'])} albums.")
+        extra = len(want) - len(state["photos"])
+        if extra:
+            lines.append(f"  Google treats {-extra} photos as copies of another one.")
+        for what, names in bad.items():
+            lines.append(f"  {what}: {len(names)}")
+            lines += [f"    {n}" for n in names[:10]] + (["    ..."] if len(names) > 10 else [])
+        if not bad:
+            lines.append("  Everything matches.")
+        waiting = counts.get(state["trash_album"], 0)
+        if waiting:
+            lines.append(f"TO DO: {waiting} items are in the album {TRASH}. Move them to the bin in Google Photos.")
+        return lines
+
+    # --- a run
+
+    def run(self):
+        """Returns (heading, report)."""
+        if len(self.again) + len(self.gone) > self.args.allow_many:
+            raise Stop(f"{len(self.again)} photos changed and {len(self.gone)} were deleted since the last sync. "
+                       f"That is more than {self.args.allow_many}, so nothing was done. If it is right, run "
+                       f"`sync --allow-many {len(self.again) + len(self.gone)}`.")
+        self.google = Google(self.args, self.state["requests"])
+        if not self.state["photos"] and self.google.call("/mediaItems?pageSize=1").get("mediaItems"):
+            raise Stop(f"{self.args.state} lists no photos, but Google already holds some that this program "
+                       "uploaded. Going on would upload everything twice.")
+        moved = sum(1 for a, p in self.photos.items() if a in self.state["photos"]
+                    and self.state["photos"][a]["gps"] != p["gps"] and a not in set(self.again))
+        if moved:
+            self.notes.append(f"{moved} photos have another location in Immich; Google keeps the old one.")
+        self.drop_deleted()
+        self.change_captions()
+        self.update_albums()
+        self.fill_trash()
+        self.upload_all()
+        self.update_albums()
+        self.fill_trash()
+        self.say("checking")
+        report = self.check()
+        self.state["done"] = self.manifest["created"]
+        self.save()
+        return "complete" + (", NEEDS A LOOK" if self.failed else ""), report
+
+    def summary(self):
+        d, total = self.did, len(self.photos)
+        have = sum(a in self.state["photos"] for a in self.photos)
+        lines = [f"In Google: {have} of {total} photos and videos ({100 * have / max(total, 1):.1f}%), "
+                 f"{len(self.state['albums'])} albums.", "", "This run:"]
+        rows = [("uploaded, new", d["new"]), ("uploaded again (changed)", d["again"]),
+                ("captions changed", d["captions"]), ("albums created", d["albums created"]),
+                ("added to albums", d["album Add"]), ("taken out of albums", d["album Remove"]),
+                (f"put in {TRASH}", d["trash"]), ("not uploaded because of an error", len(self.failed))]
+        lines += [f"  {name}: {n}" for name, n in rows if n] or ["  nothing had changed"]
+        lines += [""] + self.notes[:40] if self.notes else []
+        if self.failed:
+            lines += ["", "Not uploaded (tried again next time):"]
+            lines += [f"  {self.photos[a]['paths'][0]}: {why}" for a, why in list(self.failed.items())[:40]]
+        return lines
+
+
+def mail(subject, body):
+    text = f"To: {MAIL_TO}\nSubject: [{socket.gethostname()}] {subject}\n" \
+           f"Content-Type: text/plain; charset=utf-8\n\n{body}\n"
+    out = subprocess.run(["sudo", "-n", "/usr/bin/msmtp", "--account=icloud", MAIL_TO], input=text.encode())
     if out.returncode:
-        sys.exit(f"Could not clean the caption in {path}: {out.stderr[:400]}")
-    return copy
+        print("WARNING: mail send failed", flush=True)
 
 
-def chunks(items, n=BATCH):
-    for i in range(0, len(items), n):
-        yield items[i:i + n]
-
-
-def upload_files(google, state, new, keys, album=None):
-    """Upload files in batches, into an album if one is given, saving progress."""
-    notes = captions(new) if new else {}
-    for batch in chunks(new):
-        entries, tokens = [], {}
-        for p in batch:
-            text, extra = notes.get(str(p), ("", False))
-            if extra and p.suffix.lower() not in NO_WRITE_EXTS:
-                with tempfile.TemporaryDirectory() as tmp:
-                    token = google.upload_bytes(clean_copy(p, text, tmp))
-            else:
-                token = google.upload_bytes(p)
-            tokens[token] = p
-            entry = {"simpleMediaItem": {"fileName": p.name, "uploadToken": token}}
-            if text:
-                entry["description"] = text
-            entries.append(entry)
-        body = {"newMediaItems": entries}
-        if album:
-            body["albumId"] = album["id"]
-        reply = google.call("/mediaItems:batchCreate", body)
-        for r in reply.get("newMediaItemResults", []):
-            p = tokens[r["uploadToken"]]
-            if "mediaItem" in r:
-                state["items"][keys[p]] = {"id": r["mediaItem"]["id"], "name": p.name}
-                if album:
-                    album["added"].append(keys[p])
-            else:
-                print(f"  FAILED {p.name}: {r.get('status', {}).get('message')}")
-        save_json(STATE_FILE, state)
-        print(f"  uploaded {len(batch)}", flush=True)
-
-
-def upload_library(args, google, state):
-    """Upload everything under --library that no album folder has already covered."""
-    root = Path(args.library)
-    if not root.is_dir():
-        sys.exit(f"Not a folder: {root}")
-    keys, new, seen = {}, [], set(state["items"])
-    if args.dry_run:  # nothing was uploaded, so count the album folders as done
-        seen |= {md5(p) for f in args.folders for p in Path(f).iterdir() if p.is_file()}
-    for p in sorted(root.rglob("*")):
-        if not p.is_file() or p.name.startswith("."):
-            continue
-        if args.no_videos and p.suffix.lower() in VIDEO_EXTS:
-            continue
-        keys[p] = md5(p)
-        if keys[p] not in seen:
-            new.append(p)
-            seen.add(keys[p])
-    print(f"In no album: {len(new)} of {len(keys)} files to upload", flush=True)
-    if not args.dry_run:
-        upload_files(google, state, new, keys)
-
-
-def upload(args):
-    state = json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {"items": {}, "albums": {}}
-    google = None if args.dry_run else Google(args)
-    for folder in (Path(f) for f in args.folders):
-        if not folder.is_dir():
-            sys.exit(f"Not a folder: {folder}")
-        found = sorted(p for p in folder.iterdir() if p.is_file() and not p.name.startswith("."))
-        files = [p for p in found if not (args.no_videos and p.suffix.lower() in VIDEO_EXTS)]
-        title = folder.resolve().name
-        if len(found) > len(files):
-            print(f"{title}: skipping {len(found) - len(files)} videos")
-        if not files:
-            continue
-        album = state["albums"].setdefault(title, {"id": None, "added": []})
-        keys = {p: md5(p) for p in files}
-        new = [p for p in files if keys[p] not in state["items"]]
-        print(f"{title}: {len(files)} files, {len(new)} to upload", flush=True)
-        if args.dry_run:
-            notes = captions(files)
-            print(f"  {sum(1 for text, _ in notes.values() if text)} captions, "
-                  f"{sum(extra for _, extra in notes.values())} files to strip")
-            continue
-        if not album["id"]:
-            album["id"] = google.call("/albums", {"album": {"title": title[:500]}})["id"]
-            save_json(STATE_FILE, state)
-
-        upload_files(google, state, new, keys, album)
-
-        # Files already uploaded from an earlier folder only need adding to this album.
-        rest = [k for k in dict.fromkeys(keys.values()) if k in state["items"] and k not in album["added"]]
-        for batch in chunks(rest):
-            google.call(f"/albums/{album['id']}:batchAddMediaItems",
-                        {"mediaItemIds": [state["items"][k]["id"] for k in batch]})
-            album["added"] += batch
-            save_json(STATE_FILE, state)
-            print(f"  added {len(batch)} already uploaded")
-    if args.library:
-        upload_library(args, google, state)
+def sync(args):
+    args.state.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with open(args.state.with_suffix(".lock"), "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("Another sync is still running.")
+            return 0
+        started, job, report = datetime.now(), None, []
+        try:
+            job = Sync(args)
+            job.plan()
+            if args.dry_run:
+                print(job.describe_plan())
+                return 0
+            age = datetime.now(timezone.utc) - datetime.fromisoformat(job.manifest["created"])
+            if job.state["done"] == job.manifest["created"] or age < timedelta(hours=args.min_age):
+                return 0
+            print(f"=== {started:%Y-%m-%d %H:%M}\n{job.describe_plan()}", flush=True)
+            heading, report = job.run()
+            code = 1 if job.failed else 0
+        except DayDone as e:
+            heading, report, code = "continues tomorrow", [f"{e} The next run goes on from here."], 0
+        except Stop as e:
+            heading, report, code = "STOPPED", [str(e)], 1
+        except Exception:
+            heading, report, code = "FAILED", [traceback.format_exc()], 1
+        if job and job.google:
+            job.save()
+        body = "\n".join((job.summary() if job else []) + [""] + report +
+                         ["", f"Started: {started:%Y-%m-%d %H:%M}   Finished: {datetime.now():%Y-%m-%d %H:%M}"])
+        print(f"--- {heading}\n{body}", flush=True)
+        if args.mail:
+            mail(f"Google Photos sync {heading}", body)
+        return code
 
 
 def check(args):
-    """List what Google holds in each album this script made."""
-    google = Google(args)
-    state = json.loads(STATE_FILE.read_text())
-    for title, album in state["albums"].items():
-        items, page = [], None
-        while True:
-            body = {"albumId": album["id"], "pageSize": 100}
-            if page:
-                body["pageToken"] = page
-            reply = google.call("/mediaItems:search", body)
-            items += reply.get("mediaItems", [])
-            page = reply.get("nextPageToken")
-            if not page:
-                break
-        print(f"{title}: {len(items)} in Google, {len(album['added'])} expected")
-        for m in items:
-            meta = m.get("mediaMetadata", {})
-            status = meta.get("video", {}).get("status", "")
-            print(f"  {m['filename']}  {meta.get('creationTime')}  {status}  {m.get('description', '')[:40]}")
+    job = Sync(args)
+    job.google = Google(args, job.state["requests"])
+    print("\n".join(job.check()))
+    job.save()
 
 
 def main():
@@ -376,15 +748,25 @@ def main():
     parser.add_argument("--account", default=ACCOUNT, help="the only account sign-in accepts")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("signin")
-    up = sub.add_parser("upload")
-    up.add_argument("--dry-run", action="store_true")
-    up.add_argument("--no-videos", action="store_true", help="leave videos out")
-    up.add_argument("--library", help="upload what is left in this folder tree without an album")
-    up.add_argument("folders", nargs="*")
-    sub.add_parser("check")
+    for name in ("sync", "check"):
+        p = sub.add_parser(name)
+        p.add_argument("--export", type=Path, default=EXPORT)
+        p.add_argument("--manifest", type=Path, help="default: EXPORT.manifest.json")
+        p.add_argument("--state", type=Path, default=CONF_DIR / "state.json")
+        p.add_argument("--day-limit", type=int, default=DAY_LIMIT)
+        if name == "sync":
+            p.add_argument("--tmp", type=Path, default=Path.home() / ".cache" / "family-archive")
+            p.add_argument("--dry-run", action="store_true")
+            p.add_argument("--mail", action="store_true", help="email the result")
+            p.add_argument("--min-age", type=float, default=36, help="hours an export must be old (36)")
+            p.add_argument("--allow-many", type=int, default=MANY, metavar="N",
+                           help=f"most deletions + changed photos to accept ({MANY})")
     args = parser.parse_args()
-    {"signin": signin, "upload": upload, "check": check}[args.command](args)
+    try:
+        return {"signin": signin, "sync": sync, "check": check}[args.command](args)
+    except Stop as e:
+        return str(e)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
