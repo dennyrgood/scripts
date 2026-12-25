@@ -71,8 +71,25 @@ on_box() {  # run a command on the current box, not interactive
     fi
 }
 
-fc_status() {  # uncommitted files in the box's fleet-configs
-    on_box "git -C $(repo_root)/fleet-configs status --porcelain -uall" 2>/dev/null | tr -d '\r'
+fc_status() {  # uncommitted files in the box's fleet-configs, minus line-ending-only ones
+    local repo st raw real line f
+    repo="$(repo_root)/fleet-configs"
+    st=$(on_box "git -C $repo status --porcelain -uall" 2>/dev/null | tr -d '\r')
+    # git lists no diff for a file that differs only in line endings (tb, 2026-12-25).
+    # If the diff itself fails, hide nothing.
+    if ! raw=$(on_box "git -C $repo -c core.quotepath=off diff --numstat" 2>/dev/null); then
+        printf '%s' "$st"
+        return
+    fi
+    real=$(printf '%s\n' "$raw" | tr -d '\r' | cut -f3-)
+    printf '%s\n' "$st" | while IFS= read -r line; do
+        [ -z "$line" ] && continue
+        if [ "${line:0:2}" = " M" ]; then
+            f=${line:3}; f=${f#\"}; f=${f%\"}
+            printf '%s\n' "$real" | grep -qxF -- "$f" || continue
+        fi
+        printf '%s\n' "$line"
+    done
 }
 
 snapshot() {  # pull, run the snapshot; returns 0 only if it reached the end
