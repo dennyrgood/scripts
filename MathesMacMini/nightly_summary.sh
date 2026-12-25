@@ -229,7 +229,7 @@ else
 fi
 
 if [ "$OK" -eq 1 ]; then EMOJI="✅"; else EMOJI="⚠️"; fi
-SUBJECT="${EMOJI} Mac Mini nightly $(date '+%Y-%m-%d') — ${REASON}"
+SUBJECT="${EMOJI} Mathes Mac Mini nightly $(date '+%Y-%m-%d') — ${REASON}"
 
 {
     echo "Subject: $SUBJECT"

@@ -70,7 +70,7 @@ EXPECTED_HOSTS = [
     "AmsterdamDesktop", "ChatWorkhorse", "ImageBeast", "TravelBeast",
     "RemoteWS", "Surface3GC",
     "WorkBenchUnix", "ChatWorkhorseUnix", "FleetNAS",
-    "MacBook Air", "MacBook Air 2", "Mac Mini",
+    "MacBook Air", "MacBook Air 2", "Mathes Mac Mini",  # was "Mac Mini" until 2026-12-25 (renamed to avoid confusion with MacMiniGC)
     "9046unix",   # 2026-11-08, 9046Unix/9046unix-nightly-summary.sh
     "FleetDev",   # 2026-11-08, was sending all along but never expected, so never flagged MISSING
     "MacMiniGC",  # 2026-11-18, MacMiniGC/mgc-nightly-summary.sh (s3g's replacement; Surface3GC stays until Phase 10)
