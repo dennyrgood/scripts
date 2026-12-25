@@ -103,7 +103,7 @@ Graphics card: test search, a face and a photo, and look at `nvidia-smi`. On v3.
 
 ## Still open from v3
 
-- [ ] 25 Dec: the first nightly copy of a v3 database to cwhu
+- [x] 25 Dec: the first nightly copy of a v3 database to cwhu: worked, 3 minutes, counts match
 - [x] Remove the v2 images: done on wbu and cwhu, 24 Dec
 - [ ] Delete `pre-v3-clone` and the `pv3` alias, around 31 Dec
 - [ ] The pre-upgrade backup, 3.2 GB on wbu and FleetNAS: **keep until 23 Jan 2027 at least.** Its `undo-data.tar.zst` now has the
