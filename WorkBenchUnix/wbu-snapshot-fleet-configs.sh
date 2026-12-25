@@ -183,4 +183,26 @@ find /usr/local/bin -maxdepth 1 -type f -size -100k -print0 2>/dev/null |
         fi
     done
 
+# 2026-12-25: more rebuild files. A missing or unreadable file is reported, not fatal.
+grab() {  # grab <source> <name in $DEST>
+    if content="$(sudo cat "$1" 2>/dev/null)"; then
+        printf '%s\n' "$content" > "$DEST/$2"
+    else
+        echo "note: $1 not captured" >&2
+    fi
+}
+cp ~/.ssh/authorized_keys "$DEST/ssh-authorized_keys.txt"
+grab /etc/samba/smb.conf "etc-samba-smb.conf"
+grab /etc/docker/daemon.json "etc-docker-daemon.json"
+grab /etc/systemd/system/fstrim.service.d/skip-backup-c.conf "fstrim-skip-backup-c.conf"
+grab /etc/sysctl.d/99-tailscale-router.conf "sysctl-99-tailscale-router.conf"
+if content="$(sudo grep -viE '^[[:space:]]*password' /etc/msmtprc)"; then
+    printf '%s\n' "$content" > "$DEST/msmtprc.no-password"
+else
+    echo "note: /etc/msmtprc not captured" >&2
+fi
+if serve="$(tailscale serve status 2>/dev/null)"; then
+    printf '%s\n' "$serve" > "$DEST/tailscale-serve.txt"
+fi
+
 echo "Snapshot complete. Review with: cd $DEST && git status"

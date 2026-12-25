@@ -51,4 +51,22 @@ cp -p ~/.ssh/authorized_keys "$DEST/ssh-authorized_keys.txt"
     ls -l /dev/disk/by-id/ | grep -E 'usb-|ata-' | awk '{print $9, $10, $11}'
 } > "$DEST/disks.txt"
 
+# 2026-12-25: more rebuild files. A missing or unreadable file is reported, not fatal.
+grab() {  # grab <source> <name in $DEST>
+    if content="$(sudo cat "$1" 2>/dev/null)"; then
+        printf '%s\n' "$content" > "$DEST/$2"
+    else
+        echo "note: $1 not captured" >&2
+    fi
+}
+grab /etc/sysctl.d/99-panic.conf "sysctl-99-panic.conf"
+grab /etc/udev/rules.d/69-hdparm-apm.rules "udev-69-hdparm-apm.rules"
+grab /etc/udev/rules.d/70-wifi-powersave.rules "udev-70-wifi-powersave.rules"
+grab /etc/sudoers.d/90-dhm-nopasswd "sudoers-90-dhm-nopasswd"
+if content="$(sudo grep -viE 'password' /etc/netplan/99-wifi.yaml)"; then
+    printf '%s\n' "$content" > "$DEST/netplan-99-wifi.no-password.yaml"
+else
+    echo "note: /etc/netplan/99-wifi.yaml not captured" >&2
+fi
+
 echo "Snapshot complete. Review with: cd $DEST && git status"

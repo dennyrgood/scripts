@@ -29,7 +29,7 @@ New-Item -ItemType Directory -Force -Path $dest | Out-Null
 $wanted = [System.Collections.Generic.List[string]]::new()
 Get-ChildItem $dest -Filter *.xml -ErrorAction SilentlyContinue | ForEach-Object { $wanted.Add($_.BaseName) }
 Get-ScheduledTask | Where-Object {
-    ($_.Actions | ForEach-Object { "$($_.Execute) $($_.Arguments)" }) -match 'fleet[-_ ]?metrics[-_ ]?server|fleet[-_ ]?monitor|heartbeat[-_ ]?writer|power[-_ ]?heartbeat|run[-_ ]?hidden|watchdog'
+    ($_.Actions | ForEach-Object { "$($_.Execute) $($_.Arguments)" }) -match '\\repos\\|vboxmanage|fleet[-_ ]?metrics[-_ ]?server|fleet[-_ ]?monitor|heartbeat[-_ ]?writer|power[-_ ]?heartbeat|run[-_ ]?hidden|watchdog'
 } | ForEach-Object { $wanted.Add($_.TaskName) }
 # Health Monitor / Nightly Summary (added 2026-08-31, same 2 names across the whole
 # Windows fleet) don't match the action-regex above -- their command line is just
@@ -37,6 +37,8 @@ Get-ScheduledTask | Where-Object {
 # them by literal name instead of trying to extend the regex.
 Get-ScheduledTask | Where-Object { $_.TaskName -in @("Health Monitor", "Nightly Summary") } |
     ForEach-Object { $wanted.Add($_.TaskName) }
+# The regex above also takes any task that runs something from a repos folder, or a
+# VirtualBox VM (2026-12-25: UPS-Mail-IMAGEBEAST and Start CWHU VM were being missed).
 $wanted = @($wanted | Select-Object -Unique)
 
 Write-Host "Tasks to export:"; $wanted | ForEach-Object { Write-Host "  [$_]" }; Write-Host ""
@@ -74,5 +76,8 @@ if ($psProfileSrc) {
 } else {
     Write-Warning "skipped PSProfile (no Microsoft.PowerShell_profile.ps1 found under any C:\Users\* account or at $PROFILE)"
 }
+
+# Cloudflare, SSH keys, env var names, pip list and the like (2026-12-25).
+& (Join-Path $PSScriptRoot "..\windows-snapshot-extras.ps1") -Base (Join-Path $repoRoot "fleet-configs\$Machine")
 
 Write-Host "`nSnapshot complete. Review: cd $repoRoot\fleet-configs ; git status"

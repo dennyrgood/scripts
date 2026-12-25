@@ -46,4 +46,22 @@ cp -p ~/.ssh/authorized_keys "$DEST/ssh-authorized_keys.txt"
 #   sudo systemctl enable --now fleet_metrics_server
 systemctl is-enabled fleet_metrics_server > "$DEST/fleet_metrics_server.enabled.txt" 2>&1 || true
 
+# 2026-12-25: more rebuild files. A missing or unreadable file is reported, not fatal.
+grab() {  # grab <source> <name in $DEST>
+    if content="$(sudo cat "$1" 2>/dev/null)"; then
+        printf '%s\n' "$content" > "$DEST/$2"
+    else
+        echo "note: $1 not captured" >&2
+    fi
+}
+grab /etc/systemd/system/immich.service "immich.service"
+grab /etc/sudoers.d/ups-watch-clean-shutdown "sudoers-ups-watch-clean-shutdown"
+grab /etc/sudoers.d/warm-sync "sudoers-warm-sync"
+grab /etc/sudoers.d/nut-ups-mail "sudoers-nut-ups-mail"
+if content="$(sudo grep -viE '^[[:space:]]*password' /etc/msmtprc)"; then
+    printf '%s\n' "$content" > "$DEST/msmtprc.no-password"
+else
+    echo "note: /etc/msmtprc not captured" >&2
+fi
+
 echo "Snapshot complete. Review with: cd $DEST && git status"
