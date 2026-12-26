@@ -75,6 +75,14 @@ fi
 wait_retry() {  # <why>
     local now delay
     now=$(date +%s)
+    # 2026-12-26: a long rsync (days, e.g. a big new Immich export) can outlive the
+    # deadline set at start; then one blip meant giving up with 0 retries. If the
+    # first failure comes after the deadline, move it to the next 02:50 from now.
+    if [ "$FIRST_FAIL" -ge "$GIVEUP_EPOCH" ] && [ "$now" -ge "$GIVEUP_EPOCH" ]; then
+        if [ $((10#$(date +%H%M))) -lt 250 ]; then day=today; else day=tomorrow; fi
+        GIVEUP_AT=$(date -d "$day 02:50" +%Y-%m-%dT%H:%M)
+        GIVEUP_EPOCH=$(date -d "${GIVEUP_AT/T/ }" +%s)
+    fi
     [ "$now" -ge "$GIVEUP_EPOCH" ] && return 1
     delay=300; [ $(( now - FIRST_FAIL )) -ge 3600 ] && delay=1800
     [ $(( now + delay )) -gt "$GIVEUP_EPOCH" ] && delay=$(( GIVEUP_EPOCH - now ))
