@@ -98,6 +98,15 @@ class Stop(Exception):
     """Something needs a person, or the next run."""
 
 
+STORAGE_FULL = """The Google account is full, so no more photos can be uploaded.
+
+Nothing is lost. What to do:
+  1. Sign in to Google as the archive account and open one.google.com/storage
+  2. If it shows 15 GB, it is not sharing the family plan: invite it again at families.google.com
+  3. If it shows the whole plan, the plan is full: free some space or buy more
+The next daily run goes on from here."""
+
+
 class AlbumGone(Exception):
     """The album no longer exists in Google."""
 
@@ -120,6 +129,14 @@ def chunks(items, n=BATCH):
 
 # ---------- Google ----------
 
+def reason(body):
+    """The sentence in Google's error reply, or the start of the reply if it has none."""
+    try:
+        return json.loads(body)["error"]["message"]
+    except (ValueError, KeyError, TypeError):
+        return body[:500]
+
+
 def load_client(path):
     found = [path] if path else [m for g in CLIENT_GLOBS for m in sorted(glob.glob(g))]
     if not found:
@@ -137,7 +154,9 @@ def request(url, data=None, headers=None, method=None, count=lambda: None, tries
             with urllib.request.urlopen(req, timeout=300) as resp:
                 return resp.read(), resp.headers
         except urllib.error.HTTPError as e:
-            error = ApiError(e.code, e.read().decode("utf-8", "replace")[:500])
+            error = ApiError(e.code, reason(e.read().decode("utf-8", "replace")))
+            if "remaining storage" in str(error):
+                raise Stop(STORAGE_FULL) from error
             if e.code == 429 and attempt == tries:
                 raise DayDone("Google said its limit is reached.")
             if e.code not in (429, 500, 502, 503, 504):
@@ -723,11 +742,18 @@ def sync(args):
             heading, report, code = "continues tomorrow", [f"{e} The next run goes on from here."], 0
         except Stop as e:
             heading, report, code = "STOPPED", [str(e)], 1
-        except Exception:
-            heading, report, code = "FAILED", [traceback.format_exc()], 1
+        except Exception as e:
+            print(traceback.format_exc(), flush=True)      # for the log; the mail gets one line
+            heading, code = "STOPPED", 1
+            report = [f"Something unexpected went wrong: {e or type(e).__name__}", "",
+                      "Nothing is lost. The next daily run tries again. If this mail comes back, "
+                      f"the technical details are in sync.log on {socket.gethostname()}."]
         if job and job.google:
             job.save()
-        body = "\n".join((job.summary() if job else []) + [""] + report +
+        parts = [job.summary() if job else [], report]
+        if heading == "STOPPED":
+            parts.reverse()        # what went wrong comes first
+        body = "\n".join(parts[0] + [""] + parts[1] +
                          ["", f"Started: {started:%Y-%m-%d %H:%M}   Finished: {datetime.now():%Y-%m-%d %H:%M}"])
         print(f"--- {heading}\n{body}", flush=True)
         if args.mail:
