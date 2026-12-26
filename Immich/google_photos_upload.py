@@ -18,15 +18,18 @@ belongs to which Immich photo. The first upload is simply the first sync:
 
 Google lets no program delete a photo or an album. Empty TOBETRASHED by hand.
 
-Google allows 10,000 requests a day and every photo costs one, so the first upload
-takes about a week. Run it daily: each run goes on where the last one stopped, and
-once an export is fully in Google it does nothing, silently, until the next export.
+Google allows 10,000 requests a day, and a run stops at --day-limit. Run it daily:
+each run goes on where the last one stopped, and once an export is fully in Google
+it does nothing, silently, until the next export.
 An export younger than --min-age hours is left alone, so the monthly rebuild (18th)
 and the FleetNAS push (19th) come first and the sync follows on the 20th.
 
 The caption is the Immich description only. The export also writes "People:" and
 "Events:" lines into each file and Google would show those, so they are taken out
-of a temporary copy; the exported files are never changed. Sign-in only accepts the
+of a temporary copy; the exported files are never changed. The copy also loses the
+IPTC and Photoshop dates: on scans they can be the day of scanning, and Google seems
+to prefer them to the date taken. A video that Google refuses is sent once more as H.264, converted
+with the ffmpeg in Immich's Docker image. Sign-in only accepts the
 account named by --account, so a wrong browser login cannot send the photos into a
 personal library. Standard library only; needs exiftool.
 """
@@ -74,6 +77,7 @@ PHOTO_SCOPES = [
 ]
 API = "https://photoslibrary.googleapis.com/v1"
 TRASH = "TOBETRASHED"
+IMMICH = "immich_server"       # the container whose image has ffmpeg
 BATCH = 50                     # Google's maximum per call
 BATCH_BYTES = 500 * 1000**2    # and no more than this in temporary copies, one file aside
 RESUMABLE = 50 * 1000**2       # larger files are sent in pieces that can be resumed
@@ -120,6 +124,10 @@ def save_json(path, data):
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, path)
+
+
+def mime_of(path):
+    return EXTRA_MIME.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
 
 
 def chunks(items, n=BATCH):
@@ -275,8 +283,7 @@ class Google:
     def upload(self, path):
         """Send a file's bytes; returns the token that turns them into a photo."""
         size = path.stat().st_size
-        mime = (EXTRA_MIME.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0]
-                or "application/octet-stream")
+        mime = mime_of(path)
         if size <= RESUMABLE:
             headers = {**self.auth(), "Content-Type": "application/octet-stream",
                        "X-Goog-Upload-Content-Type": mime, "X-Goog-Upload-Protocol": "raw"}
@@ -345,11 +352,13 @@ class Google:
 # ---------- the sync ----------
 
 def clean_copies(jobs, folder):
-    """Copy [(source, copy, caption)] with the caption as the only embedded text.
+    """Copy [(source, copy, caption)] with the caption as the only embedded text
+    and the date taken as the only date Google can choose.
     exiftool -o writes a new file and leaves the source alone. Returns its messages."""
     lines = []
     for src, dst, text in jobs:
         lines += ["-m", "-E", "-api", "LargeFileSupport=1", "-IPTC:Caption-Abstract=",
+                  "-IPTC:DateCreated=", "-IPTC:TimeCreated=", "-XMP-photoshop:DateCreated=",
                   *(f"-{tag}={html.escape(text).replace(chr(13), '').replace(chr(10), '&#10;')}"
                     for tag in ("EXIF:ImageDescription", "XMP-dc:Description")),
                   "-o", str(dst), str(src), "-execute"]
@@ -357,6 +366,32 @@ def clean_copies(jobs, folder):
     argfile.write_text("\n".join(lines) + "\n", encoding="utf-8")
     out = subprocess.run(["exiftool", "-@", str(argfile)], capture_output=True, text=True, errors="replace")
     return out.stderr
+
+
+def convert_video(src, dst):
+    """Write src again as H.264, with its dates, place and caption. Returns what went
+    wrong, or None. ffmpeg turns the picture upright, so the rotation is not copied."""
+    try:
+        image = subprocess.run(["docker", "inspect", "-f", "{{.Image}}", IMMICH], capture_output=True, text=True)
+        if image.returncode:
+            return image.stderr.strip()[-200:]
+        out = subprocess.run(
+            ["docker", "run", "--rm", "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}",
+             "-v", f"{src.parent}:/w", "--entrypoint", "ffmpeg", image.stdout.strip(),
+             "-v", "error", "-nostdin", "-y", "-i", f"/w/{src.name}", "-map", "0:v:0", "-map", "0:a:0?",
+             "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+             "-movflags", "+faststart", f"/w/{dst.name}"], capture_output=True, text=True, errors="replace")
+        if out.returncode:
+            return out.stderr.strip()[-200:]
+        out = subprocess.run(
+            ["exiftool", "-q", "-m", "-overwrite_original", "-api", "LargeFileSupport=1", "-TagsFromFile", str(src),
+             *(f"-{tag}" for tag in ("QuickTime:CreateDate", "QuickTime:ModifyDate", "TrackCreateDate",
+                                     "TrackModifyDate", "MediaCreateDate", "MediaModifyDate", "Keys:CreationDate",
+                                     "Keys:GPSCoordinates", "UserData:GPSCoordinates", "ItemList:GPSCoordinates",
+                                     "XMP:all")), str(dst)], capture_output=True, text=True, errors="replace")
+        return out.stderr.strip()[-200:] if out.returncode else None
+    except OSError as e:
+        return str(e)
 
 
 def photo_key(p):
@@ -402,7 +437,8 @@ class Sync:
         have = self.state["photos"]
         by_date = sorted(self.photos, key=lambda a: (self.photos[a]["taken"], a))
         self.new = [a for a in by_date if a not in have]
-        self.again = [a for a in by_date if a in have and have[a]["key"] != photo_key(self.photos[a])]
+        self.again = [a for a in by_date if a in have and (have[a]["key"] != photo_key(self.photos[a])
+                      or self.args.again and self.args.again in have[a]["name"])]
         self.gone = [a for a in have if a not in self.photos]
         self.captions = [a for a in by_date if a in have and a not in set(self.again)
                          and have[a]["caption"] != caption_of(self.photos[a])]
@@ -502,30 +538,67 @@ class Sync:
                 if text:
                     entry["description"] = text
                 entries.append(entry)
-        made = 0
+        made, refused = 0, []
         if entries:
             if day_done:
                 self.google.limit += 5      # Google itself allows a little more than DAY_LIMIT
-            for r in self.google.call("/mediaItems:batchCreate", {"newMediaItems": entries}).get("newMediaItemResults", []):
-                a = tokens.pop(r["uploadToken"])
-                if "mediaItem" not in r:
-                    self.failed[a] = f"Google: {r.get('status', {}).get('message')}"
-                    continue
-                p, old, gid = self.photos[a], self.state["photos"].get(a), r["mediaItem"]["id"]
-                self.state["photos"][a] = {"id": gid, "key": photo_key(p), "caption": caption_of(p),
-                                           "gps": p["gps"], "name": Path(p["paths"][0]).name}
-                if old and old["id"] != gid:
-                    self.retire(old["id"], old["name"], "replaced by a changed version")
-                self.did["again" if old else "new"] += 1
-                made += 1
-            for a in tokens.values():
-                self.failed[a] = "Google gave no answer for it"
+            made, refused = self.create(entries, tokens)
         self.save()
         if day_done:
             raise day_done
         if not made and len(batch) >= 5:
             raise Stop(f"None of the last {len(batch)} photos were accepted, so the upload stopped. "
                        f"First reason: {self.failed.get(batch[0])}")
+        for a in refused:
+            if mime_of(Path(self.photos[a]["paths"][0])).startswith("video/"):
+                self.upload_converted(a)
+
+    def create(self, entries, tokens):
+        """Turn uploaded files into photos and record them; `tokens` maps an upload token
+        to its photo. Returns how many were made and which ones Google refused."""
+        made, refused = 0, []
+        for r in self.google.call("/mediaItems:batchCreate", {"newMediaItems": entries}).get("newMediaItemResults", []):
+            a = tokens.pop(r["uploadToken"])
+            if "mediaItem" not in r:
+                self.failed[a] = f"Google: {r.get('status', {}).get('message')}"
+                refused.append(a)
+                continue
+            p, old, gid = self.photos[a], self.state["photos"].get(a), r["mediaItem"]["id"]
+            self.state["photos"][a] = {"id": gid, "key": photo_key(p), "caption": caption_of(p),
+                                       "gps": p["gps"], "name": Path(p["paths"][0]).name}
+            if old and old["id"] != gid:
+                self.retire(old["id"], old["name"], "replaced by a changed version")
+            self.did["again" if old else "new"] += 1
+            made += 1
+        for a in tokens.values():
+            self.failed[a] = "Google gave no answer for it"
+        return made, refused
+
+    def upload_converted(self, a):
+        """Second try for a video that Google refused."""
+        src, text = self.args.export / self.photos[a]["paths"][0], caption_of(self.photos[a])
+        self.say(f"refused by Google, converting: {src.name}")
+        with tempfile.TemporaryDirectory(dir=self.args.tmp) as tmp:
+            copy, video = Path(tmp) / f"in{src.suffix}", Path(tmp) / "out.mp4"
+            clean_copies([(src, copy, text)], tmp)
+            problem = convert_video(copy, video)
+            if problem:
+                self.failed[a] += f" Converting it failed too: {problem}"
+                return
+            try:
+                token = self.google.upload(video)
+            except ApiError as e:
+                self.failed[a] += f" Sending it converted failed too: {e}"
+                return
+        entry = {"simpleMediaItem": {"fileName": f"{src.stem}.mp4"[-255:], "uploadToken": token}}
+        if text:
+            entry["description"] = text
+        if self.create([entry], {token: a})[0]:
+            del self.failed[a]
+            self.notes.append(f"Google refused this video, so it got a converted copy: {src.name}")
+        else:
+            self.failed[a] += " (also when converted)"
+        self.save()
 
     def update_albums(self):
         """Make each album hold what it holds in Immich. A new album waits until all
@@ -620,13 +693,19 @@ class Sync:
     # --- is it right?
 
     def check(self):
-        """Compare what Google holds with what was sent. Returns lines for the report."""
+        """Compare what Google holds with what was sent. Returns lines for the report.
+        Google's listing leaves out some photos it does have, so those are asked for by id."""
         state, lines, bad = self.state, [], collections.defaultdict(list)
         # One id can stand for two photos when Google saw them as the same picture.
         want = {p["id"]: a for a, p in state["photos"].items()}
         found = {}
         for m in self.google.pages("/mediaItems", "mediaItems", 100):
             found[m["id"]] = m
+        for part in chunks([gid for gid in want if gid not in found]):
+            query = "&".join(f"mediaItemIds={urllib.parse.quote(gid)}" for gid in part)
+            for r in self.google.call(f"/mediaItems:batchGet?{query}").get("mediaItemResults", []):
+                if "mediaItem" in r:
+                    found[r["mediaItem"]["id"]] = r["mediaItem"]
         for gid, a in want.items():
             name, m = state["photos"][a]["name"], found.get(gid)
             if not m:
@@ -733,7 +812,7 @@ def sync(args):
                 print(job.describe_plan())
                 return 0
             age = datetime.now(timezone.utc) - datetime.fromisoformat(job.manifest["created"])
-            if job.state["done"] == job.manifest["created"] or age < timedelta(hours=args.min_age):
+            if not args.again and (job.state["done"] == job.manifest["created"] or age < timedelta(hours=args.min_age)):
                 return 0
             print(f"=== {started:%Y-%m-%d %H:%M}\n{job.describe_plan()}", flush=True)
             heading, report = job.run()
@@ -785,6 +864,8 @@ def main():
             p.add_argument("--dry-run", action="store_true")
             p.add_argument("--mail", action="store_true", help="email the result")
             p.add_argument("--min-age", type=float, default=36, help="hours an export must be old (36)")
+            p.add_argument("--again", metavar="TEXT", help="upload again every photo with TEXT in its file name, "
+                                                           "and retry the failed ones, now")
             p.add_argument("--allow-many", type=int, default=MANY, metavar="N",
                            help=f"most deletions + changed photos to accept ({MANY})")
     args = parser.parse_args()
