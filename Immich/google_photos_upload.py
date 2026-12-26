@@ -159,7 +159,7 @@ def request(url, data=None, headers=None, method=None, count=lambda: None, tries
                 raise Stop(STORAGE_FULL) from error
             if e.code == 429 and attempt == tries:
                 raise DayDone("Google said its limit is reached.")
-            if e.code not in (429, 500, 502, 503, 504):
+            if e.code not in (409, 429, 500, 502, 503, 504):     # 409: Google aborted it, try again
                 raise error
         except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
             error = ApiError(0, f"network: {e}")
