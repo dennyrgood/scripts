@@ -86,6 +86,8 @@ def build_filter(q):
             f[k] = {'eq': q[k]}
     if q.get('type') in ('IMAGE', 'VIDEO'):
         f['type'] = {'eq': q['type']}
+    if q.get('blank'):
+        f['description'] = {'eq': ''}       # Immich stores no description as empty text, never as null
     if q.get('fav'):
         f['isFavorite'] = {'eq': True}
     alb = {}

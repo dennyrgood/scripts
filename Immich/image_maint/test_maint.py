@@ -105,6 +105,7 @@ check('undo trash, album kept', set(S()) == set(ids) and im.album_ids(r1['album'
 # descriptions
 r = maint.act({'op': 'describe', 'ids': ids[:2], 'text': 'first', 'how': 'replace'})
 r = maint.act({'op': 'describe', 'ids': ids[:3], 'text': 'second', 'how': 'append'})
+check('no description', set(S(blank=True)) == set(ids[3:]) and S(blank=True, words='img004') == [ids[3]])
 D = lambda: [maint.text_of(x) for x in im.assets(ids[:3]).values()]
 check('added to the end', D() == ['first\nsecond', 'first\nsecond', 'second'])
 im.describe([ids[1]], 'changed by hand'); im.settle([ids[1]], lambda i, a: maint.text_of(a) == 'changed by hand')

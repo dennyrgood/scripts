@@ -14,10 +14,11 @@ Built 2026-12-28 to replace `photo_search.py` (5045) and `album_survey/album_bui
    - **Person**: Immich's faces and the "People - NAME" albums as one. Checked 2026-12-28: the albums hold all but 4 of the
      recognized faces, plus 3,633 photos face recognition missed; only the four "- hide" people have no album.
    - **Description or file name**, **Text in the picture**, **Looks like**: ` | ` between several means any of them.
+     A tick box under the first finds photos with no description at all.
 
    Under **Advanced**: without a person, in / not in an album, in no album, place, camera, kind, favorites. A line under the
    boxes names every advanced filter that is on. The search is in the address, so it can be bookmarked.
-2. **Contact sheet**: click ticks, shift-click a range, ⤢ large view (arrows, space ticks), + adds one photo to an album.
+2. **Contact sheet**: click ticks, shift-click a range, double-click opens the photo in Immich, ⤢ large view (arrows, space ticks), + adds one photo to an album.
    Ticks stay across searches; the bar says how many are not on the page.
 3. **Changes**: add to or take out of an album, new album, set date (clock time and time zone stay), description, trash.
    Each is read back from Immich. "Changes and undo" can put any of them back; photos changed again since are left alone.
