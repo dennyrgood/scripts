@@ -15,6 +15,9 @@
 #   heartbeat-writer    (writes those files — no HTTP endpoint of its own)
 #   tmdb-explorer       (5035, this box's own instance — mmm runs an independent copy)
 #   travel-http         (5030, static file server for the travel site)
+#   photo-search        (5045, Immich photo search page; added 2026-12-28)
+#   image-maint         (5047, Immich search and maintenance page; added 2026-12-28)
+# (Both only prove the page itself answers. Immich runs on wbu and is watched there.)
 # (2026-12-25: search-adv-web/search-shows-web checks removed -- decommissioned.)
 # Plus the three NUT LaunchDaemons for ups3 (see FleetDev/nut/README.md).
 #
@@ -85,6 +88,10 @@ COMFY_SCAN_PROC_PATTERN=""     # no long-lived process -- freshness check only
 
 TRAVEL_HTTP_PROC_PATTERN="http.server 5030"
 TRAVEL_HTTP_URL="http://127.0.0.1:5030/"
+PHOTO_SEARCH_PROC_PATTERN="Immich/photo_search.py"
+PHOTO_SEARCH_URL="http://127.0.0.1:5045/"
+IMAGE_MAINT_PROC_PATTERN="image_maint/maint_server.py"
+IMAGE_MAINT_URL="http://127.0.0.1:5047/"
 # 2026-12-02: the TRMNL e-ink host sheet (wall-image/README.md). The data loop has no
 # port, so besides its process its health is the age of the "alive" file it touches
 # every cycle (15 min); 45 min is also when wall_server stops serving the frame.
@@ -124,7 +131,7 @@ NUT_UPSD_PROC_PATTERN="/opt/homebrew/opt/nut/sbin/upsd -u"
 NUT_UPSMON_PROC_PATTERN="/opt/homebrew/sbin/upsmon"
 
 # --- Load state (defaults to zero/inactive if file absent) ---
-for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY FRAME_BOARD FRAME_BATTERY FRAME_SYNC NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
+for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER TMDB TRAVEL_HTTP PHOTO_SEARCH IMAGE_MAINT WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY FRAME_BOARD FRAME_BATTERY FRAME_SYNC NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
     eval "MISSING_${svc}_LAST_ALERT=0; MISSING_${svc}_ACTIVE=0; MISSING_${svc}_STREAK=0"
     eval "DOWN_${svc}_LAST_ALERT=0;    DOWN_${svc}_ACTIVE=0;    DOWN_${svc}_STREAK=0"
 done
@@ -195,6 +202,8 @@ check_service METRICS_SERVER "$METRICS_SERVER_PROC_PATTERN" "$METRICS_SERVER_URL
 check_service HEARTBEAT_WRITER "$HEARTBEAT_WRITER_PROC_PATTERN" ""
 check_service TMDB "$TMDB_PROC_PATTERN" "$TMDB_URL"
 check_service TRAVEL_HTTP "$TRAVEL_HTTP_PROC_PATTERN" "$TRAVEL_HTTP_URL"
+check_service PHOTO_SEARCH "$PHOTO_SEARCH_PROC_PATTERN" "$PHOTO_SEARCH_URL"
+check_service IMAGE_MAINT "$IMAGE_MAINT_PROC_PATTERN" "$IMAGE_MAINT_URL"
 check_service WALL_SERVER "$WALL_SERVER_PROC_PATTERN" "$WALL_SERVER_URL"
 check_service WALL_EPAPER "$WALL_EPAPER_PROC_PATTERN" ""
 check_service WALL_GIT "$WALL_GIT_PROC_PATTERN" ""
@@ -408,7 +417,7 @@ check_condition_streak() {
 ALERT_BODY=""
 CLEAR_BODY=""
 
-for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY FRAME_BOARD FRAME_BATTERY FRAME_SYNC NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
+for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER TMDB TRAVEL_HTTP PHOTO_SEARCH IMAGE_MAINT WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY FRAME_BOARD FRAME_BATTERY FRAME_SYNC NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
     # Missing (process not found)
     trig=${MISSING_TRIGGERED[$svc]}
     last=$(eval echo \$MISSING_${svc}_LAST_ALERT)
@@ -608,7 +617,7 @@ What to do:
 
 # --- Save state ---
 {
-    for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER TMDB TRAVEL_HTTP WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY FRAME_BOARD FRAME_BATTERY FRAME_SYNC NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
+    for svc in COMFY_HTTP COMFY_SCAN METRICS_SERVER HEARTBEAT_WRITER TMDB TRAVEL_HTTP PHOTO_SEARCH IMAGE_MAINT WALL_SERVER WALL_EPAPER WALL_GIT WALL_BOARD WALL_BATTERY FRAME_BOARD FRAME_BATTERY FRAME_SYNC NUT_DRIVER NUT_UPSD NUT_UPSMON UPS_RB; do
         for k in MISSING_${svc}_LAST_ALERT MISSING_${svc}_ACTIVE MISSING_${svc}_STREAK \
                  DOWN_${svc}_LAST_ALERT DOWN_${svc}_ACTIVE DOWN_${svc}_STREAK; do
             echo "$k=$(eval echo \$$k)"
