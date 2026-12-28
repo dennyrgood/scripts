@@ -132,7 +132,7 @@ def results(found):
 def page(q, body=""):
     lines = lambda key: html.escape("\n".join(q[key]))
     return ("""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Photo search</title><style>
+<title>Photo search</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c5'/%3E%3Ccircle cx='14' cy='14' r='7' fill='none' stroke='%23fff' stroke-width='3.5'/%3E%3Cpath d='M19.5 19.5L26 26' stroke='%23fff' stroke-width='4.5' stroke-linecap='round'/%3E%3C/svg%3E"><style>
 body{font:13px system-ui;margin:0 16px 70px}textarea{width:100%;height:180px}
 .f{display:flex;flex-wrap:wrap;gap:16px}.f>div{flex:1;min-width:250px}small{color:#666}
 .g{display:flex;flex-wrap:wrap;gap:10px}.c{width:260px;border:2px solid #ddd;border-radius:6px;padding:6px;overflow-wrap:anywhere}
