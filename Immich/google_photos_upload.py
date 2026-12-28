@@ -21,8 +21,9 @@ Google lets no program delete a photo or an album. Empty TOBETRASHED by hand.
 Google allows 10,000 requests a day, and a run stops at --day-limit. Run it daily:
 each run goes on where the last one stopped, and once an export is fully in Google
 it does nothing, silently, until the next export.
-An export younger than --min-age hours is left alone, so the monthly rebuild (18th)
-and the FleetNAS push (19th) come first and the sync follows on the 20th.
+On wbu the export is rebuilt every Tuesday at 07:00 and cron runs the sync daily at
+11:00 with --min-age 0, so a new export goes to Google the same day. Without that
+option an export younger than --min-age hours is left alone.
 
 The caption is the Immich description only. The export also writes "People:" and
 "Events:" lines into each file and Google would show those, so they are taken out

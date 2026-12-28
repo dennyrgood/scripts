@@ -2,8 +2,9 @@
 # rebuild_exports.sh
 # Created: 2026-12-17 UTC
 #
-# Monthly rebuild of export_flat/export_multi from live Immich (wbu user cron,
-# 07:00 on the 18th; push_exports_to_fleetnas.sh pushes the result at 07:00 on the 19th).
+# Weekly rebuild of export_flat/export_multi from live Immich (wbu user cron, Tuesday
+# 07:00, about 1 hour). The same cron line runs push_exports_to_fleetnas.sh right
+# afterwards, but only if this script succeeds (exit code 0).
 # Emails the result (success or failure) via sudo msmtp, same account as the health monitor.
 #
 # 2026-12-25: builds into export_flat.new / export_multi.new and swaps them in only

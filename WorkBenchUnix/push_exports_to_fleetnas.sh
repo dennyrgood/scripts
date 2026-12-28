@@ -2,8 +2,8 @@
 # push_exports_to_fleetnas.sh
 # Created: 2026-12-17 UTC
 #
-# Monthly push of export_flat then export_multi to FleetNAS (wbu user cron, 07:00 on
-# the 19th, the day after rebuild_exports.sh). Runs the two push scripts one after the
+# Weekly push of export_flat then export_multi to FleetNAS (wbu user cron, Tuesday,
+# right after rebuild_exports.sh succeeds; about 2 hours). Runs the two push scripts one after the
 # other and emails one combined result. Each push script refuses to run unless
 # rebuild_exports.sh left its completion marker, so a failed rebuild is never mirrored.
 
