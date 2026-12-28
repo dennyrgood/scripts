@@ -97,7 +97,7 @@ document.addEventListener('keydown',e=>{if(/^\d$/.test(e.key)&&!e.metaKey&&!e.ct
 $('wp').onclick=()=>step(-1);$('wn').onclick=()=>step(1);
 function read(){takeDate();const q={};for(const e of F.elements)if(e.name){const v=e.type=='checkbox'?e.checked:e.value.trim();if(v)q[e.name]=v}
  for(const k of['pic','ocr'])if(q[k])q[k]=q[k].split('|').map(x=>x.trim()).filter(Boolean);for(const k in picks)if(picks[k].length)q[k]=picks[k];if(q.filed!='loose')delete q.catchall;return q}
-function fill(q){F.reset();W.value='';F.from.value=q.from||'';F.to.value=q.to||'';$('when').value=when(q.from,q.to);if(document.activeElement==$('when'))$('when').select();F.catchall.value=localStorage.catchall??'people|1960s|1960 and before';for(const e of F.elements)if(e.name&&q[e.name]!=null){if(e.type=='checkbox')e.checked=!!q[e.name];else e.value=Array.isArray(q[e.name])?q[e.name].join(' | '):q[e.name]}
+function fill(q){F.reset();W.value='';F.from.value=q.from||'';F.to.value=q.to||'';$('when').value=when(q.from,q.to);if(document.activeElement==$('when'))$('when').select();F.catchall.value=localStorage.catchall??'people|1960s|1960 and before|w ai';for(const e of F.elements)if(e.name&&q[e.name]!=null){if(e.type=='checkbox')e.checked=!!q[e.name];else e.value=Array.isArray(q[e.name])?q[e.name].join(' | '):q[e.name]}
  for(const k in picks)picks[k]=[...(q[k]||[])];chips();$('cw').hidden=F.filed.value!='loose';used(q)}
 const ADV=['notPeople','albums','notAlbums','filed','catchall','country','state','city','model','type','fav'];
 const without=(q,...k)=>{q={...q};k.forEach(x=>delete q[x]);return q};
