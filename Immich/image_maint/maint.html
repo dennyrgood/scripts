@@ -7,7 +7,7 @@ button.go{background:light-dark(#0b63c5,#2b74cc);border-color:transparent;color:
 :focus-visible{outline:2px solid var(--on);outline-offset:1px}
 header{background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px}h1{font-size:17px;margin:0}h2{font-size:15px;margin:0}
 .r{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{flex:1}.dim{color:var(--dim)}.sm{font-size:12px}.bad{color:var(--bad)}.warn{color:var(--warn)}
-#f{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px 16px;margin-top:10px}#f label.b,#f .b>span:first-child{display:block;font-size:12px;color:var(--dim)}#f textarea{width:100%;height:58px;resize:vertical}#f .b>input:not([type=checkbox]),#f .b>select{width:100%}#f .two{display:flex;gap:6px}#f .two>*{flex:1;min-width:0}
+#f{margin-top:10px}#fd{margin-top:8px}#fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px 16px;margin-top:10px}#f label.b,#f .b>span:first-child{display:block;font-size:12px;color:var(--dim)}#f textarea{width:100%;height:58px;resize:vertical}#f .b>input:not([type=checkbox]),#f .b>select{width:100%}#when{font-size:18px;width:270px;max-width:100%}#f .two{display:flex;gap:6px}#f .two>*{flex:1;min-width:0}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.chip{background:var(--onbg);border:0;border-radius:12px;padding:2px 9px;font-size:12px}
 #bar{position:sticky;top:0;z-index:3;background:var(--bg);border-bottom:1px solid var(--line);padding:7px 16px}
 .sec{padding:14px 16px 0}.sec .r{margin-bottom:6px}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--s),1fr));gap:8px}
@@ -24,17 +24,19 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);bord
 <form id="login" hidden><h1>Image Maint</h1><p class="dim">Log in with your own Immich account.</p><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="go">Log in</button><p class="bad" id="lerr" role="alert"></p></form>
 <div id="app" hidden>
 <header><div class="r"><h1>Image Maint</h1><span class="sp"></span><button id="blists">Lists</button><button id="bhist">Changes and undo</button><button id="breload" title="read all albums again from Immich">Reload albums</button><button id="bout">Log out</button></div>
-<details id="fd" open><summary class="dim">Search</summary><form id="f">
+<form id="f">
+<div class="w r"><label for="when"><b>Date</b></label><button type="button" id="wp" title="the day, month or year before">◀</button><input id="when" placeholder="4/1/1961 or 10/1970 or 1970" autocomplete="off"><button type="button" id="wn" title="the next day, month or year">▶</button><button class="go">Search</button><button type="button" id="bclr">Clear</button><span class="dim sm">month/day/year, a whole month, a year, 1960s, or a range: 10/1970 - 2/1971</span><input type="hidden" name="from"><input type="hidden" name="to"></div>
+<details id="fd"><summary class="dim" id="fs">More fields</summary><div id="fg">
 <label class="b">Looks like (one per line)<textarea name="pic" placeholder="a red bicycle by a canal"></textarea></label>
 <label class="b">Text in the picture (one per line)<textarea name="ocr" placeholder="hotel"></textarea></label>
-<div class="b"><span>Words in the description or file name</span><input name="words" placeholder="camping|tent" title="any of the words separated by |"><span class="two" style="margin-top:6px"><label class="sm dim">From<input type="date" name="from" style="width:100%"></label><label class="sm dim">To, inclusive<input type="date" name="to" style="width:100%"></label></span></div>
+<div class="b"><span>Words in the description or file name</span><input name="words" placeholder="camping|tent" title="any of the words separated by |"></div>
 <div class="b"><span>People</span><input list="dpeople" data-pick="people" placeholder="add a person"><div class="chips" id="c-people"></div><label class="sm" id="anyw" hidden><input type="checkbox" name="peopleAny">any of them is enough</label><input list="dpeople" data-pick="notPeople" placeholder="without this person" style="margin-top:6px"><div class="chips" id="c-notPeople"></div></div>
 <div class="b"><span>Albums</span><input list="dalbums" data-pick="albums" placeholder="in this album"><div class="chips" id="c-albums"></div><input list="dalbums" data-pick="notAlbums" placeholder="not in this album" style="margin-top:6px"><div class="chips" id="c-notAlbums"></div></div>
 <div class="b"><span>Filed</span><select name="filed"><option value="">in an album or not</option><option value="none">in no album at all</option><option value="loose">in no album except catch-all ones</option></select><label class="sm dim" id="cw" hidden style="margin-top:6px">Catch-all albums have one of these words in their name<input name="catchall" style="width:100%"></label></div>
 <div class="b"><span>Place</span><input name="country" list="dcountry" placeholder="country"><span class="two" style="margin-top:6px"><input name="state" list="dstate" placeholder="state or region"><input name="city" list="dcity" placeholder="city"></span></div>
 <div class="b"><span>Camera and kind</span><input name="model" list="dmodel" placeholder="camera model"><span class="two" style="margin-top:6px"><select name="type"><option value="">photos and videos</option><option value="IMAGE">photos</option><option value="VIDEO">videos</option></select></span><label class="sm"><input type="checkbox" name="fav">favorites only</label> &nbsp;<label class="sm"><input type="checkbox" name="archive">include archived</label></div>
-<div class="b"><span>Closest pictures per "looks like" line</span><input name="top" type="number" min="1" max="1000" value="200" title="1000 is Immich's limit"><span class="r" style="margin-top:8px"><button class="go">Search</button><button type="button" id="bclr">Clear fields</button></span></div>
-</form></details></header>
+<div class="b"><span>Closest pictures per "looks like" line</span><input name="top" type="number" min="1" max="1000" value="200" title="1000 is Immich's limit"><span class="r" style="margin-top:8px"><button class="go">Search</button></span></div>
+</div></details></form></header>
 <div id="bar"><div class="r"><span id="stat" role="status"></span><span class="sp"></span><button id="ball">Tick all shown</button><label class="sm">Sort <select id="sort"><option value="rank">best match</option><option value="new">newest first</option><option value="old">oldest first</option><option value="scan">scan number (img###)</option></select></label><label class="sm"><input type="checkbox" id="hstk" checked>one per stack</label><label class="sm">Size <input type="range" id="size" min="110" max="460" value="190" style="padding:0;vertical-align:middle"></label></div></div>
 <main id="m"></main><div id="more" style="height:40px"></div>
 <footer><div class="r"><b id="n">0 ticked</b><button id="bonly">Show only ticked</button><button id="bnone">Untick all</button><span class="sp"></span><button id="blike">More like these</button><button id="badd" class="go">Add to album</button><button id="brem">Take out of album</button><button id="bdate">Set date</button><button id="bdesc">Description</button><button id="bsave">Save as list</button><button id="btrash" class="red">Move to trash</button></div><div id="msg" role="status" class="dim">Click a photo to tick it, shift-click for a range.</div></footer>
@@ -65,21 +67,40 @@ $('breload').onclick=()=>work('Reading all albums again...',async()=>{setAlbums(
 function chips(){for(const k in picks){const nm=k.endsWith('eople')?PN:AN;$('c-'+k).replaceChildren(...picks[k].map(i=>{const b=E('button',(nm[i]||'(gone)')+' ×','chip');b.type='button';b.title='remove';b.onclick=()=>{picks[k]=picks[k].filter(x=>x!=i);chips()};return b}))}$('anyw').hidden=picks.people.length<2}
 document.querySelectorAll('[data-pick]').forEach(i=>{const k=i.dataset.pick,src=()=>k.endsWith('eople')?S.people:S.albums;const take=()=>{const v=i.value.trim().toLowerCase();if(!v)return true;const h=src().filter(x=>x.name.toLowerCase()==v),x=h[0]||(()=>{const p=src().filter(x=>x.name.toLowerCase().includes(v));return p.length==1?p[0]:null})();if(!x)return false;for(const y of h.length?h:[x])if(!picks[k].includes(y.id))picks[k].push(y.id);i.value='';chips();return true};
  i.onchange=take;i.oninput=e=>{if(e.inputType=='insertReplacementText'||e.inputType==null)take()};i.onkeydown=e=>{if(e.key=='Enter'&&i.value.trim()){e.preventDefault();if(!take())say(`No single ${k.endsWith('eople')?'person':'album'} matches "${i.value}".`,'warn')}}});
-function read(){const q={};for(const e of F.elements)if(e.name){const v=e.type=='checkbox'?e.checked:e.value.trim();if(v)q[e.name]=v}
+// ---- the date box: one day, a whole month, a year, a decade, or a range of those. Kept as from/to in the search itself.
+const p2=n=>String(n).padStart(2,'0'),iso=(y,m,d)=>`${y}-${p2(m)}-${p2(d)}`,dim=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate(),MON=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+const yr=y=>y.length==4?+y:+y+(+y>new Date().getFullYear()%100?1900:2000);
+function span(t){let m,y,o,d;t=t.trim().toLowerCase().replace(/,/g,' ').replace(/\s+/g,' ');
+ if(m=/^(\d{3}0)s$/.exec(t))return[iso(+m[1],1,1),iso(+m[1]+9,12,31)];
+ if(m=/^(\d{4})$/.exec(t))return[iso(+m[1],1,1),iso(+m[1],12,31)];
+ if(m=/^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$/.exec(t))[,y,o,d]=m;
+ else if(m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})$/.exec(t))[,o,d,y]=m;
+ else if(m=/^(\d{1,2})[\/.-](\d{4})$/.exec(t))[,o,y]=m;
+ else if(m=/^([a-z]{3,9})\.? (?:(\d{1,2}) )?(\d{4})$/.exec(t)){o=MON.indexOf(m[1].slice(0,3))+1;d=m[2];y=m[3]}else return null;
+ y=yr(String(y));o=+o;if(o<1||o>12)return null;if(d==null)return[iso(y,o,1),iso(y,o,dim(y,o))];d=+d;return d<1||d>dim(y,o)?null:[iso(y,o,d),iso(y,o,d)]}
+function dates(t){t=t.trim();if(!t)return['',''];const one=span(t);if(one)return one;const m=/^(\d{4})-(\d{4})$/.exec(t)||/^(.+?)(?: +[-–] +| *– *| +to +)(.+)$/i.exec(t);if(!m)return null;const a=span(m[1]),b=span(m[2]);return a&&b&&a[0]<=b[1]?[a[0],b[1]]:null}
+function kind(a,b){if(!a||!b)return'';const[y,m,d]=a.split('-').map(Number);return a==b?'day':d==1&&b==iso(y,m,dim(y,m))?'month':a==iso(y,1,1)&&b==iso(y,12,31)?'year':''}
+function when(a,b){if(!a&&!b)return'';const k=kind(a,b),f=x=>{const[y,m,d]=x.split('-').map(Number);return`${m}/${d}/${y}`},[y,m]=(a||b).split('-').map(Number);return k=='day'?f(a):k=='month'?`${m}/${y}`:k=='year'?''+y:`${f(a||'1800-01-01')} - ${f(b||iso(new Date().getFullYear(),12,31))}`}
+function takeDate(){const v=dates($('when').value);if(!v)return false;[F.from.value,F.to.value]=v;return true}
+function step(n){if(!takeDate())return badDate();const a=F.from.value,k=kind(a,F.to.value);if(!k){say('Type a day, a month or a year first.','warn');return}const[y,m,d]=a.split('-').map(Number);const t=new Date(Date.UTC(k=='year'?y+n:y,k=='month'?m-1+n:m-1,k=='day'?d+n:1));const Y=t.getUTCFullYear(),M=t.getUTCMonth()+1;$('when').value=k=='day'?`${M}/${t.getUTCDate()}/${Y}`:k=='month'?`${M}/${Y}`:''+Y;F.requestSubmit()}
+const badDate=()=>{say(`"${$('when').value}" is not a date I can read. Try 4/1/1961, 10/1970 or 1970.`,'warn');$('when').focus()};
+$('wp').onclick=()=>step(-1);$('wn').onclick=()=>step(1);
+function read(){takeDate();const q={};for(const e of F.elements)if(e.name){const v=e.type=='checkbox'?e.checked:e.value.trim();if(v)q[e.name]=v}
  for(const k of['pic','ocr'])if(q[k])q[k]=q[k].split('\n').map(x=>x.trim()).filter(Boolean);for(const k in picks)if(picks[k].length)q[k]=picks[k];if(q.filed!='loose')delete q.catchall;return q}
-function fill(q){F.reset();F.catchall.value=localStorage.catchall??'people|1960s|1960 and before';for(const e of F.elements)if(e.name&&q[e.name]!=null){if(e.type=='checkbox')e.checked=!!q[e.name];else e.value=Array.isArray(q[e.name])?q[e.name].join('\n'):q[e.name]}
- for(const k in picks)picks[k]=[...(q[k]||[])];chips();$('cw').hidden=F.filed.value!='loose'}
+function fill(q){F.reset();F.from.value=q.from||'';F.to.value=q.to||'';$('when').value=when(q.from,q.to);F.catchall.value=localStorage.catchall??'people|1960s|1960 and before';for(const e of F.elements)if(e.name&&q[e.name]!=null){if(e.type=='checkbox')e.checked=!!q[e.name];else e.value=Array.isArray(q[e.name])?q[e.name].join('\n'):q[e.name]}
+ for(const k in picks)picks[k]=[...(q[k]||[])];chips();$('cw').hidden=F.filed.value!='loose';used(q)}
+function used(q){const n=Object.keys(q).filter(k=>!['from','to','top','like','catchall','peopleAny'].includes(k)).length;$('fs').textContent='More fields'+(n?` (${n} in use)`:'');if(n)$('fd').open=true}
 F.filed.onchange=()=>$('cw').hidden=F.filed.value!='loose';F.catchall.onchange=()=>store('catchall',F.catchall.value);
 F.querySelectorAll('textarea').forEach(t=>t.onkeydown=e=>{if(e.key=='Enter'&&(e.metaKey||e.ctrlKey))F.requestSubmit()});
-F.onsubmit=e=>{e.preventDefault();for(const i of document.querySelectorAll('[data-pick]'))if(i.value.trim()){i.dispatchEvent(new Event('change'));if(i.value.trim()){say(`"${i.value}" is not one name from the list. Pick it from the list or empty the box.`,'warn');i.focus();return}}
+F.onsubmit=e=>{e.preventDefault();if(!takeDate())return badDate();for(const i of document.querySelectorAll('[data-pick]'))if(i.value.trim()){i.dispatchEvent(new Event('change'));if(i.value.trim()){$('fd').open=true;say(`"${i.value}" is not one name from the list. Pick it from the list or empty the box.`,'warn');i.focus();return}}
  const h='#q='+encodeURIComponent(JSON.stringify(read()));if(location.hash==h)fromHash();else location.hash=h};
 $('bclr').onclick=()=>fill({});onhashchange=()=>fromHash();
 async function fromHash(){const h=location.hash;if(h.startsWith('#list='))return openList(decodeURIComponent(h.slice(6)));
- if(LIST){$('fd').open=true;LIST=null}
- if(!h.startsWith('#q=')){fill({});draw();$('stat').textContent='Fill in one or more fields and press Search.';return}
+ LIST=null;
+ if(!h.startsWith('#q=')){fill({});draw();$('stat').textContent='Type a date, or fill in other fields, and press Search.';$('when').focus();return}
  let q;try{q=JSON.parse(decodeURIComponent(h.slice(3)))}catch{say('That link is damaged.','bad');return}fill(q);return search(q)}
-const search=q=>work(q.like?'Looking for similar photos...':'Searching...',async()=>{const me=++run,r=await api('/search',q);if(me!=run)return;Q=q;LIST=null;GROUPS=null;cut=r.cut;ranked=r.ranked;$('sort').value=ranked?'rank':'old';put(r.photos);say(P.length?'':'Nothing found.')});
-const openList=n=>work('Opening the list...',async()=>{const me=++run,r=await api('/list?name='+encodeURIComponent(n));if(me!=run)return;Q=null;LIST={...r,slug:n};GROUPS=r.groups;cut=false;ranked=true;$('sort').value='rank';$('fd').open=false;
+const search=q=>work(q.like?'Looking for similar photos...':'Searching...',async()=>{const me=++run,r=await api('/search',q);if(me!=run)return;Q=q;LIST=null;GROUPS=null;cut=r.cut;ranked=r.ranked;$('sort').value=ranked?'rank':'old';put(r.photos);say(P.length?'':'Nothing found.');if(!P.length&&kind(q.from,q.to)=='day'){const[y,m]=q.from.split('-').map(Number),b=E('button',`Try all of ${m}/${y}`,'sm');b.style.marginLeft='8px';b.onclick=()=>{$('when').value=`${m}/${y}`;F.requestSubmit()};$('msg').append(b)}});
+const openList=n=>work('Opening the list...',async()=>{const me=++run,r=await api('/list?name='+encodeURIComponent(n));if(me!=run)return;Q=null;LIST={...r,slug:n};GROUPS=r.groups;cut=false;ranked=true;$('sort').value='rank';$('fd').open=false;used({});
  const first='seen-'+n;if(!localStorage[first]){r.photos.forEach(p=>{if(p.tick)T.add(p.id)});store(first,1)}put(r.photos);say(r.gone?`${pl(r.gone,'photo')} of this list ${r.gone==1?'is':'are'} no longer in Immich or in its trash.`:'')});
 function put(ph){P=ph;M=Object.fromEntries(P.map(p=>[p.id,p]));P.forEach((p,k)=>p.k=k);P.forEach(p=>{if(T.has(p.id))KEEP[p.id]=p});only=false;last=null;draw();scrollTo(0,0)}
 
