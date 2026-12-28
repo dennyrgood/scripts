@@ -4,7 +4,8 @@ Search the Immich library, tick photos on one flat contact sheet, and act on the
 http://fd.ldmathes.cc:5047 (FleetDev, LaunchAgent `com.dennis.image-maint`, Tailscale only). Log in with the Immich
 account that owns the library; the password is only passed to Immich to check it, never stored. A login lasts 90 days.
 
-Built 2026-12-28 to replace `photo_search.py` (5045) and `album_survey/album_builder.py` (5046) once it has proved itself.
+Built 2026-12-28. It replaced `album_survey/album_builder.py` (5046), retired the same day with its code kept; `photo_search.py`
+(5045) still runs, for sweeps with many either/or terms.
 
 ## What it does
 

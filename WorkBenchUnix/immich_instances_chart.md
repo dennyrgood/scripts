@@ -15,7 +15,6 @@ week of trouble-free v3 (around 2026-12-31).
 | **iPhone/iPad app server URL** | either wbu address above | `http://chatworkhorseunix:2283` | no, the 4.0.1 app needs v3 |
 | **Login** | the usual one | the same | the same |
 | **Tagger** (on fd) | `tag.immich` | - | - |
-| **Album builder** | `http://fd.ldmathes.cc:5046` | - | - |
 | **Photo search** | `http://fd.ldmathes.cc:5045` | - | - |
 | **Image Maint** | `http://fd.ldmathes.cc:5047` | - | - |
 | **New photos and edits** | made here | copied from wbu at 04:00 | none, library as of 2026-12-23 04:00 |

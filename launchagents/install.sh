@@ -74,11 +74,11 @@ MB_AGENTS="$FLEET_ONLY $MONEY_AGENTS com.dennis.money-copy-off com.dennis.mb-hea
 # wall-frame13-sync (2026-12-08): FleetDev only -- photos for the 13.3" colour frame (wall-image/frame13_sync.py).
 # wall-frame13-battery (2026-12-10): FleetDev only -- daily battery mail for that frame (wall-image/frame13_battery.py).
 # wall-frame13-immich (2026-12-11): FleetDev only -- that frame's second library, the Immich favorites (wall-image/frame13_immich.py).
-FLEETDEV_AGENTS="com.dennis.wall-server com.dennis.wall-epaper-hosts com.dennis.wall-frame13-sync com.dennis.wall-frame13-battery com.dennis.wall-frame13-immich com.dennis.gitpanel com.dennis.fleetbar-live com.dennis.travel-http com.dennis.comfy-fleet-http com.dennis.comfy-fleet-scan $FLEET_ONLY com.dennis.tmdb-explorer com.dennis.fleetdev-health-monitor com.dennis.fleetdev-nightly-summary com.dennis.fleet-digest $MONEY_AGENTS com.dennis.money-take-copies com.dennis.money-copy-to-nas com.dennis.notes-to-self com.dennis.photo-search com.dennis.album-builder com.dennis.image-maint"
+FLEETDEV_AGENTS="com.dennis.wall-server com.dennis.wall-epaper-hosts com.dennis.wall-frame13-sync com.dennis.wall-frame13-battery com.dennis.wall-frame13-immich com.dennis.gitpanel com.dennis.fleetbar-live com.dennis.travel-http com.dennis.comfy-fleet-http com.dennis.comfy-fleet-scan $FLEET_ONLY com.dennis.tmdb-explorer com.dennis.fleetdev-health-monitor com.dennis.fleetdev-nightly-summary com.dennis.fleet-digest $MONEY_AGENTS com.dennis.money-take-copies com.dennis.money-copy-to-nas com.dennis.notes-to-self com.dennis.photo-search com.dennis.image-maint"
 # photo-search (2026-12-22): FleetDev only -- Immich photo search page (Immich/photo_search.py); needs Immich/venv and
 # ~/.config/immich/tools.key.
-# album-builder (2026-12-22): FleetDev only -- Immich album builder (Immich/album_survey/album_builder.py, port 5046); same needs.
-# image-maint (2026-12-28): FleetDev only -- Image Maint (Immich/image_maint/maint_server.py, port 5047), meant to replace the two above; same needs.
+# album-builder (2026-12-22, port 5046): retired 2026-12-28, replaced by image-maint. Plist and code kept.
+# image-maint (2026-12-28): FleetDev only -- Image Maint (Immich/image_maint/maint_server.py, port 5047), replaced album-builder, meant to replace photo-search too; same needs.
 # MacMiniGC / mgc (2026-10-23 12:40 UTC): s3g's replacement in Gran Canaria. Fleet agents plus the monthly off-site
 # restic integrity check (port of Surface3GC/verify-restic-integrity-scheduled.ps1). Plex and Syncthing are not
 # LaunchAgents in this folder. Add com.dennis.mgc-health-monitor / mgc-nightly-summary here once those plists exist.

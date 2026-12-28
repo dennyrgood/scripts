@@ -34,7 +34,7 @@ App 4.0.1 works with v3.4.3. Before v4, turn off automatic updates for the Immic
    - v3 no longer has `ownerId` on albums. The owner is in the album's user list.
    - v3 search also returns the hidden video halves of live photos. Always send `visibility: timeline`.
    - v2 could skip photos in big albums when dates are equal. The scripts now compare with Immich's own count.
-3. **Programs that run all the time keep the old code** until restarted: the album builder and photo search on fd.
+3. **Programs that run all the time keep the old code** until restarted: Image Maint and photo search on fd. (The album builder was retired 2026-12-28.)
 4. **cwhu's disk:** v3 prepared a 4.2 GB search model for its processor, on top of the 4 GB download. `/` went to 80%.
 5. **The first search is slow** (28 s on wbu, 44 s on cwhu) while the model loads. After that it is fast.
 6. **Uploaded photos seem to be missing** when they are old: the timeline sorts by date taken, not by upload.
@@ -91,7 +91,7 @@ A clone of cwhu is a complete Immich with all photos. It needs about 290 GB on `
 and add a red bar to the page. **The live API keys also work on the clone, so the address is all that protects the real library.**
 Stop and delete the copies afterwards.
 
-**Test:** album builder, photo search, tagger with saving on, the dry runs of `person_albums.py` and `share_albums.py`,
+**Test:** Image Maint (`VERSION=v4.x.x Immich/image_maint/test_immich.sh` first), photo search, tagger with saving on, the dry runs of `person_albums.py` and `share_albums.py`,
 `export_archive.py`, loading a fresh dump into an empty database, trip maps, the family login, and the phone app.
 
 **Also rehearse going back** (Part F) this time, on the clone.

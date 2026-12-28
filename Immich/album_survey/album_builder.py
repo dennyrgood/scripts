@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Local album builder for any date range (default: everything up to the end of 1999).
+"""RETIRED 2026-12-28: replaced by Image Maint (../image_maint, port 5047). Kept for reference; no longer started.
+
+Local album builder for any date range (default: everything up to the end of 1999).
 
 Serves a page on port 5046: 127.0.0.1 and this Mac's Tailscale address only (run as the LaunchAgent
 com.dennis.album-builder on FleetDev; reached at http://fd.ldmathes.cc:5046). There is NO login, so anyone on
