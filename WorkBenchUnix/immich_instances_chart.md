@@ -17,6 +17,7 @@ week of trouble-free v3 (around 2026-12-31).
 | **Tagger** (on fd) | `tag.immich` | - | - |
 | **Album builder** | `http://fd.ldmathes.cc:5046` | - | - |
 | **Photo search** | `http://fd.ldmathes.cc:5045` | - | - |
+| **Image Maint** | `http://fd.ldmathes.cc:5047` | - | - |
 | **New photos and edits** | made here | copied from wbu at 04:00 | none, library as of 2026-12-23 04:00 |
 | **If you change something** | **it's real** | lost at the next 04:00 copy | only this copy changes |
 | **SSH** | `wbu` | `cwhu` | on fd: `pv3` (alias for `ssh -p 2222 dhm@chatworkhorse`); on wbu: `ssh -p 2222 -i ~/.ssh/id_ed25519_cwhu dhm@chatworkhorse` |

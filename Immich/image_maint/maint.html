@@ -1,0 +1,152 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Image Maint</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f6,#17191b);--card:light-dark(#fff,#222528);--line:light-dark(#d3d7da,#3b4045);--ink:light-dark(#1c2023,#e8eaec);--dim:light-dark(#5d666d,#a0a8ae);--on:light-dark(#0b63c5,#5aa7ff);--onbg:light-dark(#e2eefc,#1d3350);--bad:light-dark(#b3261e,#ff8a80);--warn:light-dark(#8a5300,#f0b45a);--s:190px}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,sans-serif;padding-bottom:120px}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 9px}button{cursor:pointer}button:hover:not(:disabled){border-color:var(--on)}button:disabled{opacity:.45;cursor:default}
+button.go{background:light-dark(#0b63c5,#2b74cc);border-color:transparent;color:#fff}button.red{color:var(--bad);border-color:currentColor}input[type=checkbox]{width:16px;height:16px;vertical-align:-3px;margin:0 5px 0 0}
+:focus-visible{outline:2px solid var(--on);outline-offset:1px}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px}h1{font-size:17px;margin:0}h2{font-size:15px;margin:0}
+.r{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{flex:1}.dim{color:var(--dim)}.sm{font-size:12px}.bad{color:var(--bad)}.warn{color:var(--warn)}
+#f{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px 16px;margin-top:10px}#f label.b,#f .b>span:first-child{display:block;font-size:12px;color:var(--dim)}#f textarea{width:100%;height:58px;resize:vertical}#f .b>input:not([type=checkbox]),#f .b>select{width:100%}#f .two{display:flex;gap:6px}#f .two>*{flex:1;min-width:0}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.chip{background:var(--onbg);border:0;border-radius:12px;padding:2px 9px;font-size:12px}
+#bar{position:sticky;top:0;z-index:3;background:var(--bg);border-bottom:1px solid var(--line);padding:7px 16px}
+.sec{padding:14px 16px 0}.sec .r{margin-bottom:6px}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--s),1fr));gap:8px}
+.c{position:relative;background:var(--card);border:3px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer;min-width:0;font-size:12px;user-select:none;-webkit-user-select:none}.c.t{border-color:var(--on);background:var(--onbg)}
+.c>img{width:100%;height:calc(var(--s)*.86);object-fit:contain;display:block;background:light-dark(#e6e8ea,#111)}.c .x{padding:4px 7px 6px;overflow-wrap:anywhere}.c .x>div{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.al{color:light-dark(#1b6b3f,#7fd3a2)}
+.c .k{position:absolute;top:5px;left:5px;width:22px;height:22px;border-radius:5px;background:#000a;color:#fff;text-align:center;line-height:22px;font-weight:700}.c.t .k{background:light-dark(#0b63c5,#2b74cc)}.c .k::after{content:""}.c.t .k::after{content:"✓"}
+.c .tl{position:absolute;top:5px;right:5px;display:flex;gap:4px}.c .tl button{background:#000a;color:#fff;border:0;padding:1px 7px;font-size:14px;line-height:21px}.tag{position:absolute;left:33px;top:5px;background:#000a;color:#fff;border-radius:4px;font-size:11px;padding:3px 5px}
+footer{position:fixed;bottom:0;left:0;right:0;z-index:4;background:var(--card);border-top:1px solid var(--line);padding:9px 16px;box-shadow:0 -3px 14px #0003}#msg{margin-top:5px;min-height:1.4em}
+#z{position:fixed;inset:0;background:#000e;z-index:9;color:#fff;display:flex;flex-direction:column;padding:8px}#z img{flex:1;min-height:0;object-fit:contain}#z .r{justify-content:center;padding-top:6px}#z button,#z a{background:#333;color:#fff;border:0;border-radius:6px;padding:5px 12px;text-decoration:none}#z button.t{background:#2b74cc}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:16px;width:min(560px,94vw);max-height:84vh}dialog::backdrop{background:#0008}dialog input:not([type=checkbox]),dialog textarea{width:100%;margin:8px 0}
+.li{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:6px 4px}.li:hover{background:var(--onbg)}.scr{max-height:50vh;overflow:auto}
+#login{max-width:340px;margin:12vh auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:22px}#login input{width:100%;margin:4px 0 12px}
+</style></head><body>
+<form id="login" hidden><h1>Image Maint</h1><p class="dim">Log in with your own Immich account.</p><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="go">Log in</button><p class="bad" id="lerr" role="alert"></p></form>
+<div id="app" hidden>
+<header><div class="r"><h1>Image Maint</h1><span class="sp"></span><button id="blists">Lists</button><button id="bhist">Changes and undo</button><button id="breload" title="read all albums again from Immich">Reload albums</button><button id="bout">Log out</button></div>
+<details id="fd" open><summary class="dim">Search</summary><form id="f">
+<label class="b">Looks like (one per line)<textarea name="pic" placeholder="a red bicycle by a canal"></textarea></label>
+<label class="b">Text in the picture (one per line)<textarea name="ocr" placeholder="hotel"></textarea></label>
+<div class="b"><span>Words in the description or file name</span><input name="words" placeholder="camping|tent" title="any of the words separated by |"><span class="two" style="margin-top:6px"><label class="sm dim">From<input type="date" name="from" style="width:100%"></label><label class="sm dim">To, inclusive<input type="date" name="to" style="width:100%"></label></span></div>
+<div class="b"><span>People</span><input list="dpeople" data-pick="people" placeholder="add a person"><div class="chips" id="c-people"></div><label class="sm" id="anyw" hidden><input type="checkbox" name="peopleAny">any of them is enough</label><input list="dpeople" data-pick="notPeople" placeholder="without this person" style="margin-top:6px"><div class="chips" id="c-notPeople"></div></div>
+<div class="b"><span>Albums</span><input list="dalbums" data-pick="albums" placeholder="in this album"><div class="chips" id="c-albums"></div><input list="dalbums" data-pick="notAlbums" placeholder="not in this album" style="margin-top:6px"><div class="chips" id="c-notAlbums"></div></div>
+<div class="b"><span>Filed</span><select name="filed"><option value="">in an album or not</option><option value="none">in no album at all</option><option value="loose">in no album except catch-all ones</option></select><label class="sm dim" id="cw" hidden style="margin-top:6px">Catch-all albums have one of these words in their name<input name="catchall" style="width:100%"></label></div>
+<div class="b"><span>Place</span><input name="country" list="dcountry" placeholder="country"><span class="two" style="margin-top:6px"><input name="state" list="dstate" placeholder="state or region"><input name="city" list="dcity" placeholder="city"></span></div>
+<div class="b"><span>Camera and kind</span><input name="model" list="dmodel" placeholder="camera model"><span class="two" style="margin-top:6px"><select name="type"><option value="">photos and videos</option><option value="IMAGE">photos</option><option value="VIDEO">videos</option></select></span><label class="sm"><input type="checkbox" name="fav">favorites only</label> &nbsp;<label class="sm"><input type="checkbox" name="archive">include archived</label></div>
+<div class="b"><span>Closest pictures per "looks like" line</span><input name="top" type="number" min="1" max="1000" value="200" title="1000 is Immich's limit"><span class="r" style="margin-top:8px"><button class="go">Search</button><button type="button" id="bclr">Clear fields</button></span></div>
+</form></details></header>
+<div id="bar"><div class="r"><span id="stat" role="status"></span><span class="sp"></span><button id="ball">Tick all shown</button><label class="sm">Sort <select id="sort"><option value="rank">best match</option><option value="new">newest first</option><option value="old">oldest first</option><option value="scan">scan number (img###)</option></select></label><label class="sm"><input type="checkbox" id="hstk" checked>one per stack</label><label class="sm">Size <input type="range" id="size" min="110" max="460" value="190" style="padding:0;vertical-align:middle"></label></div></div>
+<main id="m"></main><div id="more" style="height:40px"></div>
+<footer><div class="r"><b id="n">0 ticked</b><button id="bonly">Show only ticked</button><button id="bnone">Untick all</button><span class="sp"></span><button id="blike">More like these</button><button id="badd" class="go">Add to album</button><button id="brem">Take out of album</button><button id="bdate">Set date</button><button id="bdesc">Description</button><button id="bsave">Save as list</button><button id="btrash" class="red">Move to trash</button></div><div id="msg" role="status" class="dim">Click a photo to tick it, shift-click for a range.</div></footer>
+</div>
+<div id="z" hidden><img alt=""><div class="r"><span id="zt"></span></div><div class="r"><button id="zp">Previous</button><button id="zk">Tick</button><button id="zn">Next</button><a id="zi" target="_blank" rel="noopener">Open in Immich</a><button id="zx">Close</button></div></div>
+<dialog id="d"></dialog>
+<datalist id="dpeople"></datalist><datalist id="dalbums"></datalist><datalist id="dcountry"></datalist><datalist id="dstate"></datalist><datalist id="dcity"></datalist><datalist id="dmodel"></datalist>
+<script>
+'use strict';
+const $=i=>document.getElementById(i),F=$('f'),E=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const NAME=/^\d{4} \d{2}( \d{2})? \S/,STEP=400;
+let S={albums:[],people:[],lists:[]},AN={},PN={},P=[],M={},GROUPS=null,ORDER=[],T=new Set(JSON.parse(sessionStorage.ticks||'[]')),KEEP={},last=null,only=false,drawn=0,picks={people:[],notPeople:[],albums:[],notAlbums:[]},Q=null,LIST=null,cut=false,ranked=false,busy=false,zi=-1,run=0;
+const say=(t,c)=>{$('msg').textContent=t;$('msg').className=c||''},pl=(n,w)=>`${n} ${w}${n==1?'':'s'}`;
+const store=(k,v)=>{try{localStorage[k]=v}catch{}};
+async function api(p,b){let r;try{r=await fetch(p,b?{method:'POST',headers:{'X-Maint':'1','Content-Type':'application/json'},body:JSON.stringify(b)}:{})}catch{throw Error('no answer from Image Maint')}
+ const j=await r.json().catch(()=>({error:'unreadable answer'}));if(r.status==401&&p!='/login'){$('app').hidden=true;$('login').hidden=false}if(!r.ok)throw Error(j.error||r.status);return j}
+
+// ---- start, login
+function setAlbums(a){S.albums=a;AN=Object.fromEntries(a.map(x=>[x.id,x.name]));opts('dalbums',a.map(x=>x.name))}
+function opts(id,v){$(id).replaceChildren(...v.map(x=>{const o=E('option');o.value=x;return o}))}
+async function start(){S=await api('/start');setAlbums(S.albums);PN=Object.fromEntries(S.people.map(p=>[p.id,p.name]));opts('dpeople',S.people.map(p=>p.name));for(const k in S.suggest)opts('d'+k,S.suggest[k]);
+ $('login').hidden=true;$('app').hidden=false;lists();bar();await fromHash()}
+$('login').onsubmit=async e=>{e.preventDefault();$('lerr').textContent='';try{await api('/login',Object.fromEntries(new FormData(e.target)));e.target.password.value='';await start()}catch(x){$('lerr').textContent=x.message}};
+$('bout').onclick=async()=>{await api('/logout',{});location.reload()};
+$('breload').onclick=()=>work('Reading all albums again...',async()=>{setAlbums((await api('/reload',{})).albums);say('Albums read again. Search again to update the photos shown.')});
+
+// ---- the search form. The search is kept in the address, so it can be bookmarked and Back works.
+function chips(){for(const k in picks){const nm=k.endsWith('eople')?PN:AN;$('c-'+k).replaceChildren(...picks[k].map(i=>{const b=E('button',(nm[i]||'(gone)')+' ×','chip');b.type='button';b.title='remove';b.onclick=()=>{picks[k]=picks[k].filter(x=>x!=i);chips()};return b}))}$('anyw').hidden=picks.people.length<2}
+document.querySelectorAll('[data-pick]').forEach(i=>{const k=i.dataset.pick,src=()=>k.endsWith('eople')?S.people:S.albums;const take=()=>{const v=i.value.trim().toLowerCase();if(!v)return true;const h=src().filter(x=>x.name.toLowerCase()==v),x=h[0]||(()=>{const p=src().filter(x=>x.name.toLowerCase().includes(v));return p.length==1?p[0]:null})();if(!x)return false;for(const y of h.length?h:[x])if(!picks[k].includes(y.id))picks[k].push(y.id);i.value='';chips();return true};
+ i.onchange=take;i.oninput=e=>{if(e.inputType=='insertReplacementText'||e.inputType==null)take()};i.onkeydown=e=>{if(e.key=='Enter'&&i.value.trim()){e.preventDefault();if(!take())say(`No single ${k.endsWith('eople')?'person':'album'} matches "${i.value}".`,'warn')}}});
+function read(){const q={};for(const e of F.elements)if(e.name){const v=e.type=='checkbox'?e.checked:e.value.trim();if(v)q[e.name]=v}
+ for(const k of['pic','ocr'])if(q[k])q[k]=q[k].split('\n').map(x=>x.trim()).filter(Boolean);for(const k in picks)if(picks[k].length)q[k]=picks[k];if(q.filed!='loose')delete q.catchall;return q}
+function fill(q){F.reset();F.catchall.value=localStorage.catchall??'people|1960s|1960 and before';for(const e of F.elements)if(e.name&&q[e.name]!=null){if(e.type=='checkbox')e.checked=!!q[e.name];else e.value=Array.isArray(q[e.name])?q[e.name].join('\n'):q[e.name]}
+ for(const k in picks)picks[k]=[...(q[k]||[])];chips();$('cw').hidden=F.filed.value!='loose'}
+F.filed.onchange=()=>$('cw').hidden=F.filed.value!='loose';F.catchall.onchange=()=>store('catchall',F.catchall.value);
+F.querySelectorAll('textarea').forEach(t=>t.onkeydown=e=>{if(e.key=='Enter'&&(e.metaKey||e.ctrlKey))F.requestSubmit()});
+F.onsubmit=e=>{e.preventDefault();for(const i of document.querySelectorAll('[data-pick]'))if(i.value.trim()){i.dispatchEvent(new Event('change'));if(i.value.trim()){say(`"${i.value}" is not one name from the list. Pick it from the list or empty the box.`,'warn');i.focus();return}}
+ const h='#q='+encodeURIComponent(JSON.stringify(read()));if(location.hash==h)fromHash();else location.hash=h};
+$('bclr').onclick=()=>fill({});onhashchange=()=>fromHash();
+async function fromHash(){const h=location.hash;if(h.startsWith('#list='))return openList(decodeURIComponent(h.slice(6)));
+ if(LIST){$('fd').open=true;LIST=null}
+ if(!h.startsWith('#q=')){fill({});draw();$('stat').textContent='Fill in one or more fields and press Search.';return}
+ let q;try{q=JSON.parse(decodeURIComponent(h.slice(3)))}catch{say('That link is damaged.','bad');return}fill(q);return search(q)}
+const search=q=>work(q.like?'Looking for similar photos...':'Searching...',async()=>{const me=++run,r=await api('/search',q);if(me!=run)return;Q=q;LIST=null;GROUPS=null;cut=r.cut;ranked=r.ranked;$('sort').value=ranked?'rank':'old';put(r.photos);say(P.length?'':'Nothing found.')});
+const openList=n=>work('Opening the list...',async()=>{const me=++run,r=await api('/list?name='+encodeURIComponent(n));if(me!=run)return;Q=null;LIST={...r,slug:n};GROUPS=r.groups;cut=false;ranked=true;$('sort').value='rank';$('fd').open=false;
+ const first='seen-'+n;if(!localStorage[first]){r.photos.forEach(p=>{if(p.tick)T.add(p.id)});store(first,1)}put(r.photos);say(r.gone?`${pl(r.gone,'photo')} of this list ${r.gone==1?'is':'are'} no longer in Immich or in its trash.`:'')});
+function put(ph){P=ph;M=Object.fromEntries(P.map(p=>[p.id,p]));P.forEach((p,k)=>p.k=k);P.forEach(p=>{if(T.has(p.id))KEEP[p.id]=p});only=false;last=null;draw();scrollTo(0,0)}
+
+// ---- the contact sheet
+const num=p=>{const m=/img(\d+)/i.exec(p.fn);return m?+m[1]:1e9},byT=(a,b)=>a.t<b.t?-1:a.t>b.t?1:a.fn<b.fn?-1:a.fn>b.fn?1:0;
+const SORT={rank:(a,b)=>a.k-b.k,old:byT,new:(a,b)=>byT(b,a),scan:(a,b)=>num(a)-num(b)||byT(a,b)};
+function sections(){let v=only?[...T].map(i=>M[i]||KEEP[i]).filter(Boolean):P;
+ // one per stack: hide a member only when its cover is on this page, so a match is never lost
+ if(!only&&!GROUPS&&$('hstk').checked){const cov=new Set(v.filter(p=>p.stk?.cover).map(p=>p.stk.id));v=v.filter(p=>!p.stk||p.stk.cover||!cov.has(p.stk.id))}
+ const s=$('sort').value;if(GROUPS&&!only)return GROUPS.map(g=>({name:g.name,note:g.note,p:g.ids.map(i=>M[i]).filter(Boolean).sort(SORT[s])}));
+ v=[...v].sort(SORT[s]);if(s=='rank'&&(ranked||only))return[{name:'',p:v}];
+ const out=[];for(const p of v){const d=p.t.slice(0,10),g=out.at(-1);if(g&&g.name==d)g.p.push(p);else out.push({name:d,p:[p]})}return out}
+let SEC=[];
+function draw(){SEC=sections();ORDER=SEC.flatMap(s=>s.p.map(p=>p.id));$('m').replaceChildren();CARDS.clear();drawn=0;grow();bar()}
+function grow(){let at=0,want=drawn+STEP;for(const s of SEC){if(at+s.p.length>drawn&&at<want||(!s.p.length&&at>=drawn&&at<want)){
+  if(!s.el||!s.el.isConnected){s.el=E('section',null,'sec');s.g=E('div',null,'g');if(s.name||s.note||GROUPS){const h=E('div',null,'r');h.append(E('h2',s.name||'Photos'),E('span',pl(s.p.length,'photo'),'dim sm'));if(!GROUPS&&s.name.endsWith('-01'))h.append(E('span','1st of the month: day probably unknown','warn sm'));const b=E('button','Tick these','sm');b.onclick=()=>{const all=s.p.every(p=>T.has(p.id));tick(s.p.map(p=>p.id),!all)};h.append(b);if(s.note)h.append(E('span',s.note,'dim'));s.el.append(h)}s.el.append(s.g);$('m').append(s.el)}
+  const a=Math.max(0,drawn-at),z=Math.min(s.p.length,want-at);s.g.append(...s.p.slice(a,z).map(card))}at+=s.p.length}drawn=Math.min(want,ORDER.length)}
+new IntersectionObserver(e=>{if(e[0].isIntersecting&&drawn<ORDER.length)grow()},{rootMargin:'1500px'}).observe($('more'));
+const CARDS=new Map();
+function card(p){const c=E('div',null,'c'+(T.has(p.id)?' t':''));CARDS.set(p.id,c);c.dataset.i=p.id;c.tabIndex=0;c.setAttribute('role','checkbox');c.setAttribute('aria-checked',T.has(p.id));c.setAttribute('aria-label',p.fn);
+ const i=E('img');i.loading='lazy';i.src='/thumb/'+p.id+(+$('size').value>260?'?s=p':'');i.alt='';c.append(i,E('span',null,'k'));const tg=[p.video&&'video',p.stk&&`stack of ${p.stk.n}${p.stk.cover?', cover':''}`,p.fav&&'♥'].filter(Boolean).join(' · ');if(tg)c.append(E('span',tg,'tag'));
+ const tl=E('span',null,'tl'),z=E('button','⤢'),a=E('button','+');z.title='large view';a.title='add this photo to an album';z.onclick=e=>{e.stopPropagation();zoom(p.id)};a.onclick=e=>{e.stopPropagation();album([p.id],true)};tl.append(z,a);c.append(tl,info(p));return c}
+function info(p){const x=E('div',null,'x');x.append(E('div',p.t.slice(0,16).replace('T',' ')+(p.place?' · '+p.place:'')));if(p.desc)x.append(E('div',p.desc));const f=E('div',p.fn,'dim');f.title=p.fn;x.append(f);if(p.why?.length)x.append(E('div',p.why.join('; '),'dim'));const al=p.albums.map(a=>AN[a]).filter(Boolean);if(al.length){const e=E('div','In: '+al.join(', '),'al');e.title=al.join('\n');x.append(e)}return x}
+const cardOf=i=>CARDS.get(i);
+function redo(ids){for(const i of ids){const c=cardOf(i),p=M[i]||KEEP[i];if(c&&p)c.replaceWith(card(p))}}
+function tick(ids,on){for(const i of ids){if(on){T.add(i);if(M[i])KEEP[i]=M[i]}else T.delete(i);const c=cardOf(i);if(c){c.classList.toggle('t',on);c.setAttribute('aria-checked',on)}}bar()}
+function bar(){try{sessionStorage.ticks=JSON.stringify([...T])}catch{}const off=[...T].filter(i=>!M[i]).length;$('n').textContent=`${T.size} ticked`+(off?` (${off} not on this page)`:'');
+ for(const b of['bonly','bnone','blike','badd','brem','bdate','bdesc','bsave','btrash'])$(b).disabled=busy||!T.size;$('blike').disabled=busy||!T.size||T.size>25;$('blike').title=T.size>25?'tick at most 25 good examples':'find photos that look like the ticked ones';$('bonly').textContent=only?'Back to all':'Show only ticked';
+ if(P.length||LIST){let s=LIST?`${LIST.title}: ${pl(P.length,'photo')}`:Q?.like?`${pl(P.length,'photo')} like the ${Q.like.length} you ticked`:pl(P.length,'photo');if(ORDER.length!=P.length)s+=`, ${ORDER.length} shown`;if(cut)s+=' (stopped at 20,000: narrow the search)';if(LIST?.note)s+=' · '+LIST.note;$('stat').textContent=s}else if(Q)$('stat').textContent='No photos'}
+$('m').onclick=e=>{const c=e.target.closest('.c');if(!c)return;const i=c.dataset.i;if(e.shiftKey&&last&&ORDER.includes(last)){const a=ORDER.indexOf(last),b=ORDER.indexOf(i);tick(ORDER.slice(Math.min(a,b),Math.max(a,b)+1),T.has(last))}else tick([i],!T.has(i));last=i};
+$('m').onkeydown=e=>{const c=e.target;if(c.classList.contains('c')&&(e.key==' '||e.key=='Enter')){e.preventDefault();e.key==' '?tick([c.dataset.i],!T.has(c.dataset.i)):zoom(c.dataset.i)}};
+$('ball').onclick=()=>tick(ORDER,!ORDER.every(i=>T.has(i)));$('bnone').onclick=()=>{tick([...T],false);if(only){only=false;draw()}};$('bonly').onclick=async()=>{only=!only;
+ const miss=[...T].filter(i=>!M[i]&&!KEEP[i]);draw();if(only&&miss.length)say(`${miss.length} ticked in an earlier visit can't be shown here; untick all to drop them.`,'warn')};
+$('sort').onchange=draw;$('hstk').onchange=draw;$('size').oninput=()=>{document.documentElement.style.setProperty('--s',$('size').value+'px');store('size',$('size').value)};$('size').onchange=()=>draw();
+if(localStorage.size){$('size').value=localStorage.getItem('size')||190;$('size').oninput()}
+
+// ---- large view
+function zoom(i){zi=ORDER.indexOf(i);if(zi<0)return;const p=M[i]||KEEP[i];$('z').hidden=false;const g=$('z').firstChild;g.src='/thumb/'+i+'?s=p';$('zt').textContent=[p.t.slice(0,16).replace('T',' '),p.fn,p.desc,p.place].filter(Boolean).join(' · ');$('zi').href=S.immich+'/photos/'+i;$('zk').textContent=T.has(i)?'Ticked':'Tick';$('zk').classList.toggle('t',T.has(i));const n=ORDER[zi+1];if(n)new Image().src='/thumb/'+n+'?s=p'}
+const go=d=>{const n=ORDER[zi+d];if(n)zoom(n)},zt=()=>{tick([ORDER[zi]],!T.has(ORDER[zi]));zoom(ORDER[zi])};$('zp').onclick=()=>go(-1);$('zn').onclick=()=>go(1);$('zk').onclick=zt;$('zx').onclick=()=>$('z').hidden=true;$('z').firstChild.onclick=()=>$('z').hidden=true;
+onkeydown=e=>{if($('z').hidden||$('d').open)return;const k={ArrowLeft:()=>go(-1),ArrowRight:()=>go(1),Escape:()=>$('z').hidden=true,' ':zt}[e.key];if(k){e.preventDefault();k()}};
+
+// ---- dialogs and changes
+async function work(t,fn){if(busy){say('Still busy with the last step.','warn');return}busy=true;say(t);bar();try{await fn()}catch(e){say('Problem: '+e.message,'bad')}finally{busy=false;bar()}}
+function dlg(title,...parts){const d=$('d'),x=E('button','Cancel');x.onclick=()=>d.close();d.replaceChildren(E('h2',title),...parts);const r=E('div',null,'r');r.style.marginTop='10px';r.append(x);d.append(r);if(!d.open)d.showModal();return r}
+const act=(op,ids,x)=>{$('d').close();return work(`Working on ${pl(ids.length,'photo')}...`,async()=>{const r=await api('/act',{op,ids,...x});setAlbums(r.albums);
+ for(const i of r.done){const p=M[i],k=KEEP[i];for(const q of new Set([p,k]))if(q){Object.assign(q,r.changed[i]||{});if(op=='album_add'&&!q.albums.includes(r.album))q.albums.push(r.album);if(op=='album_remove')q.albums=q.albums.filter(a=>a!=r.album)}}
+ if(op=='trash'){const g=new Set(r.done);P=P.filter(p=>!g.has(p.id));r.done.forEach(i=>{delete M[i];delete KEEP[i];T.delete(i)});const y=scrollY,n=drawn;draw();while(drawn<Math.min(n,ORDER.length))grow();scrollTo(0,y)}else{tick(r.done,false);redo(r.done)}
+ say(`${r.what}. Checked in Immich.`+(r.skipped?` ${r.skipped} needed no change.`:'')+(r.failed?` ${r.failed} did not change and stay ticked.`:''),r.failed?'bad':'');const u=E('button','Undo','sm');u.style.marginLeft='8px';u.onclick=()=>undo(r.id);$('msg').append(u)})};
+const undo=id=>{$('d').close();return work('Putting it back...',async()=>{const r=await api('/undo',{id});const m=`Undo "${r.what}": ${r.msg}.`;busy=false;const h=location.hash;if(Q||LIST)await fromHash();say(m)})};
+const recent=()=>JSON.parse(localStorage.recent||'[]');
+function prefix(ids){const d=ids.map(i=>(M[i]||KEEP[i])?.t.slice(0,10)).filter(Boolean).sort();if(!d.length)return'';return d[0].slice(0,7).replace('-',' ')+(d[0]==d.at(-1)?' '+d[0].slice(8):'')+' '}
+function album(ids,add){const i=E('input'),l=E('div',null,'scr'),inAny=new Set(ids.flatMap(x=>(M[x]||KEEP[x])?.albums||[]));i.placeholder=add?'find an album, or type a new name':'find an album';i.setAttribute('aria-label',i.placeholder);
+ const pick=(name,create,anyname)=>{store('recent',JSON.stringify([name,...recent().filter(x=>x!=name)].slice(0,8)));act(add?'album_add':'album_remove',ids,{album:name,create,anyname})};
+ const show=()=>{const v=i.value.trim(),f=v.toLowerCase(),rc=recent(),A=S.albums.filter(a=>(add||inAny.has(a.id))&&a.name.toLowerCase().includes(f)).sort((a,b)=>(rc.includes(b.name)-rc.includes(a.name))||(a.name<b.name?-1:1));const R=A.map(a=>{const b=E('button',a.name,'li');b.append(E('span',`  ${a.n}`+(add&&rc.includes(a.name)?' · recent':''),'dim sm'));b.onclick=()=>pick(a.name);return b});
+  if(add&&v&&!S.albums.some(a=>a.name==v)){const ok=NAME.test(v),b=E('button',`New album "${v}"`,'li');if(!ok)b.append(E('span','  no date in front','warn sm'));b.onclick=()=>pick(v,true,!ok);R.push(b);if(!A.length)R.reverse()}l.replaceChildren(...R);if(!R.length)l.append(E('p',add?'No albums.':'These photos are in no album with that name.','dim'))};
+ i.oninput=show;i.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();const ex=S.albums.find(a=>a.name==i.value.trim());if(ex&&(add||inAny.has(ex.id)))pick(ex.name)}};const parts=[i];const px=add&&prefix(ids);if(px){const b=E('button',`Start a new name with ${px.trim()}`,'sm');b.onclick=()=>{i.value=px;show();i.focus()};parts.push(b)}
+ dlg(add?`Add ${pl(ids.length,'photo')} to`:`Take ${pl(ids.length,'photo')} out of`,...parts,l);if(add&&LIST?.album)i.value=LIST.album;show();i.focus()}
+$('badd').onclick=()=>album([...T],true);$('brem').onclick=()=>album([...T],false);
+$('bdate').onclick=()=>{const ids=[...T],i=E('input');i.type='date';i.setAttribute('aria-label','new date');const p=M[ids[0]]||KEEP[ids[0]];if(p)i.value=p.t.slice(0,10);const r=dlg(`New date for ${pl(ids.length,'photo')}`,E('p','The time of day stays the same.','dim'),i),b=E('button','Set date','go');b.onclick=()=>{if(i.value)act('date',ids,{date:i.value})};r.append(b);i.focus()};
+$('bdesc').onclick=()=>{const ids=[...T],t=E('textarea');t.rows=5;t.setAttribute('aria-label','description');const have=new Set(ids.map(i=>(M[i]||KEEP[i])?.desc||''));if(have.size==1)t.value=[...have][0];const r=dlg(`Description of ${pl(ids.length,'photo')}`,...(have.size>1?[E('p','They have different descriptions now. "Replace" gives them all this one.','warn')]:[]),t);
+ const a=E('button','Add to the end'),b=E('button','Replace','go');a.onclick=()=>{if(t.value.trim())act('describe',ids,{text:t.value,how:'append'})};b.onclick=()=>act('describe',ids,{text:t.value,how:'replace'});const old=have.size==1?[...have][0]:'',st=()=>{const v=t.value.trim();a.disabled=!v||(old!=''&&v.startsWith(old));b.textContent=v?'Replace':'Clear descriptions';b.className=v?'go':'red'};t.oninput=st;st();r.append(a,b);t.focus()};
+$('btrash').onclick=()=>{const ids=[...T],off=ids.filter(i=>!ORDER.includes(i)).length,r=dlg(`Move ${pl(ids.length,'photo')} to the trash?`,...(off?[E('p',`${off} of them ${off==1?'is':'are'} not on the page now. "Show only ticked" shows them all.`,'warn')]:[]),E('p','Immich empties its trash after 30 days. Until then Undo brings them back, albums included.','dim')),b=E('button',`Move ${ids.length} to trash`,'red');b.onclick=()=>act('trash',ids);r.append(b)};
+$('blike').onclick=()=>{const q=read();delete q.pic;delete q.ocr;q.like=[...T];location.hash='#q='+encodeURIComponent(JSON.stringify(q))};
+$('bsave').onclick=()=>{const ids=[...T],i=E('input');i.setAttribute('aria-label','name of the list');i.placeholder='name of the list';const r=dlg(`Save ${pl(ids.length,'ticked photo')} as a list`,E('p','You can open it again here, or tell Claude its name.','dim'),i),b=E('button','Save','go');b.onclick=()=>{if(!i.value.trim())return;$('d').close();work('Saving...',async()=>{const x=await api('/savelist',{title:i.value,photos:ids});S.lists=x.lists;lists();say(`Saved as "${x.slug}".`)})};r.append(b);i.focus()};
+function lists(){$('blists').textContent=`Lists (${S.lists.filter(l=>!l.hidden).length})`}
+$('blists').onclick=()=>{const l=E('div',null,'scr'),h=E('label',null,'sm'),k=E('input');k.type='checkbox';h.append(k,'show hidden lists');const show=()=>{const v=S.lists.filter(x=>k.checked||!x.hidden);l.replaceChildren(...v.map(x=>{const r=E('div',null,'r'),b=E('button',x.title,'li'),z=E('button',x.hidden?'Unhide':'Hide','sm');b.style.flex='1';b.style.width='auto';b.append(E('span',`  ${pl(x.n,'photo')}, ${x.made}`,'dim sm'));b.onclick=()=>{$('d').close();const g='#list='+x.slug;location.hash==g?fromHash():location.hash=g};z.onclick=async()=>{try{S.lists=(await api('/hidelist',{name:x.slug,hidden:!x.hidden})).lists;lists();show()}catch(e){say(e.message,'bad')}};r.append(b,z);return r}));if(!v.length)l.append(E('p','No lists yet. Claude can put photos here, or tick some and press "Save as list".','dim'))};k.onchange=show;dlg('Lists',l,h);show()};
+$('bhist').onclick=async()=>{let h;try{h=await api('/history')}catch(e){return say(e.message,'bad')}const l=E('div',null,'scr');l.append(...h.map(x=>{const r=E('div',null,'r'),t=E('div');t.style.flex='1';t.append(E('div',x.what),E('div',x.t+(x.state=='done'?'':', '+x.state)+(x.failed?.length?`, ${x.failed.length} did not change`:'')+(x.undo_note?`, ${x.undo_note}`:''),'dim sm'));r.style.padding='6px 0';r.style.borderBottom='1px solid var(--line)';r.append(t);if(x.state!='undone'){const b=E('button','Undo','sm');b.disabled=busy;b.onclick=()=>undo(x.id);r.append(b)}return r}));if(!h.length)l.append(E('p','No changes yet.','dim'));dlg('Changes, newest first',l)};
+onbeforeunload=e=>{if(busy)e.preventDefault()};
+start().catch(e=>{if($('login').hidden){document.body.prepend(E('p','Problem: '+e.message,'bad'))}});
+</script></body></html>
