@@ -106,7 +106,7 @@ class H(BaseHTTPRequestHandler):
         if path == '/start':
             maint.refresh()
             kinds = {'country': 'country', 'state': 'state', 'city': 'city', 'model': 'camera-model'}
-            return {'albums': maint.albums(), 'people': im.people(), 'immich': im.BASE, 'lists': maint.all_lists(),
+            return {'albums': maint.albums(), 'people': sorted(p['name'] for p in maint.everyone().values()), 'immich': im.BASE, 'lists': maint.all_lists(),
                     'suggest': dict(zip(kinds, im.pool(im.suggestions, kinds.values())))}
         if path == '/list':
             return maint.open_list(q.get('name'))

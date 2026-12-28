@@ -80,6 +80,19 @@ maint.undo(r['id'])
 check('undo take out', im.album_ids(r1['album']) == set(ids[:3]))
 refused('undo twice', lambda: maint.undo(r['id']))
 
+# people: a face on photo 7, the album holds 8 and 9; a second person on 9 only
+pid = post('/people', {'name': 'Ann Bee'}, tok)['id']
+post('/faces', {'assetId': ids[7], 'personId': pid, 'x': 5, 'y': 5, 'width': 20, 'height': 20, 'imageWidth': 64, 'imageHeight': 64}, tok)
+pa = maint.act({'op': 'album_add', 'ids': ids[8:10], 'album': 'People - Ann Bee', 'create': True, 'anyname': True})
+pb = maint.act({'op': 'album_add', 'ids': ids[9:11], 'album': 'People - Carl', 'create': True, 'anyname': True})
+check('person = faces and People album', set(S(people=['Ann Bee'])) == set(ids[7:10]))
+check('two people together / either one', S(people=['ann bee', 'Carl']) == [ids[9]] and set(S(people=['Ann Bee', 'Carl'], peopleAny=True)) == set(ids[7:11]))
+check('person with a word, with a date', S(people=['Ann Bee'], words='img009') == [ids[8]] and S(people=['Ann Bee'], **{'from': '2010-02-01', 'to': '2010-02-28'}) == [ids[7]])
+check('without a person', set(S(notPeople=['Ann Bee'])) == set(ids) - set(ids[7:10]))
+refused('unknown person', lambda: S(people=['Nobody']))
+for x in (pa, pb):
+    maint.undo(x['id'])
+
 # trash
 r = maint.act({'op': 'trash', 'ids': ids[:2]})
 check('in the trash, not deleted', all(x and x['isTrashed'] for x in im.assets(ids[:2]).values()))

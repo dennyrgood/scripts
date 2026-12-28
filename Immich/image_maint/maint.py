@@ -1,5 +1,5 @@
 """Image Maint's own rules: searching, changing photos, the change log and undo, and lists handed over by Claude."""
-import datetime, json, os, re, threading, time, unicodedata
+import datetime, itertools, json, os, re, threading, time, unicodedata
 import immich_api as im
 
 DATA = os.path.expanduser(os.environ.get('MAINT_DATA', '~/.local/share/immich-maint'))
@@ -52,6 +52,33 @@ def day(v):
         raise Refused(f'"{v}" is not a date')
 
 
+PEOPLE = 'people - '
+
+
+def everyone():
+    """{lower case name: {name, person ids, album ids}}: Immich's named faces and the "People - NAME" albums, joined by name.
+    The albums hold thousands of photos face recognition missed, and the faces a few that are not in the albums yet."""
+    out = {}
+    for name, kind, i in ([(p['name'], 'person', p['id']) for p in im.people()] +
+                          [(a['name'][len(PEOPLE):], 'album', a['id']) for a in list(ALB.values()) if a['name'].lower().startswith(PEOPLE)]):
+        name = name.strip()
+        out.setdefault(name.lower(), {'name': name, 'person': [], 'album': []})[kind].append(i)
+    return out
+
+
+def who(names):
+    known = everyone()
+    gone = [n for n in names if n.lower() not in known]
+    if gone:
+        raise Refused(f'there is no person called "{gone[0]}"')
+    return [known[n.lower()] for n in names]
+
+
+def either(p):
+    """The ways a photo can show this person."""
+    return [{'person': [i]} for i in p['person']] + [{'album': [i]} for i in p['album']]
+
+
 def build_filter(q):
     f = {'visibility': im.SHOWN if q.get('archive') else {'eq': 'timeline'}}
     for k in ('country', 'state', 'city', 'model'):
@@ -61,17 +88,16 @@ def build_filter(q):
         f['type'] = {'eq': q['type']}
     if q.get('fav'):
         f['isFavorite'] = {'eq': True}
-    who = {}
-    if q.get('people'):
-        who['any' if q.get('peopleAny') else 'all'] = q['people']
-    if q.get('notPeople'):
-        who['none'] = q['notPeople']
-    if who:
-        f['personIds'] = who
     alb = {}
     if q.get('albums'):
         alb['any'] = q['albums']
     out = list(q.get('notAlbums') or [])
+    if q.get('notPeople'):
+        no = who(q['notPeople'])
+        out += [i for p in no for i in p['album']]
+        faces = [i for p in no for i in p['person']]
+        if faces:
+            f['personIds'] = {'none': faces}
     if q.get('filed') == 'none':
         f['hasAlbums'] = {'eq': False}
     elif q.get('filed') == 'loose':       # in no album except the catch-all ones
@@ -90,9 +116,29 @@ def build_filter(q):
             f['takenAt']['gte'] = f'{a - datetime.timedelta(days=1)}T00:00:00.000Z'
         if b:
             f['takenAt']['lt'] = f'{b + datetime.timedelta(days=2)}T00:00:00.000Z'
+    # Immich takes one list of alternatives, so write out every combination of (this person, that person, a word)
+    seen = [either(p) for p in who(q.get('people') or [])]
+    if q.get('peopleAny') and seen:
+        seen = [sum(seen, [])]
     w = words(q.get('words'))
     if w:
-        f['or'] = [{k: {'like': x}} for x in w for k in ('description', 'originalFileName')]
+        seen.append([{k: {'like': x}} for x in w for k in ('description', 'originalFileName')])
+    if seen:
+        n = 1
+        for s in seen:
+            n *= len(s)
+        if n > 400:
+            raise Refused('too many people and words at once')
+        f['or'] = []
+        for combo in itertools.product(*seen):
+            b = {}
+            for part in combo:
+                for k, v in part.items():
+                    if k in ('person', 'album'):
+                        b.setdefault(k + 'Ids', {'all': []})['all'].extend(v)
+                    else:
+                        b[k] = v
+            f['or'].append(b)
     return f
 
 
@@ -145,7 +191,8 @@ def merge(found):
 
 
 def search(q):
-    """pic and ocr are lists of lines: a photo matching ANY line is shown. Every other field narrows the result."""
+    """pic and ocr are lists: a photo matching any one entry of a list is shown. Everything else narrows the result,
+    pic and ocr together too."""
     refresh()
     flt = build_filter(q)
     pic, ocr = [x for x in q.get('pic') or [] if x.strip()][:40], [x for x in q.get('ocr') or [] if x.strip()][:60]
@@ -156,16 +203,17 @@ def search(q):
         found = im.pool(lambda i: ('', im.smart(flt, n, asset=i)), like, 4)
         found = [(lab, [a for a in items if a['id'] not in like]) for lab, items in found]
     elif pic or ocr:
-        jobs = [('text', t) for t in ocr] + [('pic', t) for t in pic]
+        jobs = list(itertools.product(ocr or [''], pic or ['']))
+        if len(jobs) > 80:
+            raise Refused('too many texts and descriptions at once')
 
         def run(j):
-            kind, t = j
-            if kind == 'pic':
-                t, _, m = t.partition('|')
-                k = min(max(int(m), 1), 1000) if m.strip().isdigit() else n
-                return 'looks like: ' + t.strip(), im.smart(flt, k, query=t.strip()), False
-            items, stop = im.find({**flt, 'ocr': {'matches': t.strip()}}, MAX_SHOWN)
-            return 'text: ' + t.strip(), items, stop
+            t, look = j[0].strip(), j[1].strip()
+            g = {**flt, 'ocr': {'matches': t}} if t else flt
+            label = '; '.join(x for x in (t and 'text: ' + t, look and 'looks like: ' + look) if x)
+            if look:
+                return label, im.smart(g, n, query=look), False
+            return label, *im.find(g, MAX_SHOWN)
         res = im.pool(run, jobs, 4)
         cut = any(r[2] for r in res)
         found = [r[:2] for r in res]
