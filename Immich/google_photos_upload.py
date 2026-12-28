@@ -29,8 +29,10 @@ The caption is the Immich description only. The export also writes "People:" and
 "Events:" lines into each file and Google would show those, so they are taken out
 of a temporary copy; the exported files are never changed. The copy also loses the
 IPTC and Photoshop dates: on scans they can be the day of scanning, and Google seems
-to prefer them to the date taken. A video that Google refuses is sent once more as H.264, converted
-with the ffmpeg in Immich's Docker image. Sign-in only accepts the
+to prefer them to the date taken. A video that Google refuses is sent once more as
+H.264, converted with the ffmpeg in Immich's Docker image. A VR180 video (3D, half a
+sphere) loses its VR180 label in the copy: Google accepts it with the label but drops
+it later. It then plays flat, both eyes side by side. Sign-in only accepts the
 account named by --account, so a wrong browser login cannot send the photos into a
 personal library. Standard library only; needs exiftool.
 """
@@ -369,9 +371,18 @@ def clean_copies(jobs, folder):
     return out.stderr
 
 
-def convert_video(src, dst):
-    """Write src again as H.264, with its dates, place and caption. Returns what went
-    wrong, or None. ffmpeg turns the picture upright, so the rotation is not copied."""
+def is_vr180(path):
+    out = subprocess.run(["exiftool", "-m", "-s3", "-api", "LargeFileSupport=1", "-ProjectionType", str(path)],
+                         capture_output=True, text=True, errors="replace")
+    return out.stdout.strip().lower().startswith("half")
+
+
+def convert_video(src, dst, same_picture=False):
+    """Write src again as H.264, or with same_picture only in a new file without VR
+    labels, with its dates, place and caption. Returns what went wrong, or None.
+    When converting, ffmpeg turns the picture upright, so the rotation is not copied."""
+    codec = ["-c", "copy"] if same_picture else ["-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
+                                                 "-c:a", "aac", "-b:a", "192k"]
     try:
         image = subprocess.run(["docker", "inspect", "-f", "{{.Image}}", IMMICH], capture_output=True, text=True)
         if image.returncode:
@@ -380,8 +391,7 @@ def convert_video(src, dst):
             ["docker", "run", "--rm", "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}",
              "-v", f"{src.parent}:/w", "--entrypoint", "ffmpeg", image.stdout.strip(),
              "-v", "error", "-nostdin", "-y", "-i", f"/w/{src.name}", "-map", "0:v:0", "-map", "0:a:0?",
-             "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
-             "-movflags", "+faststart", f"/w/{dst.name}"], capture_output=True, text=True, errors="replace")
+             *codec, "-movflags", "+faststart", f"/w/{dst.name}"], capture_output=True, text=True, errors="replace")
         if out.returncode:
             return out.stderr.strip()[-200:]
         out = subprocess.run(
@@ -389,7 +399,8 @@ def convert_video(src, dst):
              *(f"-{tag}" for tag in ("QuickTime:CreateDate", "QuickTime:ModifyDate", "TrackCreateDate",
                                      "TrackModifyDate", "MediaCreateDate", "MediaModifyDate", "Keys:CreationDate",
                                      "Keys:GPSCoordinates", "UserData:GPSCoordinates", "ItemList:GPSCoordinates",
-                                     "XMP:all")), str(dst)], capture_output=True, text=True, errors="replace")
+                                     "XMP:all")), "--XMP-GSpherical:all", str(dst)],
+            capture_output=True, text=True, errors="replace")
         return out.stderr.strip()[-200:] if out.returncode else None
     except OSError as e:
         return str(e)
@@ -439,7 +450,7 @@ class Sync:
         by_date = sorted(self.photos, key=lambda a: (self.photos[a]["taken"], a))
         self.new = [a for a in by_date if a not in have]
         self.again = [a for a in by_date if a in have and (have[a]["key"] != photo_key(self.photos[a])
-                      or self.args.again and self.args.again in have[a]["name"])]
+                      or any(text in have[a]["name"] for text in self.args.again or []))]
         self.gone = [a for a in have if a not in self.photos]
         self.captions = [a for a in by_date if a in have and a not in set(self.again)
                          and have[a]["caption"] != caption_of(self.photos[a])]
@@ -524,6 +535,16 @@ class Sync:
                     self.failed[a] = "exiftool could not copy it: " + " ".join(
                         line for line in messages.splitlines() if str(src) in line)[:300]
                     continue
+                if mime_of(src).startswith("video/") and is_vr180(copy):
+                    flat = copy.with_name(f"{copy.stem}-flat.mp4")
+                    problem = convert_video(copy, flat, same_picture=True)
+                    copy.unlink()
+                    if problem:
+                        flat.unlink(missing_ok=True)
+                        self.failed[a] = f"its VR180 label could not be taken off: {problem}"
+                        continue
+                    copy = flat
+                    self.notes.append(f"VR180 video, sent as a flat one: {src.name}")
                 try:
                     token = self.google.upload(copy)
                 except DayDone as e:
@@ -865,8 +886,9 @@ def main():
             p.add_argument("--dry-run", action="store_true")
             p.add_argument("--mail", action="store_true", help="email the result")
             p.add_argument("--min-age", type=float, default=36, help="hours an export must be old (36)")
-            p.add_argument("--again", metavar="TEXT", help="upload again every photo with TEXT in its file name, "
-                                                           "and retry the failed ones, now")
+            p.add_argument("--again", metavar="TEXT", action="append",
+                           help="upload again every photo with TEXT in its file name, and retry the failed "
+                                "ones, now; may be given more than once")
             p.add_argument("--allow-many", type=int, default=MANY, metavar="N",
                            help=f"most deletions + changed photos to accept ({MANY})")
     args = parser.parse_args()
