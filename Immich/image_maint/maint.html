@@ -26,6 +26,7 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);bord
 <header><div class="r"><h1>Image Maint</h1><span class="sp"></span><button id="blists">Lists</button><button id="bhist">Changes and undo</button><button id="breload" title="read all albums again from Immich">Reload albums</button><button id="bout">Log out</button></div>
 <form id="f">
 <div class="w r"><label for="when"><b>Date</b></label><button type="button" id="wp" title="the day, month or year before">◀</button><input id="when" placeholder="4/1/1961 or 10/1970 or 1970" autocomplete="off"><button type="button" id="wn" title="the next day, month or year">▶</button><button class="go">Search</button><button type="button" id="bclr">Clear</button><span class="dim sm">month/day/year, a whole month, a year, 1960s, or a range: 10/1970 - 2/1971</span><input type="hidden" name="from"><input type="hidden" name="to"></div>
+<div id="also" class="r warn" style="margin-top:8px" hidden><span id="alsot"></span><button type="button" id="bdonly">Search the date only</button></div>
 <details id="fd"><summary class="dim" id="fs">More fields</summary><div id="fg">
 <label class="b">Looks like (one per line)<textarea name="pic" placeholder="a red bicycle by a canal"></textarea></label>
 <label class="b">Text in the picture (one per line)<textarea name="ocr" placeholder="hotel"></textarea></label>
@@ -89,7 +90,12 @@ function read(){takeDate();const q={};for(const e of F.elements)if(e.name){const
  for(const k of['pic','ocr'])if(q[k])q[k]=q[k].split('\n').map(x=>x.trim()).filter(Boolean);for(const k in picks)if(picks[k].length)q[k]=picks[k];if(q.filed!='loose')delete q.catchall;return q}
 function fill(q){F.reset();F.from.value=q.from||'';F.to.value=q.to||'';$('when').value=when(q.from,q.to);F.catchall.value=localStorage.catchall??'people|1960s|1960 and before';for(const e of F.elements)if(e.name&&q[e.name]!=null){if(e.type=='checkbox')e.checked=!!q[e.name];else e.value=Array.isArray(q[e.name])?q[e.name].join('\n'):q[e.name]}
  for(const k in picks)picks[k]=[...(q[k]||[])];chips();$('cw').hidden=F.filed.value!='loose';used(q)}
-function used(q){const n=Object.keys(q).filter(k=>!['from','to','top','like','catchall','peopleAny'].includes(k)).length;$('fs').textContent='More fields'+(n?` (${n} in use)`:'');if(n)$('fd').open=true}
+function used(q){const n=Object.keys(q).filter(k=>!['from','to','top','like','catchall','peopleAny'].includes(k)).length;$('fs').textContent='More fields'+(n?` (${n} in use)`:'');if(n)$('fd').open=true;
+ // name every other filter next to the date: one left on from an earlier search is easy to miss
+ const nm=(k,m,w)=>(q[k]||[]).map(i=>w+(m[i]||'(gone)')),t=[...nm('people',PN,'person '),...nm('notPeople',PN,'without '),...nm('albums',AN,'in album '),...nm('notAlbums',AN,'not in album '),...(q.pic||[]).map(x=>`looks like "${x}"`),...(q.ocr||[]).map(x=>`text "${x}"`),
+  q.words&&`words "${q.words}"`,q.filed=='none'&&'in no album',q.filed=='loose'&&'in no album except catch-all ones',q.country,q.state,q.city,q.model,q.type=='IMAGE'&&'photos only',q.type=='VIDEO'&&'videos only',q.fav&&'favorites only'].filter(Boolean);
+ $('also').hidden=!t.length||!(q.from||q.to);$('alsot').textContent='Also filtering on: '+t.join(', ')}
+$('bdonly').onclick=()=>{const v=$('when').value;fill({});$('when').value=v;F.requestSubmit()}
 F.filed.onchange=()=>$('cw').hidden=F.filed.value!='loose';F.catchall.onchange=()=>store('catchall',F.catchall.value);
 F.querySelectorAll('textarea').forEach(t=>t.onkeydown=e=>{if(e.key=='Enter'&&(e.metaKey||e.ctrlKey))F.requestSubmit()});
 F.onsubmit=e=>{e.preventDefault();if(!takeDate())return badDate();for(const i of document.querySelectorAll('[data-pick]'))if(i.value.trim()){i.dispatchEvent(new Event('change'));if(i.value.trim()){$('fd').open=true;say(`"${i.value}" is not one name from the list. Pick it from the list or empty the box.`,'warn');i.focus();return}}
