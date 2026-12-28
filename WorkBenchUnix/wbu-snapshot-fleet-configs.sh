@@ -205,4 +205,47 @@ if serve="$(tailscale serve status 2>/dev/null)"; then
     printf '%s\n' "$serve" > "$DEST/tailscale-serve.txt"
 fi
 
+# 2026-12-28: gaps found by rebuilding wbu on a blank VM; see REBUILD_WBU.md in $DEST.
+# Root-only files. sudoers matters: a hand-added rule there (dhm may run msmtp without
+# a password) is what lets FleetNAS send its alert mail through this box.
+# upsd.users holds the NUT passwords in full, same reasoning as nut-upsmon.conf above.
+grab /etc/sudoers "etc-sudoers.txt"
+grab /etc/nut/upsd.users "nut-upsd.users"
+chmod 600 "$DEST/nut-upsd.users" 2>/dev/null || true
+# Names only, to notice anything new that lives in /root. Never the contents: the
+# restic passphrase is there.
+sudo ls -la /root > "$DEST/root-home-listing.txt" 2>/dev/null || echo "note: /root listing not captured" >&2
+
+# Files any user can read.
+keep() {  # keep <source> <name in $DEST>
+    cp "$1" "$DEST/$2" 2>/dev/null || echo "note: $1 not captured" >&2
+}
+keep /etc/default/grub "etc-default-grub.txt"
+keep /etc/logrotate.d/msmtp "etc-logrotate-msmtp"
+keep /etc/xrdp/startwm.sh "etc-xrdp-startwm.sh"
+keep ~/.xsession "home-xsession"
+keep ~/.bashrc "home-bashrc"
+keep ~/.gitconfig "home-gitconfig"
+keep ~/.config/immich-cleanup-ack "home-immich-cleanup-ack"
+# ssh client config and PUBLIC keys only. Private keys are never captured: a rebuilt
+# box makes new ones, and the .pub names say which machines need the new key.
+keep ~/.ssh/config "ssh-client-config"
+cat ~/.ssh/*.pub > "$DEST/ssh-public-keys.txt" 2>/dev/null || echo "note: no ssh public keys captured" >&2
+
+# What is installed and how the disk is laid out.
+apt-mark showmanual > "$DEST/apt-manual-packages.txt"
+snap list > "$DEST/snap-list.txt" 2>/dev/null || true
+grep -hv '^#' /etc/apt/sources.list.d/*.list > "$DEST/apt-third-party-sources.txt" 2>/dev/null || true
+lsblk -e7 -o NAME,SIZE,FSTYPE,LABEL,UUID,MOUNTPOINT > "$DEST/lsblk.txt"
+docker ps --format '{{.Names}}\t{{.Image}}' | sort > "$DEST/docker-containers.txt"
+docker image ls --digests --format '{{.Repository}}:{{.Tag}}\t{{.Digest}}' | sort > "$DEST/docker-images.txt"
+# Only these fields: the full output also describes the node's keys.
+tailscale debug prefs 2>/dev/null | python3 -c '
+import json, sys
+p = json.load(sys.stdin)
+for k in ("OperatorUser", "AdvertiseRoutes", "RouteAll", "RunSSH", "CorpDNS"):
+    print(k, "=", p.get(k))' > "$DEST/tailscale-prefs.txt" || echo "note: tailscale prefs not captured" >&2
+ufw_state="$(grep '^ENABLED=' /etc/ufw/ufw.conf 2>/dev/null)" || true
+echo "${ufw_state:-ufw.conf not readable}" > "$DEST/ufw-state.txt"
+
 echo "Snapshot complete. Review with: cd $DEST && git status"
