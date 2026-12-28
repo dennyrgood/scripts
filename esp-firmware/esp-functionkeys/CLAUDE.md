@@ -266,6 +266,28 @@ connector is currently in use.
 - HID has only been tested for a short time. The physical keyboard
   stays the reliable primary; this is a convenience layer.
 
+## ESP#3 (third pad, added 2026-12-28)
+A third pad, same firmware and same FQBN as ESP#1/ESP#2. Hardware: Waveshare
+"ESP32-S3-Touch-LCD-7-U" (bought on Amazon.nl), the external-antenna variant of
+the same 800x480 board. No code changes were needed. The antenna is not used
+(the pad runs over USB).
+- UART1 port (flash here): /dev/cu.usbmodem5C940062051. It shows up as "USB
+  Single Serial" (WCH CH343), the same bridge as the other pads.
+- Native USB (keyboard) port: /dev/cu.usbmodem14C19FC79F702, enumerating as
+  "ESP32S3_DEV". ./flash-fkeys.sh knows both ports and refuses the native one.
+- Flash it with: ./flash-fkeys.sh (or pass the UART1 port above). If more than
+  one pad is on UART1 the script asks which.
+- UART1/2 toggle: the board has a UART1/2 toggle. With it on 2, the UART1
+  connector enumerated fine but the flash failed every time with "Failed to
+  connect to ESP32-S3: No serial data received" (and the port gave no output at
+  all), even with BOOT+RESET. It flashed once the toggle was on 1. If a flash
+  won't connect, check that toggle first (the user reported this; not
+  checked against Waveshare's docs). I don't know whether the position matters for
+  keyboard mode.
+- A loose connector looks the same as a dead board: the first native-USB check
+  showed no device at all until the cable was reseated. Reseat before suspecting
+  the board.
+
 ## Flashing from mb2 (set up 2026-12-03)
 fd (FleetDev) is the master copy where the firmware is developed. mb2
 (denniss-2nd-macbook-air) can also build and flash the pads: it has
