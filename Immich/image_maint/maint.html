@@ -85,10 +85,14 @@ function when(a,b){if(!a&&!b)return'';const k=kind(a,b),f=x=>{const[y,m,d]=x.spl
 function takeDate(){const v=dates($('when').value);if(!v)return false;[F.from.value,F.to.value]=v;return true}
 function step(n){if(!takeDate())return badDate();const a=F.from.value,k=kind(a,F.to.value);if(!k){say('Type a day, a month or a year first.','warn');return}const[y,m,d]=a.split('-').map(Number);const t=new Date(Date.UTC(k=='year'?y+n:y,k=='month'?m-1+n:m-1,k=='day'?d+n:1));const Y=t.getUTCFullYear(),M=t.getUTCMonth()+1;$('when').value=k=='day'?`${M}/${t.getUTCDate()}/${Y}`:k=='month'?`${M}/${Y}`:''+Y;F.requestSubmit()}
 const badDate=()=>{say(`"${$('when').value}" is not a date I can read. Try 4/1/1961, 10/1970 or 1970.`,'warn');$('when').focus()};
+// type a date and press Enter, from anywhere: the box selects its old date, and a digit typed outside a field goes to it
+$('when').onfocus=()=>$('when').select();
+$('when').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();F.requestSubmit();$('when').select()}};
+document.addEventListener('keydown',e=>{if(/^\d$/.test(e.key)&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.target.closest('input,textarea,select,dialog')&&$('z').hidden&&!$('app').hidden){scrollTo(0,0);$('when').focus()}});
 $('wp').onclick=()=>step(-1);$('wn').onclick=()=>step(1);
 function read(){takeDate();const q={};for(const e of F.elements)if(e.name){const v=e.type=='checkbox'?e.checked:e.value.trim();if(v)q[e.name]=v}
  for(const k of['pic','ocr'])if(q[k])q[k]=q[k].split('\n').map(x=>x.trim()).filter(Boolean);for(const k in picks)if(picks[k].length)q[k]=picks[k];if(q.filed!='loose')delete q.catchall;return q}
-function fill(q){F.reset();F.from.value=q.from||'';F.to.value=q.to||'';$('when').value=when(q.from,q.to);F.catchall.value=localStorage.catchall??'people|1960s|1960 and before';for(const e of F.elements)if(e.name&&q[e.name]!=null){if(e.type=='checkbox')e.checked=!!q[e.name];else e.value=Array.isArray(q[e.name])?q[e.name].join('\n'):q[e.name]}
+function fill(q){F.reset();F.from.value=q.from||'';F.to.value=q.to||'';$('when').value=when(q.from,q.to);if(document.activeElement==$('when'))$('when').select();F.catchall.value=localStorage.catchall??'people|1960s|1960 and before';for(const e of F.elements)if(e.name&&q[e.name]!=null){if(e.type=='checkbox')e.checked=!!q[e.name];else e.value=Array.isArray(q[e.name])?q[e.name].join('\n'):q[e.name]}
  for(const k in picks)picks[k]=[...(q[k]||[])];chips();$('cw').hidden=F.filed.value!='loose';used(q)}
 function used(q){const n=Object.keys(q).filter(k=>!['from','to','top','like','catchall','peopleAny'].includes(k)).length;$('fs').textContent='More fields'+(n?` (${n} in use)`:'');if(n)$('fd').open=true;
  // name every other filter next to the date: one left on from an earlier search is easy to miss
