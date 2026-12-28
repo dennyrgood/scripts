@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# flash-fkeys.sh -- compile and upload esp-functionkeys to ESP#1 or ESP#2
+# flash-fkeys.sh -- compile and upload esp-functionkeys to ESP#1, ESP#2 or ESP#3
 # (Waveshare ESP32-S3-Touch-LCD-7).
 # Usage: ./flash-fkeys.sh [/dev/cu.usbmodemXXXX]
 # With no argument it flashes whichever pad's UART1 port is plugged in.
@@ -30,20 +30,26 @@ fi
 
 UART1_PORT_ESP1=/dev/cu.usbmodem5B5E0656511  # ESP#1, flash here
 UART1_PORT_ESP2=/dev/cu.usbmodem5B5E0664711  # ESP#2, flash here
+UART1_PORT_ESP3=/dev/cu.usbmodem5C940062051  # ESP#3, flash here (its UART1/2 toggle must be on 1)
 USB_PORT_ESP1=/dev/cu.usbmodem1CDBD443B9CC2  # ESP#1 keyboard mode, never flash here
 USB_PORT_ESP2=/dev/cu.usbmodem1CDBD443C58C2  # ESP#2 keyboard mode, never flash here
+USB_PORT_ESP3=/dev/cu.usbmodem14C19FC79F702  # ESP#3 keyboard mode, never flash here
 
 PORT="${1:-}"
 if [ -z "$PORT" ]; then
-  if [ -e "$UART1_PORT_ESP1" ] && [ -e "$UART1_PORT_ESP2" ]; then
-    echo "Both pads are on UART1. Say which one:"
-    echo "  ESP#1: $0 $UART1_PORT_ESP1"
-    echo "  ESP#2: $0 $UART1_PORT_ESP2"
+  FOUND=""
+  N_FOUND=0
+  for P in "$UART1_PORT_ESP1" "$UART1_PORT_ESP2" "$UART1_PORT_ESP3"; do
+    if [ -e "$P" ]; then FOUND="$FOUND $P"; N_FOUND=$((N_FOUND + 1)); fi
+  done
+  if [ "$N_FOUND" -gt 1 ]; then
+    echo "More than one pad is on UART1. Say which one:"
+    [ -e "$UART1_PORT_ESP1" ] && echo "  ESP#1: $0 $UART1_PORT_ESP1"
+    [ -e "$UART1_PORT_ESP2" ] && echo "  ESP#2: $0 $UART1_PORT_ESP2"
+    [ -e "$UART1_PORT_ESP3" ] && echo "  ESP#3: $0 $UART1_PORT_ESP3"
     exit 1
-  elif [ -e "$UART1_PORT_ESP1" ]; then
-    PORT="$UART1_PORT_ESP1"
-  elif [ -e "$UART1_PORT_ESP2" ]; then
-    PORT="$UART1_PORT_ESP2"
+  elif [ "$N_FOUND" -eq 1 ]; then
+    PORT="${FOUND# }"
   else
     echo "No pad found on UART1. Move the cable to the UART1 connector."
     echo "Ports present now:"
@@ -52,7 +58,7 @@ if [ -z "$PORT" ]; then
   fi
 fi
 
-if [ "$PORT" = "$USB_PORT_ESP2" ] || [ "$PORT" = "$USB_PORT_ESP1" ]; then
+if [ "$PORT" = "$USB_PORT_ESP1" ] || [ "$PORT" = "$USB_PORT_ESP2" ] || [ "$PORT" = "$USB_PORT_ESP3" ]; then
   echo "Refusing: $PORT is the native USB (keyboard) connector."
   echo "Move the cable to UART1 and run again."
   exit 1
