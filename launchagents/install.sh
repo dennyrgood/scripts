@@ -78,7 +78,7 @@ FLEETDEV_AGENTS="com.dennis.wall-server com.dennis.wall-epaper-hosts com.dennis.
 # photo-search (2026-12-22): FleetDev only -- Immich photo search page (Immich/photo_search.py); needs Immich/venv and
 # ~/.config/immich/tools.key.
 # album-builder (2026-12-22, port 5046): retired 2026-12-28, replaced by image-maint. Plist and code kept.
-# image-maint (2026-12-28): FleetDev only -- Image Maint (Immich/image_maint/maint_server.py, port 5047), replaced album-builder, meant to replace photo-search too; same needs.
+# image-maint (2026-12-28): FleetDev only -- Image Maint (Immich/image_maint/maint_server.py, port 5047), replaced album-builder; photo-search stays; same needs.
 # MacMiniGC / mgc (2026-10-23 12:40 UTC): s3g's replacement in Gran Canaria. Fleet agents plus the monthly off-site
 # restic integrity check (port of Surface3GC/verify-restic-integrity-scheduled.ps1). Plex and Syncthing are not
 # LaunchAgents in this folder. Add com.dennis.mgc-health-monitor / mgc-nightly-summary here once those plists exist.

@@ -5,7 +5,7 @@ http://fd.ldmathes.cc:5047 (FleetDev, LaunchAgent `com.dennis.image-maint`, Tail
 account that owns the library; the password is only passed to Immich to check it, never stored. A login lasts 90 days.
 
 Built 2026-12-28. It replaced `album_survey/album_builder.py` (5046), retired the same day with its code kept; `photo_search.py`
-(5045) still runs, for sweeps with many either/or terms.
+(5045) stays long term as the power-user search, for sweeps with many either/or terms.
 
 ## What it does
 
