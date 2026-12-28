@@ -97,7 +97,9 @@ document.addEventListener('keydown',e=>{if(/^\d$/.test(e.key)&&!e.metaKey&&!e.ct
 $('wp').onclick=()=>step(-1);$('wn').onclick=()=>step(1);
 function read(){takeDate();const q={};for(const e of F.elements)if(e.name){const v=e.type=='checkbox'?e.checked:e.value.trim();if(v)q[e.name]=v}
  for(const k of['pic','ocr'])if(q[k])q[k]=q[k].split('|').map(x=>x.trim()).filter(Boolean);for(const k in picks)if(picks[k].length)q[k]=picks[k];if(q.filed!='loose')delete q.catchall;return q}
-function fill(q){F.reset();W.value='';F.from.value=q.from||'';F.to.value=q.to||'';$('when').value=when(q.from,q.to);if(document.activeElement==$('when'))$('when').select();F.catchall.value=localStorage.catchall??'people|1960s|1960 and before|w ai';for(const e of F.elements)if(e.name&&q[e.name]!=null){if(e.type=='checkbox')e.checked=!!q[e.name];else e.value=Array.isArray(q[e.name])?q[e.name].join(' | '):q[e.name]}
+// the starting words were extended on 2026-12-28; saved searches and bookmarks that hold the first set follow along
+const CATCH='people|1960s|1960 and before|w ai',newWords=v=>v=='people|1960s|1960 and before'?CATCH:v;
+function fill(q){F.reset();W.value='';F.from.value=q.from||'';F.to.value=q.to||'';$('when').value=when(q.from,q.to);if(document.activeElement==$('when'))$('when').select();F.catchall.value=newWords(localStorage.catchall??CATCH);for(const e of F.elements)if(e.name&&q[e.name]!=null){if(e.type=='checkbox')e.checked=!!q[e.name];else e.value=Array.isArray(q[e.name])?q[e.name].join(' | '):q[e.name]}
  for(const k in picks)picks[k]=[...(q[k]||[])];chips();$('cw').hidden=F.filed.value!='loose';used(q)}
 const ADV=['notPeople','albums','notAlbums','filed','catchall','country','state','city','model','type','fav'];
 const without=(q,...k)=>{q={...q};k.forEach(x=>delete q[x]);return q};
@@ -124,7 +126,7 @@ $('bclr').onclick=()=>fill({});onhashchange=()=>fromHash();
 async function fromHash(){const h=location.hash;if(h.startsWith('#list='))return openList(decodeURIComponent(h.slice(6)));
  LIST=null;
  if(!h.startsWith('#q=')){fill({});draw();$('stat').textContent='Type a date, or fill in other fields, and press Search.';$('when').focus();return}
- let q;try{q=JSON.parse(decodeURIComponent(h.slice(3)))}catch{say('That link is damaged.','bad');return}fill(q);return search(q)}
+ let q;try{q=JSON.parse(decodeURIComponent(h.slice(3)))}catch{say('That link is damaged.','bad');return}if(q.catchall)q.catchall=newWords(q.catchall);fill(q);return search(q)}
 const search=q=>work(q.like?'Looking for similar photos...':'Searching...',async()=>{const me=++run,r=await api('/search',q);if(me!=run)return;Q=q;LIST=null;GROUPS=null;cut=r.cut;ranked=r.ranked;$('sort').value=ranked?'rank':'old';put(r.photos);say(P.length?'':'Nothing found.');if(!P.length){const add=(t,f)=>{const b=E('button',t,'sm');b.style.marginLeft='8px';b.onclick=f;$('msg').append(b)},c=conds(q),all=[...c.simple,...c.adv];
  if(kind(q.from,q.to)=='day'){const[y,m]=q.from.split('-').map(Number);add(`Try all of ${m}/${y}`,()=>go2({...q,from:iso(y,m,1),to:iso(y,m,dim(y,m))}))}
  if(all.length>1)all.slice(0,6).forEach(([t,n])=>add('Leave out: '+t,()=>go2(n)))}});
