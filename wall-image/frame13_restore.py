@@ -271,9 +271,10 @@ def queue_mail(state):
             subject += f" (mail {number} of {len(batches)})"
         how = (f"Each photo below: original on the left, restored on the right. "
                f"To keep a restored photo, do nothing. To reject one, delete its file from "
-               f"{REVIEW} on FleetDev. Files left over from earlier mails are kept too, so "
-               "check the folder. Then run 'kick.restore apply' to see what would change, "
-               "and 'kick.restore apply --go' to do it.")
+               f"{REVIEW} on FleetDev; the frame then keeps the original of that photo. "
+               "Nothing changes until you run 'kick.restore apply --go'. Files left over from "
+               "earlier mails are kept too, so check the folder. Run 'kick.restore apply' first "
+               "to see what would change.")
         pictures, html, text = [], [f"<p>{escape(how)}</p>"], [subject, "", how, ""]
         for p in batch:
             label = {"ok": "passed", "flagged": "FLAGGED"}.get(p["check"], "not checked")
