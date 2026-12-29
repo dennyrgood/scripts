@@ -144,6 +144,33 @@ fi
 
 mkdir -p "$DEST"
 
+# 2026-12-29 15:18 UTC: wait for a stopped agent to be gone, and retry the load. bootout can return while launchd is still
+# stopping the job, and a bootstrap at that moment fails with "5: Input/output error"; under set -e that ended the
+# whole run (FleetDev, 2026-12-29: fleetbar-live left stopped, every agent after it skipped). An agent that still
+# won't load is now reported at the end (exit 1) and the others go on.
+STOP_WAIT=20        # seconds to wait for a stopped agent to disappear
+LOAD_TRIES=5        # tries to load an agent, 2 s apart
+
+wait_gone() {
+    local i
+    for ((i = 0; i < STOP_WAIT * 2; i++)); do
+        launchctl print "$DOMAIN/$1" >/dev/null 2>&1 || return 0
+        sleep 0.5
+    done
+    echo "warning: $1 is still stopping after ${STOP_WAIT}s" >&2
+}
+
+load_agent() {
+    local try err=""
+    for ((try = 1; try <= LOAD_TRIES; try++)); do
+        if err="$(launchctl bootstrap "$DOMAIN" "$DEST/$1.plist" 2>&1)"; then return 0; fi
+        if ((try < LOAD_TRIES)); then sleep 2; fi
+    done
+    echo "FAILED    $1: $err" >&2
+    return 1
+}
+
+FAILED=""
 for label in $LABELS; do
     plist="$HERE/$label.plist"
     if [[ ! -f "$plist" ]]; then
@@ -153,6 +180,7 @@ for label in $LABELS; do
 
     # Boot out any loaded copy (ignore "not loaded" failures).
     launchctl bootout "$DOMAIN/$label" 2>/dev/null || true
+    wait_gone "$label"
 
     if [[ "${1:-}" == "--uninstall" ]]; then
         rm -f "$DEST/$label.plist"
@@ -161,11 +189,15 @@ for label in $LABELS; do
     fi
 
     cp "$plist" "$DEST/"
-    launchctl bootstrap "$DOMAIN" "$DEST/$label.plist"
-    echo "installed $label"
+    if load_agent "$label"; then echo "installed $label"; else FAILED="$FAILED $label"; fi
 done
 
 [[ "${1:-}" == "--uninstall" ]] && exit 0
 
 echo
 launchctl list | grep -E 'com\.dennis\.' || true
+
+if [[ -n "$FAILED" ]]; then
+    echo "error: not loaded:$FAILED (run install.sh again)" >&2
+    exit 1
+fi
