@@ -241,6 +241,23 @@ else
     [ "$OK" -eq 1 ] && { OK=0; REASON="money: copy to FleetNAS never ran"; }
 fi
 
+# --- session inventory (2026-12-29): last night's 04:20 refresh, and the 05:45 copy of ~/claude-sessions to FleetNAS ---
+SESS_STATUS="$HOME/claude-sessions/STATUS.json"
+SESS_LOG="$HOME/Library/Logs/claude_sessions_copy_to_nas.log"
+SESS_STALE_SECS=$((26 * 3600))
+sess_bad() { TLDR+="    FAIL  $1\n"; [ "$OK" -eq 1 ] && { OK=0; REASON="session inventory: $2"; }; }
+TLDR+="  session inventory:\n"
+SESS_AGE=$(( $(date +%s) - $(stat -f %m "$SESS_STATUS" 2>/dev/null || echo 0) ))
+if [ "$SESS_AGE" -gt "$SESS_STALE_SECS" ]; then sess_bad "refresh: none for $(fmt_age "$SESS_AGE")" "refresh stale"
+else TLDR+="    OK    refreshed $(fmt_age "$SESS_AGE") ago\n"; fi
+if [ ! -f "$SESS_LOG" ]; then sess_bad "copy to FleetNAS: no log yet ($SESS_LOG)" "copy to FleetNAS never ran"
+else
+    SESS_AGE=$(( $(date +%s) - $(stat -f %m "$SESS_LOG") ))
+    if [ "$SESS_AGE" -gt "$SESS_STALE_SECS" ]; then sess_bad "copy to FleetNAS: no run for $(fmt_age "$SESS_AGE")" "copy to FleetNAS stale"
+    elif [[ "$(tail -1 "$SESS_LOG")" == *"=== done ==="* ]]; then TLDR+="    OK    copy to FleetNAS: done $(fmt_age "$SESS_AGE") ago, checked\n"
+    else sess_bad "copy to FleetNAS: $(grep FAIL "$SESS_LOG" | tail -1 | sed -E 's/^\[[^]]*\] //')" "copy to FleetNAS failed"; fi
+fi
+
 TLDR+="===================================================================\n\n"
 BODY="${TLDR}${BODY}"
 

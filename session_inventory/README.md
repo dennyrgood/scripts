@@ -36,6 +36,12 @@ Claude Code deletes transcripts after `cleanupPeriodDays` (default 30). On 2026-
 machine with Claude Code. **A new machine needs the same line.** `find-sessions` also keeps its own copy of every transcript and never deletes one.
 Auto-compaction is not a problem: the earlier messages stay in the transcript.
 
+## Backup
+
+Every night at 05:45 `FleetDev/claude-sessions-copy-to-nas.sh` copies `~/claude-sessions` to FleetNAS `misc/claude-sessions` and
+checks it; the 07:00 FleetDev mail reports the copy and the 04:20 refresh. Nothing is ever deleted there. To restore, copy the folder back and
+run `find-sessions --no-launch`.
+
 ## How it is filled
 
 `find-sessions` copies transcripts and prompt histories from every machine in the ssh aliases (`shell/zshrc.common`) to `~/claude-sessions` on

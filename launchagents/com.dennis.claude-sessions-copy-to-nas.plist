@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.dennis.claude-sessions-copy-to-nas</string>
+
+    <!-- FleetDev only: copies ~/claude-sessions (session inventory) to FleetNAS misc/claude-sessions, after the 04:20
+         refresh and before the 07:00 summary mail that reports it. Added 2026-12-29. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>/Users/dennishmathes/repos/scripts/FleetDev/claude-sessions-copy-to-nas.sh</string>
+    </array>
+
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>5</integer>
+        <key>Minute</key>
+        <integer>45</integer>
+    </dict>
+
+    <key>RunAtLoad</key>
+    <false/>
+    <key>KeepAlive</key>
+    <false/>
+
+    <!-- See mb-health-monitor.plist's comment for the launchd throttling this avoids (and mmm-plex-backup's rsync). -->
+    <key>ProcessType</key>
+    <string>Interactive</string>
+
+    <key>StandardOutPath</key>
+    <string>/Users/dennishmathes/Library/Logs/claude_sessions_copy_to_nas.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/dennishmathes/Library/Logs/claude_sessions_copy_to_nas.log</string>
+</dict>
+</plist>
