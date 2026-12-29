@@ -15,8 +15,9 @@ command line.
   (named in the title, summary, keywords or activities, or in at least three prompts); the menu at the end of the row switches to "ran on it" only.
 - Cards say on how many days a session was used: a resumed session stays one session, however often it is picked up again.
 - **Two views**: sessions as cards, or one dated list of every activity.
-- **Reopen**: in a browser on FleetDev, "Reopen in Terminal" opens a window per ticked session. Anywhere else, "Copy command" gives
+- **Reopen**: in a browser on FleetDev, "Reopen in Terminal" opens a window per ticked session. Anywhere else, "Copy cmd" gives
   `ssh -t fleetdev repos/scripts/resume-session <id>`, which goes on to the machine the session belongs to.
+- **Copy for Claude** copies a line naming the session (id, title, machine, date, how to look inside), to paste into any Claude session.
 - **Ask Claude about these** starts a new Claude session that can look inside the ticked ones (uses quota).
 - **Add web export**: pick the zip files from claude.ai (Settings, Privacy, Export data). `conversations-000.zip` is the one that matters.
   Only new and changed chats are read. Nothing is taken from Downloads by itself.
