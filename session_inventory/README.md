@@ -19,7 +19,8 @@ command line.
 - **Two views**: sessions as cards, or one dated list of every activity.
 - **Reopen**: in a browser on FleetDev, "Reopen in Terminal" opens a window per ticked session. Anywhere else, "Copy cmd" gives
   `ssh -t fleetdev repos/scripts/resume-session <id>`, which goes on to the machine the session belongs to.
-- **Copy for Claude** copies a line naming the session (id, title, machine, date, how to look inside), to paste into any Claude session.
+- **Copy for Claude** copies a line naming each session (id, title, machine, date) and the full ssh command to look inside, to paste into a Claude session on
+  any machine that can log in to FleetDev.
 - **Ask Claude about these** starts a new Claude session that can look inside the ticked ones (uses quota).
 - **Add web export**: pick the zip files from claude.ai (Settings, Privacy, Export data). `conversations-000.zip` is the one that matters.
   Only new and changed chats are read. Nothing is taken from Downloads by itself.
