@@ -10,24 +10,28 @@ A flat grab-bag of standalone shell/PowerShell/Python scripts and a few multi-fi
 
 The user refers to fleet machines by short alias in conversation — recognize these (fuller table + snapshot scripts in `fleet-configs/README_GET_CONFIG.md`):
 
-| Alias | Host/Tailscale name | scripts subdir | OS |
-|---|---|---|---|
-| amsdt | amsterdamdesktop | `AmsterdamDesktop/` | Windows |
-| cwh | chatworkhorse | `ChatWorkHorse/` | Windows |
-| cwhu | chatworkhorseunix | `ChatWorkhorseUnix/` | Ubuntu — VirtualBox VM on the ChatWorkHorse Windows host, not bare metal |
-| fd | fleetdev | `FleetDev/` | macOS |
-| ib | imagebeast | `ImageBeast/` | Windows |
-| mb | denniss-macbook-air | `DennissMacBookAir/` | macOS — main workstation |
-| mb2 | denniss-2nd-macbook-air | `Denniss2ndMacBookAir/` | macOS |
-| mgc | macminigc | `MacMiniGC/` | macOS — Mac mini M1 (2020), s3g's replacement (added 2026-11-18): Plex `GC_Plex_Mini` + off-site immich-restic copy (Receive Only from wbu) on the 24 TB `GC_Media`; in Amsterdam until deployed to Gran Canaria Jan 2027; Tailscale 100.81.140.63, LAN 192.168.178.212 |
-| mmm | mathes-mac-mini | `MathesMacMini/` | macOS |
-| nas | fleetnas | `FleetNAS/` | Ubuntu |
-| pi400 | spuiraspberry | `SpuiRaspberry/` | Raspberry Pi OS 13 (trixie) 64-bit — Raspberry Pi 400, experimental box; boots from a USB SATA SSD, old buster SD card kept as fallback; located at the Amsterdam *satellite* site with mb2 (LAN 192.168.0.x), NOT the home network (192.168.178.x) — so its Kuma is the off-site observer that still alerts when the home site loses power/internet; LAN 192.168.0.26, Tailscale 100.90.82.78; user `dhm`; runs Uptime Kuma 2 in Docker on :3001 (monitors, alerts, maintenance windows and status pages all generated from `Status/config.py` by `Status/kuma_sync.sh`); Tailscale `--accept-routes` is on so it reaches FleetNAS via the workbenchunix subnet route |
-| rws | remotews | `RemoteWS/` | Windows |
-| s3g | surface3-gc | `Surface3GC/` | Windows |
-| tb | travelbeast | `TravelBeast/` | Windows |
-| wbu | workbenchunix | `WorkBenchUnix/` | Ubuntu |
-| 9046unix | 9046unix | `9046Unix/` | Ubuntu — old laptop, archive server with three 5 TB USB drives (00p/01p primary; 02s decommissioned 2026-11-12: unmounted, fstab line commented out, nothing references it, safe to power off any time; still physically attached until ~2026-12-25, then goes to a Win11 box), separate site, Wi-Fi only; notes in `fleet-configs/9046unix/README.md` |
+| Alias | Host/Tailscale name | DNS name | scripts subdir | OS |
+|---|---|---|---|---|
+| amsdt | amsterdamdesktop | `amsdt.ldmathes.cc` | `AmsterdamDesktop/` | Windows |
+| cwh | chatworkhorse | `cwh.ldmathes.cc` | `ChatWorkHorse/` | Windows |
+| cwhu | chatworkhorseunix | `cwhu.ldmathes.cc` | `ChatWorkhorseUnix/` | Ubuntu — VirtualBox VM on the ChatWorkHorse Windows host, not bare metal |
+| fd | fleetdev | `fd.ldmathes.cc` | `FleetDev/` | macOS |
+| ib | imagebeast | `ib.ldmathes.cc` | `ImageBeast/` | Windows |
+| mb | denniss-macbook-air | `mb.ldmathes.cc` | `DennissMacBookAir/` | macOS — main workstation |
+| mb2 | denniss-2nd-macbook-air | `mb2.ldmathes.cc` | `Denniss2ndMacBookAir/` | macOS |
+| mgc | macminigc | `mgc.ldmathes.cc` | `MacMiniGC/` | macOS — Mac mini M1 (2020), s3g's replacement (added 2026-11-18): Plex `GC_Plex_Mini` + off-site immich-restic copy (Receive Only from wbu) on the 24 TB `GC_Media`; in Amsterdam until deployed to Gran Canaria Jan 2027; Tailscale 100.81.140.63, LAN 192.168.178.212 |
+| mmm | mathes-mac-mini | `mmm.ldmathes.cc` | `MathesMacMini/` | macOS |
+| nas | fleetnas | — (no Tailscale; use `ssh fleetnas`) | `FleetNAS/` | Ubuntu |
+| pi400 | spuiraspberry | `pi400.ldmathes.cc` | `SpuiRaspberry/` | Raspberry Pi OS 13 (trixie) 64-bit — Raspberry Pi 400, experimental box; boots from a USB SATA SSD, old buster SD card kept as fallback; located at the Amsterdam *satellite* site with mb2 (LAN 192.168.0.x), NOT the home network (192.168.178.x) — so its Kuma is the off-site observer that still alerts when the home site loses power/internet; LAN 192.168.0.26, Tailscale 100.90.82.78; user `dhm`; runs Uptime Kuma 2 in Docker on :3001 (monitors, alerts, maintenance windows and status pages all generated from `Status/config.py` by `Status/kuma_sync.sh`); Tailscale `--accept-routes` is on so it reaches FleetNAS via the workbenchunix subnet route |
+| rws | remotews | `rws.ldmathes.cc` | `RemoteWS/` | Windows |
+| s3g | surface3-gc | — (being replaced by mgc) | `Surface3GC/` | Windows |
+| tb | travelbeast | `tb.ldmathes.cc` | `TravelBeast/` | Windows |
+| wbu | workbenchunix | `wbu.ldmathes.cc` | `WorkBenchUnix/` | Ubuntu |
+| 9046unix | 9046unix | `9046unix.ldmathes.cc` | `9046Unix/` | Ubuntu — old laptop, archive server with three 5 TB USB drives (00p/01p primary; 02s decommissioned 2026-11-12: unmounted, fstab line commented out, nothing references it, safe to power off any time; still physically attached until ~2026-12-25, then goes to a Win11 box), separate site, Wi-Fi only; notes in `fleet-configs/9046unix/README.md` |
+
+DNS names are Cloudflare records, DNS only (not proxied), pointing at the Tailscale IPs, so they only connect from the tailnet. They add no HTTPS: type `http://` and the port unless the service has its own certificate. If a machine is removed from Tailscale and re-added, its IP changes and its record must be updated by hand. Other names:
+- GL.iNet KVMs (`https://`): `gl-mmm.ldmathes.cc`, `gl-mgc.ldmathes.cc`, `gl-fd.ldmathes.cc`, `gl-4port.ldmathes.cc` (Tailscale names `glkvm-mmm`, `glkvm-mgc`, `glkvm-fd`, `glkvm-4p`).
+- Services: `immich.ldmathes.cc` is a CNAME to wbu, `immich-bkp.ldmathes.cc` a CNAME to cwhu (both `http://`, port 2283).
 
 ## Flask backend migration (in progress)
 
