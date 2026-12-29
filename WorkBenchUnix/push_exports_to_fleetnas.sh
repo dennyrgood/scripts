@@ -2,10 +2,10 @@
 # push_exports_to_fleetnas.sh
 # Created: 2026-12-17 UTC
 #
-# Weekly push of export_flat then export_multi to FleetNAS (wbu user cron, Tuesday,
-# right after rebuild_exports.sh succeeds; about 2 hours). Runs the two push scripts one after the
-# other and emails one combined result. Each push script refuses to run unless
-# rebuild_exports.sh left its completion marker, so a failed rebuild is never mirrored.
+# Weekly push of export_flat and export_multi to FleetNAS (wbu user cron, Tuesday,
+# right after rebuild_exports.sh succeeds). Runs export_both_to_fleetnas.sh and emails
+# the result. That script refuses to run unless rebuild_exports.sh left its completion
+# marker, so a failed rebuild is never mirrored.
 
 TO="dennyrgood@yahoo.com"
 HOST="$(hostname)"
@@ -14,7 +14,7 @@ STARTED="$(date '+%Y-%m-%d %H:%M')"
 BODY=""
 STATUS="OK"
 
-for s in export_flat_to_fleetnas.sh export_multi_to_fleetnas.sh; do
+for s in export_both_to_fleetnas.sh; do
     OUT="$("$DIR/$s" 2>&1)"
     RC=$?
     echo "$OUT"                      # -> cron log
