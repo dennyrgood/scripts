@@ -1,0 +1,138 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Session Inventory</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%236a3fb5'/%3E%3Cpath d='M7 10l6 6-6 6' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M16 23h9' stroke='%23f5a623' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f6,#17191b);--card:light-dark(#fff,#222528);--line:light-dark(#d3d7da,#3b4045);--ink:light-dark(#1c2023,#e8eaec);--dim:light-dark(#5d666d,#a0a8ae);--on:light-dark(#0b63c5,#5aa7ff);--onbg:light-dark(#e2eefc,#1d3350);--bad:light-dark(#b3261e,#ff8a80);--mark:light-dark(#ffe58a,#6b5600);--cli:light-dark(#1b6b3f,#7fd3a2);--gone:light-dark(#8a5300,#f0b45a);--web:light-dark(#6a3fb5,#c3a5ff)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif;padding-bottom:110px}
+button,input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
+button{cursor:pointer}button:hover:not(:disabled){border-color:var(--on)}button:disabled{opacity:.45;cursor:default}
+button.go{background:light-dark(#0b63c5,#2b74cc);border-color:transparent;color:#fff}
+:focus-visible{outline:2px solid var(--on);outline-offset:1px}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:12px 16px}
+h1{font-size:17px;margin:0}h2{font-size:14px;margin:18px 0 8px;color:var(--dim)}
+.r{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{flex:1}.dim{color:var(--dim)}.sm{font-size:12px}.bad{color:var(--bad)}
+#q{flex:1;min-width:240px;font-size:17px;padding:9px 12px}
+.cli{--k:var(--cli)}.gone{--k:var(--gone)}.web{--k:var(--web)}.mach{--k:var(--on)}.grp{display:inline-flex;gap:8px;align-items:center;margin-left:18px}
+#flt{display:grid;grid-template-columns:auto 1fr;gap:9px 14px;margin-top:12px;align-items:start}#flt .lbl{font-size:12px;color:var(--dim);padding-top:4px}#types,#chips{gap:5px;flex:0 1 auto;min-width:0}#flt>.r{flex-wrap:nowrap;align-items:flex-start;gap:14px}@media(max-width:800px){#flt>.r{flex-wrap:wrap}.grp{margin-left:0}}
+.ty{border:0;border-left:4px solid var(--line);border-radius:3px;padding:3px 10px;font-size:13px;color:var(--dim);background:light-dark(#eef0f1,#2a2e32)}.ty::before{content:"\2610  "}.ty.t::before{content:"\2611  "}.ty.t{border-color:var(--k);color:var(--k);background:color-mix(in srgb,var(--k) 15%,transparent);font-weight:600}.ty:not(.mach){border-color:var(--k)}
+.ty b{margin-left:6px;font-weight:600}.mach b.cli,.mach b.gone,.mach b.web{color:var(--k)}
+.tag{color:var(--k);border-left:3px solid var(--k);padding-left:5px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}.ab{border:1px dashed var(--dim);border-radius:10px;padding:0 7px;font-size:11px;white-space:nowrap}select{font:inherit;font-size:13px;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 4px}
+#from,#to{padding:2px 6px;font-size:13px}
+main{padding:0 16px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px}
+.c{background:var(--card);border:2px solid var(--line);border-radius:9px;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:6px;min-width:0;overflow-wrap:anywhere}
+.c:hover{border-color:var(--dim)}.c.t{border-color:var(--on);background:var(--onbg)}
+.c .top{display:flex;gap:8px;align-items:flex-start}.c .top b{flex:1;font-size:15px;line-height:1.3}
+.k{flex:none;width:20px;height:20px;border:1.5px solid var(--dim);border-radius:5px;text-align:center;line-height:17px;font-weight:700;font-size:13px}.t>.top .k,.t>.k{background:light-dark(#0b63c5,#2b74cc);border-color:transparent;color:#fff}.t>.top .k::after,.t>.k::after{content:"✓"}
+.b{border-radius:10px;padding:0 6px;font-size:12px;background:light-dark(#e6e8ea,#33383c);white-space:nowrap}
+ul{margin:0;padding-left:17px}li{margin:1px 0}.sn{border-left:3px solid var(--line);padding-left:8px;font-size:12px;color:var(--dim)}
+.act{display:flex;gap:8px;margin-top:auto;padding-top:4px}.act button,.act a{font-size:12px;padding:2px 8px}
+a.bt{border:1px solid var(--line);border-radius:6px;color:inherit;text-decoration:none;background:var(--card)}
+mark{background:var(--mark);color:inherit;border-radius:2px}
+.row{display:flex;gap:10px;align-items:baseline;padding:5px 8px;border-bottom:1px solid var(--line);cursor:pointer;background:var(--card)}.row.t{background:var(--onbg)}.row .k{align-self:center}.row .w{flex:1;min-width:0}.row .s{color:var(--dim);font-size:12px;width:34%;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+footer{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px;box-shadow:0 -3px 14px #0003}
+#msg{min-height:1.4em;margin-top:4px}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:16px;width:min(900px,95vw);max-height:90vh}dialog::backdrop{background:#0008}
+#talk{overflow:auto;max-height:60vh;margin-top:10px}.m{white-space:pre-wrap;overflow-wrap:anywhere;padding:7px 10px;border-radius:7px;margin:6px 0}.m.user{background:var(--onbg)}.m .h{font-size:11px;color:var(--dim);display:block}
+code{font:12px ui-monospace,monospace;user-select:all}
+@media(max-width:700px){.row .s{display:none}.g{grid-template-columns:1fr}}
+</style></head><body>
+<header>
+<div class="r"><h1>Session Inventory</h1><span class="sp"></span>
+<span class="grp"><span id="fresh" class="dim sm"></span><button id="bref">Refresh now</button></span>
+<span class="grp"><span id="webage" class="dim sm"></span><button id="bup" title="Get it at claude.ai: Settings, Privacy, Export data. Then pick the downloaded zip files here.">Add newer web export…</button></span><input type="file" id="file" accept=".zip" multiple hidden></div>
+<div class="r" style="margin-top:10px"><input id="q" type="search" autofocus placeholder="What do you remember? e.g. favicon fd, art and architecture album, &quot;exact words&quot;"><button id="view"></button></div>
+<div id="flt"><span class="lbl">Type</span><div class="r"><div class="r" id="types"></div><span class="sp"></span><label class="sm dim">from <input type="date" id="from"></label><label class="sm dim">to <input type="date" id="to"></label></div>
+<span class="lbl">Machine</span><div class="r"><div class="r" id="chips"></div><span class="sp"></span><select id="mode" aria-label="What the machine buttons mean"><option value="about">ran on it or about it</option><option value="on">ran on it</option></select></div></div>
+</header>
+<main><div id="note" class="dim" style="margin-top:12px"></div><div id="list"></div><div style="text-align:center;margin:16px"><button id="more" hidden></button></div></main>
+<footer><div class="r"><b id="cnt"></b><button id="bopen" class="go">Reopen in Terminal</button><button id="bcopy">Copy command</button><button id="bask">Ask Claude about these</button><span class="sp"></span><button id="bclr">Untick all</button></div><div id="msg" class="sm"></div></footer>
+<dialog id="d"><div class="r"><b id="dt" style="flex:1"></b><button id="dx">Close</button></div><div id="dm" class="dim sm"></div><div id="talk"></div></dialog>
+<dialog id="a" style="width:min(560px,95vw)"><b>Ask Claude about the ticked sessions</b><p class="dim sm">Starts a new Claude session on FleetDev that can look inside them. This one uses your Claude quota.</p><textarea id="aq" rows="4" style="width:100%" placeholder="Leave empty for: what was done, how did it end, what is still open"></textarea><div class="r" style="margin-top:10px"><button id="ago" class="go">Start</button><button id="ax">Cancel</button></div></dialog>
+<script>
+const $=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+let D=[],by={},here=false,st={},hits=null,terms=[],shown=0,cur=[],tick=new Set(JSON.parse(localStorage.invTick||'[]'))
+const U=new URLSearchParams(location.hash.slice(1)),F={kind:new Set((U.get('kind')||'cli,gone').split(',')),m:new Set((U.get('m')||'').split(',').filter(Boolean)),from:U.get('from')||'',to:U.get('to')||'',view:U.get('view')||'cards',mode:U.get('mode')||'about'}
+$('q').value=U.get('q')||''
+const KIND={cli:'Can reopen',gone:'History only',web:'Web chats'}
+async function api(p,b){const r=await fetch(p,b===undefined?{}:{method:'POST',headers:{'X-Inventory':'1'},body:b instanceof Blob?b:JSON.stringify(b)});const j=await r.json().catch(()=>({error:'no answer from the server'}));if(!r.ok)throw Error(j.error);return j}
+const say=(t,bad)=>{$('msg').textContent=t;$('msg').className='sm'+(bad?' bad':'')}
+const guard=f=>async(...a)=>{try{await f(...a)}catch(e){say(e.message,1)}}
+const day=s=>{if(!s)return'';const d=new Date(s.length>10?s:s+'T12:00');return isNaN(d)?s.slice(0,10):d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+const rx=()=>terms.length?new RegExp('('+[...terms].sort((a,b)=>b.length-a.length).map(t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')','gi'):null
+function hl(e,t){const x=rx();if(!x){e.append(t);return e}t.split(x).forEach((p,i)=>e.append(i%2?el('mark','',p):p));return e}
+const inDates=r=>(!F.from||day(r.last)>=F.from)&&(!F.to||day(r.first)<=F.to)
+const onM=(r,m)=>r.m==m||F.mode=='about'&&r.about.includes(m),NAME={cli:'can reopen',gone:'history only',web:'web chat'}
+const cmd=r=>(here?'':'ssh -t fleetdev repos/scripts/')+'resume-session '+r.id.slice(0,8)
+
+function base(){return hits?hits.hits.map(h=>by[h.id]).filter(Boolean):D}
+function chips(){const c=$('chips'),y=$('types'),b=base().filter(inDates);c.textContent=y.textContent=''
+ const add=(to,cls,on,click,label,ns,title)=>{const e=el('button',cls+(on?' t':''));e.append(label);ns.forEach(([k,n])=>e.append(el('b',k,n)));if(title)e.title=title;e.setAttribute('aria-pressed',on);e.onclick=()=>{click();draw()};to.append(e)}
+ const flip=(set,k)=>()=>set.has(k)?set.delete(k):set.add(k)
+ const inM=b.filter(r=>!F.m.size||[...F.m].some(m=>onM(r,m)))
+ for(const k in KIND)add(y,'ty '+k,F.kind.has(k),flip(F.kind,k),KIND[k],[['',inM.filter(r=>r.kind==k).length]])
+ const inK=b.filter(r=>F.kind.has(r.kind)),all={};D.forEach(r=>[r.m,...r.about].forEach(m=>{if(m!='web')all[m]=0}))
+ const per=rs=>Object.keys(KIND).filter(k=>F.kind.has(k)).map(k=>[k,rs.filter(r=>r.kind==k).length]).filter(x=>x[1])
+ const tip=p=>p.map(([k,n])=>n+' '+KIND[k].toLowerCase()).join(', ')
+ add(c,'ty mach',!F.m.size,()=>F.m.clear(),'All machines',[])
+ const of={};for(const m in all){of[m]=inK.filter(r=>onM(r,m));all[m]=of[m].length}
+ Object.keys(all).sort((x,y)=>all[y]-all[x]||x.localeCompare(y)).forEach(m=>{if(all[m]||F.m.has(m)){const p=per(of[m]);add(c,'ty mach',F.m.has(m),flip(F.m,m),m,p.length?p:[['',0]],tip(p))}})
+ $('mode').value=F.mode;for(const k of['from','to'])if($(k).value!=F[k])$(k).value=F[k]}
+
+function draw(){
+ cur=base().filter(r=>F.kind.has(r.kind)&&inDates(r)&&(!F.m.size||[...F.m].some(m=>onM(r,m))))
+ chips();$('view').textContent=F.view=='cards'?'Show as activity list':'Show as sessions'
+ const p=new URLSearchParams();if($('q').value.trim())p.set('q',$('q').value.trim());p.set('kind',[...F.kind].join(','));if(F.m.size)p.set('m',[...F.m].join(','));for(const k of['from','to'])if(F[k])p.set(k,F[k]);if(F.view!='cards')p.set('view',F.view);if(F.mode!='about')p.set('mode',F.mode)
+ history.replaceState(0,'','#'+p)
+ const other=hits?base().filter(r=>!F.kind.has(r.kind)).length:0
+ $('note').textContent=(hits&&!hits.all&&cur.length?'No session has all of these words; these have the most of them. ':'')+cur.length+(cur.length==1?' session':' sessions')+(hits?', best match first':', newest first')+(other?' ('+other+' more are filtered out by the buttons above)':'')
+ $('list').textContent='';shown=0;more();bar()}
+function toggle(id){tick.has(id)?tick.delete(id):tick.add(id);localStorage.invTick=JSON.stringify([...tick]);document.querySelectorAll('[data-id="'+id+'"]').forEach(e=>{e.classList.toggle('t',tick.has(id));e.querySelector('.k').setAttribute('aria-checked',tick.has(id))});bar()}
+function box(e,r){e.dataset.id=r.id;if(tick.has(r.id))e.classList.add('t');const k=el('span','k');k.tabIndex=0;k.setAttribute('role','checkbox');k.setAttribute('aria-checked',tick.has(r.id));k.setAttribute('aria-label','Tick '+r.title);k.onkeydown=v=>{if(v.key==' '||v.key=='Enter'){v.preventDefault();toggle(r.id)}};e.onclick=v=>{if(!v.target.closest('button,a')&&!String(getSelection()))toggle(r.id)};return k}
+function card(r){const e=el('div','c'),top=el('div','top'),h=hits&&hits.map.get(r.id);top.append(box(e,r),hl(el('b'),r.title));e.append(top)
+ const m=el('div','r sm dim'),a=day(r.first),z=day(r.last);m.append(el('span','tag '+r.kind,NAME[r.kind]));if(r.kind!='web')m.append(el('span','b',r.m));m.append(el('span','',a==z?z:a+' to '+z),el('span','',r.n?r.n+(r.n==1?' prompt':' prompts'):''));if(r.days>1)m.append(el('span','','used on '+r.days+' days'));const o=r.about.filter(x=>x!=r.m).sort((x,y)=>F.m.has(y)-F.m.has(x));if(o.length){const a=el('span','ab','about '+o.slice(0,4).join(', ')+(o.length>4?' +'+(o.length-4):''));a.title='about '+o.join(', ');m.append(a)}if(r.web_gone)m.append(el('span','b','deleted on claude.ai'));e.append(m)
+ if(r.acts.length>1||(r.acts.length&&!r.summary)){const u=el('ul'),x=rx(),hit=x?r.acts.filter(q=>q.what.search(x)>=0):[],rest=r.acts.filter(q=>!hit.includes(q)),pick=new Set([...hit,...rest].slice(0,6));r.acts.filter(q=>pick.has(q)).forEach(q=>u.append(hl(el('li'),q.what)));e.append(u);if(r.acts.length>6)e.append(el('div','dim sm','and '+(r.acts.length-6)+' more under Details'))}
+ else{const s=r.summary.replace(/\*\*/g,'');e.append(hl(el('div'),s.length>330?s.slice(0,330)+'…':s))}
+ if(h)h.s.forEach(s=>e.append(hl(el('div','sn'),'…'+s+'…')))
+ const b=el('div','act'),d=el('button','','Details');d.onclick=()=>details(r);b.append(d)
+ if(r.kind=='cli'){if(here){const o=el('button','','Reopen');o.onclick=guard(()=>reopen([r.id]));b.append(o)}const c=el('button','','Copy command');c.onclick=guard(()=>copy([r]));b.append(c)}
+ if(r.kind=='web'&&!r.web_gone){const l=el('a','bt','Open on claude.ai');l.href='https://claude.ai/chat/'+r.id;l.target='_blank';l.rel='noopener';b.append(l)}
+ e.append(b);return e}
+let acts=[]
+function more(){const L=$('list');if(F.view=='cards'){let g=L.lastElementChild,end=Math.min(shown+60,cur.length)
+  for(;shown<end;shown++){const r=cur[shown],mo=hits?'':new Date(r.last).toLocaleString('en',{month:'long',year:'numeric'});if(!g||g.dataset.mo!==mo){if(mo)L.append(el('h2','',mo));g=el('div','g');if(!mo)g.style.marginTop='12px';g.dataset.mo=mo;L.append(g)}g.append(card(r))}
+  $('more').hidden=shown>=cur.length;$('more').textContent='Show more ('+(cur.length-shown)+' left)'}
+ else{if(!shown){const x=rx();acts=cur.flatMap(r=>(r.acts.length?r.acts:[{date:day(r.last),what:r.title}]).map(a=>({r,d:a.date||day(r.last),w:a.what}))).filter(a=>(!F.from||a.d>=F.from)&&(!F.to||a.d<=F.to));if(x&&acts.some(a=>a.w.search(x)>=0))acts=acts.filter(a=>a.w.search(x)>=0);acts.sort((a,b)=>b.d<a.d?-1:b.d>a.d?1:0);$('note').textContent+=', '+acts.length+' activities'}
+  const end=Math.min(shown+300,acts.length);for(;shown<end;shown++){const a=acts[shown];if(!shown||acts[shown-1].d!=a.d)L.append(el('h2','',a.d));const e=el('div','row');e.append(box(e,a.r),el('span','tag '+a.r.kind,{cli:'reopen',gone:'history',web:'web'}[a.r.kind]),...(a.r.kind=='web'?[]:[el('span','b',a.r.m)]),hl(el('span','w'),a.w),el('span','s',a.r.title));const d=el('button','sm','Details');d.onclick=()=>details(a.r);e.append(d);L.append(e)}
+  $('more').hidden=shown>=acts.length;$('more').textContent='Show more ('+(acts.length-shown)+' left)'}}
+function bar(){const t=[...tick].filter(i=>by[i]),c=t.filter(i=>by[i].kind=='cli').length;$('cnt').textContent=t.length+' ticked'+(t.length&&c<t.length?', '+c+' can be reopened':'');$('bopen').hidden=!here;$('bopen').disabled=$('bcopy').disabled=!c;$('bask').disabled=$('bclr').disabled=!t.length}
+async function reopen(ids){const r=await api('/open',{ids});say('Opened '+r.opened+(r.opened==1?' Terminal window':' Terminal windows')+'. Press Enter there to start.')}
+async function put(t){try{await navigator.clipboard.writeText(t)}catch{const a=el('textarea');a.value=t;(document.querySelector('dialog[open]')||document.body).append(a);a.select();const ok=document.execCommand('copy');a.remove();if(!ok)throw Error('Could not copy. The command is: '+t)}}
+async function copy(rs){const t=rs.map(cmd).join('\n');await put(t);say('Copied: '+t.replace(/\n/g,'  |  '))}
+async function details(r){$('dt').textContent=r.title;const m=$('dm');m.textContent='';m.append(el('div','',[r.m,r.cwd,day(r.first)+' to '+day(r.last),r.days>1?'used on '+r.days+' days':'',r.about.length?'about '+r.about.join(', '):'',r.also.length?'copies on '+r.also.join(', '):''].filter(Boolean).join('  ·  ')));if(r.kind=='cli')m.append(el('code','',cmd(r)));const s=el('p','',r.summary.replace(/\*\*/g,''));s.style.color='var(--ink)';m.append(s)
+ if(r.acts.length){const u=el('ul');u.style.color='var(--ink)';r.acts.forEach(a=>u.append(hl(el('li'),(a.date?a.date+'  ':'')+a.what)));m.append(u)}
+ const T=$('talk');T.textContent='Loading…';$('d').showModal()
+ const t=await(await fetch('/text?id='+r.id)).text();T.textContent='';const parts=t.split(/^## (?=(?:\d{4}-\d\d-\d\d \d\d:\d\d )?(?:user|assistant)$)/m).slice(1)
+ if(!parts.length)T.textContent='The conversation itself was not kept.'
+ parts.slice(0,1500).forEach(p=>{const i=p.indexOf('\n'),h=p.slice(0,i),e=el('div','m '+(h.endsWith('user')?'user':''));e.append(el('span','h',h));hl(e,p.slice(i+1).trim());T.append(e)});if(parts.length>1500)T.append(el('p','dim','Only the first 1,500 messages are shown.'))
+ const f=T.querySelector('mark');if(f)f.scrollIntoView({block:'center'})}
+let seq=0
+async function find(){const q=$('q').value.trim(),n=++seq;if(!q){hits=null;terms=[];return draw()}const r=await api('/search?q='+encodeURIComponent(q));if(n!=seq)return;r.map=new Map(r.hits.map(h=>[h.id,h]));hits=r;terms=r.terms;draw()}
+let tm;$('q').oninput=()=>{clearTimeout(tm);tm=setTimeout(guard(find),220)}
+$('mode').onchange=()=>{F.mode=$('mode').value;draw()};for(const k of['from','to'])$(k).onchange=()=>{F[k]=$(k).value;draw()}
+$('view').onclick=()=>{F.view=F.view=='cards'?'acts':'cards';draw()}
+$('more').onclick=more;$('dx').onclick=()=>$('d').close();$('ax').onclick=()=>$('a').close()
+$('bclr').onclick=()=>{[...tick].forEach(i=>by[i]?toggle(i):tick.delete(i));say('')}
+$('bopen').onclick=guard(()=>reopen([...tick].filter(i=>by[i]&&by[i].kind=='cli')))
+$('bcopy').onclick=guard(()=>copy([...tick].map(i=>by[i]).filter(r=>r&&r.kind=='cli')))
+$('bask').onclick=()=>$('a').showModal()
+$('ago').onclick=guard(async()=>{$('a').close();const r=await api('/ask',{ids:[...tick].filter(i=>by[i]),question:$('aq').value});if(r.opened)say('Opened a Claude session in Terminal.');else{await put(r.command);say('Copied: '+r.command)}})
+function fresh(){const a=Math.round((Date.now()-new Date(st.at))/36e5),off=st.machines.filter(m=>!m.ok).map(m=>m.m+(m.last?' (last read '+day(m.last)+')':''));$('fresh').textContent=st.running?'Refreshing… '+st.line:'Updated '+(a<1?'just now':a<48?a+' h ago':Math.round(a/24)+' days ago')+(off.length?' · not reachable: '+off.join(', '):'')+(st.failed?' · the last refresh had problems, see refresh.log':'');$('bref').disabled=st.running;const w=Math.round((new Date(day(new Date().toISOString())+'T12:00')-new Date(day(new Date(st.exported*1000).toISOString())+'T12:00'))/864e5),W=$('webage');W.textContent=st.exported?'Web chats exported '+(w<1?'today':w==1?'yesterday':w+' days ago'):'No web export yet';W.title=st.exported?'Export of '+day(new Date(st.exported*1000).toISOString())+', newest chat in it '+day(st.web):'';W.style.color=w>30?'var(--gone)':''}
+let poll;async function watch(){clearTimeout(poll);const was=st.stamp,run=st.running;st=await api('/status');fresh();if(st.stamp!=was||run&&!st.running)await start();poll=setTimeout(()=>watch().catch(()=>{}),st.running?3000:60000)}
+$('bref').onclick=guard(async()=>{st=await api('/refresh',{});fresh();watch()})
+$('bup').onclick=()=>$('file').click()
+$('file').onchange=guard(async()=>{const f=[...$('file').files];for(const x of f){say('Sending '+x.name+'…');await api('/upload?name='+encodeURIComponent(x.name)+'&when='+x.lastModified/1000,x)}$('file').value='';say('Added '+f.length+(f.length==1?' file':' files')+'. Reading new chats now.');st=await api('/refresh',{});fresh();watch()})
+document.onkeydown=e=>{if(e.key=='/'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();$('q').focus()}}
+async function start(){const d=await api('/data');D=d.recs;here=d.here;st=d.status;by=Object.fromEntries(D.map(r=>[r.id,r]));fresh();await find()}
+start().then(()=>{poll=setTimeout(()=>watch().catch(()=>{}),st.running?3000:60000)}).catch(e=>{$('note').textContent=e.message;$('note').className='bad'})
+</script></body></html>

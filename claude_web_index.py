@@ -18,9 +18,7 @@ import glob
 import json
 import os
 import re
-import subprocess
 import sys
-import tempfile
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
@@ -79,35 +77,23 @@ def load_conversations(export_dir):
                "summary": "", "msgs": msgs}
 
 
-def run_claude(prompt, model, timeout):
-    cmd = ["claude", "-p", "--model", model, "--no-session-persistence",
-           "--disable-slash-commands", "--output-format", "text", "--tools", ""]
-    r = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
-                       timeout=timeout, cwd=tempfile.gettempdir())
-    if r.returncode != 0:
-        raise RuntimeError("claude -p exit %d: %s" % (r.returncode, r.stderr.strip()[:200]))
-    a, b = r.stdout.find("{"), r.stdout.rfind("}")
-    if a < 0 or b < a:
-        raise RuntimeError("no JSON in reply: %r" % r.stdout[:200])
-    return json.loads(r.stdout[a:b + 1])
-
-
 def process(c, model, timeout):
     """Return (summary, keywords) for one chat."""
     if not c["msgs"]:
         return "(empty chat)", []
     if len(c["summary"]) > 50:
-        data = run_claude(KW_PROMPT.format(name=c["name"], summary=c["summary"][:3000]),
+        data = csi.run_llm(KW_PROMPT.format(name=c["name"], summary=c["summary"][:3000]),
                           model, timeout)
-        kw = data.get("keywords") or []
-        if isinstance(kw, str):
-            kw = [k.strip() for k in kw.split(",") if k.strip()]
-        return c["summary"][:1500], [str(k) for k in kw]
+        return c["summary"][:1500], csi.keywords(data)
     info = {"cwd": "claude.ai web chat", "first_ts": c["created"], "last_ts": c["updated"],
             "custom_title": c["name"] or None,
-            "users": [t for r, t in c["msgs"] if r == "user"],
-            "assistants": [t for r, t in c["msgs"] if r != "user"]}
-    return csi.summarize(info, model, timeout)
+            "users": [t for r, t in c["msgs"] if r == "user"], "turns": []}
+    for r, t in c["msgs"]:
+        if r == "user":
+            info["turns"].append([(c["updated"] or "")[:10], t, ""])
+        elif info["turns"]:
+            info["turns"][-1][2] = t
+    return csi.summarize(info, model, timeout)[:2]
 
 
 ZIP_RE = re.compile(r"^(?P<cat>.+?)-(?P<part>\d{3})(?: \(\d+\))?\.zip$")
@@ -164,7 +150,7 @@ def main():
     ap.add_argument("--out", default=DEFAULT_OUT)
     ap.add_argument("--export-dir", default=None,
                     help="default: <out>/machines/WEB/extracted")
-    ap.add_argument("--model", default="haiku")
+    ap.add_argument("--model", default=csi.DEFAULT_MODEL)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--timeout", type=int, default=180)
@@ -182,9 +168,10 @@ def main():
         unzip_new(web_dir, export_dir, os.path.join(web_dir, ".unzipped.json"))
     idx = csi.load_index(index_path)
 
-    todo, unchanged, total, new, updated, retry = [], 0, 0, 0, 0, 0
+    todo, unchanged, total, new, updated, retry, seen = [], 0, 0, 0, 0, 0, set()
     for c in load_conversations(export_dir):
         total += 1
+        seen.add(c["id"])
         old = idx.get(c["id"])
         if old and old.get("src_updated") == c["updated"] and old.get("status") == "ok":
             unchanged += 1
@@ -200,9 +187,13 @@ def main():
           % (total, unchanged, len(todo), new, updated, retry))
     if a.dry_run:
         return 0
+    for r in idx.values():  # deleted on claude.ai since; the text copy here stays readable
+        r.pop("web_gone", None)
+        if seen and r["id"] not in seen:
+            r["web_gone"] = True
     if a.limit:
         todo = todo[:a.limit]
-    if len(todo) > 100 and not a.yes:
+    if len(todo) > 100 and not a.yes and ":" not in a.model:  # a local model costs no quota
         if not sys.stdin.isatty():
             print("%d chats would call claude -p; rerun with --yes (or --limit N)" % len(todo),
                   file=sys.stderr)

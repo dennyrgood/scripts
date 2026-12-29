@@ -42,13 +42,11 @@ def load(path):
 
 
 def disk_count(m):
-    if m == "FleetDev":
-        own = re.sub(r"[/.]", "-", OUT)
-        return len([p for p in glob.glob(os.path.expanduser("~/.claude/projects/*/*.jsonl"))
-                    if os.path.basename(os.path.dirname(p)) != own])
     if m == "WEB":
         return len(glob.glob(os.path.join(OUT, "machines", "WEB", "text", "*.txt")))
-    return len(glob.glob(os.path.join(OUT, "machines", m, "*", "*.jsonl")))
+    own = re.sub(r"[/.]", "-", OUT)  # the finder's own sessions are not indexed
+    return len({os.path.basename(p) for p in glob.glob(os.path.join(OUT, "machines", m, "*", "*.jsonl"))
+                if os.path.basename(os.path.dirname(p)) != own})
 
 
 def main():
@@ -59,22 +57,20 @@ def main():
     print("index merged %s | %d sessions" % (fmt(age(st.get("generated_at"))), st.get("sessions", 0)))
     problems, stale = [], []
     for m, info in sorted(st["machines"].items(), key=lambda kv: kv[0].lower()):
-        n_idx = info.get("records", 0)
+        n_idx = info.get("records", 0) - info.get("gone", 0)  # gone = summary kept, transcript deleted
         n_disk = disk_count(m)
         by = " ".join("%s=%s" % kv for kv in sorted(info.get("by_status", {}).items())) or "-"
         sync = info.get("sync")
         if m == "FleetDev":
-            when = "live"
+            when = "this box"
         elif m == "WEB":
             manifests = sorted(glob.glob(os.path.join(OUT, "machines", "WEB", "manifest-*.json")))
-            exported = None
-            if manifests:
-                exported = (load(manifests[-1]) or {}).get("created_at")
-            if not exported:
-                zips = glob.glob(os.path.join(OUT, "machines", "WEB", "*-000*.zip"))
-                if zips:
-                    exported = datetime.fromtimestamp(max(os.path.getmtime(z) for z in zips),
-                                                      timezone.utc).isoformat(timespec="seconds")
+            stamps = [(load(m) or {}).get("created_at") for m in manifests[-1:]]
+            zips = glob.glob(os.path.join(OUT, "machines", "WEB", "*-000*.zip"))
+            if zips:
+                stamps.append(datetime.fromtimestamp(max(os.path.getmtime(z) for z in zips),
+                                                     timezone.utc).isoformat(timespec="seconds"))
+            exported = min((s for s in stamps if s), key=age, default=None)
             when = "exported %s" % fmt(age(exported))
         elif sync:
             h = age(sync.get("last_success"))

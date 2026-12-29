@@ -47,7 +47,7 @@ def terms_from(words):
 def score(r, terms):
     title = " ".join(filter(None, [r.get("custom_title"), r.get("ai_title")]))
     kw = " ".join(r.get("keywords") or [])
-    summ = r.get("summary") or ""
+    summ = " ".join([r.get("summary") or ""] + [a["what"] for a in r.get("activities") or []])
     other = " ".join(filter(None, [r.get("first_prompt"), r.get("cwd"), r.get("machine")]))
     total, matched, hit = 0.0, 0, []
     for t in terms:

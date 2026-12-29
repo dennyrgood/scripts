@@ -6,8 +6,11 @@
 #
 # Looks the prefix up in ~/claude-sessions/INDEX.jsonl. If the session lives on
 # another machine, it runs the resume there over ssh (alias = machine name).
+# If Claude Code has deleted the transcript there, the copy that find-sessions
+# keeps on this box is put back first.
 
 set -u
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"   # for ssh -t fleetdev .../resume-session
 INDEX="$HOME/claude-sessions/INDEX.jsonl"
 DRY=0; PAUSE=1
 while [ "${1:-}" = "-n" ] || [ "${1:-}" = "-y" ]; do
@@ -39,12 +42,32 @@ if [ "$machine" = "WEB" ]; then
   echo "-> open $url" >&2
   exec open "$url"
 fi
+rec="$(jq -r --arg id "$id" 'select(.id==$id) | [.transcript, .project_dir // "-", (.transcript_gone // false | tostring)] | join("\t")' "$INDEX")"
+IFS=$'\t' read -r copy project gone <<< "$rec"
+[ "$gone" = true ] && { echo "the transcript of this session no longer exists anywhere; it cannot be resumed" >&2; exit 1; }
 [ -z "$cwd" ] && { echo "record has no cwd; cannot resume" >&2; exit 1; }
+
+# put_back <local|unix|windows>: restore the transcript if it is missing there. Never overwrites.
+put_back() {
+  local rel=".claude/projects/$project/$id.jsonl"
+  [ "$DRY" -eq 1 ] && return 0
+  [ -f "$copy" ] || return 0
+  case "$1" in
+    local)   [ -e "$HOME/$rel" ] && return 0
+             mkdir -p "$HOME/.claude/projects/$project" && cp "$copy" "$HOME/$rel" ;;
+    unix)    ssh -n "$machine" "test -e '$rel'" && return 0
+             ssh -n "$machine" "mkdir -p '.claude/projects/$project'" && scp -q "$copy" "$machine:$rel" ;;
+    windows) ssh -n "$machine" "if (Test-Path \"\$HOME/$rel\") { 'present' }" | grep -q present && return 0
+             ssh -n "$machine" "New-Item -ItemType Directory -Force \"\$HOME/.claude/projects/$project\" | Out-Null" && scp -q "$copy" "$machine:$rel" ;;
+  esac && echo "transcript was gone there; put back the copy kept on this box" >&2 \
+       || { echo "could not put the transcript back on $machine" >&2; exit 1; }
+}
 
 if [ "$(printf '%s' "$machine" | tr 'A-Z' 'a-z')" = "$(hostname -s | tr 'A-Z' 'a-z')" ]; then
   line="cd $(printf %q "$cwd") && claude --resume $id"
   if [ "$DRY" -eq 1 ]; then echo "$line"; exit 0; fi
   echo "-> $line" >&2
+  put_back local
   cd "$cwd" || exit 1
   if [ "$PAUSE" -eq 1 ]; then
     printf 'in %s on %s\n' "$(pwd)" "$(hostname -s)" >&2
@@ -61,6 +84,7 @@ elif [[ "$cwd" =~ ^[A-Za-z]:[\\/] ]]; then
   [ "$PAUSE" -eq 1 ] && ps_pause="Write-Host '$ps_title  [$machine]'; Write-Host \"in \$((Get-Location).Path) on \$env:COMPUTERNAME\"; Write-Host 'then: claude --resume ${id:0:8}...'; Read-Host 'Enter = start claude, Ctrl-C = cancel' | Out-Null; "
   remote="Set-Location '$ps_cwd'; ${ps_pause}claude --resume $id"
   if [ "$DRY" -eq 1 ]; then echo "ssh -t $machine \"$remote\""; exit 0; fi
+  put_back windows
   echo "-> ssh $machine: Set-Location '$cwd', then claude --resume ${id:0:8}..." >&2
   exec ssh -t "$machine" "$remote"
 else
@@ -72,6 +96,7 @@ else
   [ "$PAUSE" -eq 1 ] && sh_pause="printf 'in %s on %s\\n' \"\$(pwd)\" \"\$(hostname -s)\" && printf 'Enter = start claude, Ctrl-C = cancel: ' && read -r _ && "
   remote="cd $(printf %q "$cwd") && ${sh_pause}exec \$SHELL -lic 'claude --resume $id'"
   if [ "$DRY" -eq 1 ]; then echo "ssh -t $machine \"$remote\""; exit 0; fi
+  put_back unix
   echo "-> ssh $machine: cd $cwd, then claude --resume ${id:0:8}..." >&2
   exec ssh -t "$machine" "$remote"
 fi

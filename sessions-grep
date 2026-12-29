@@ -52,7 +52,9 @@ def find_record(prefix):
 def messages(r):
     """Yield (label, text) for each user/assistant message, in order."""
     path = r["transcript"]
-    if r.get("machine") == "WEB":
+    if r.get("status") != "audit" and not os.path.exists(path):  # transcript deleted: use the text copy
+        path = os.path.join(OUT, "text", r["id"] + ".txt")
+    if path.endswith(".txt"):
         role, buf = "?", []
         with open(path, errors="ignore") as fh:
             for line in fh:
@@ -92,7 +94,7 @@ def main():
         sys.exit("bad regex: %s" % e)
     title = r.get("custom_title") or r.get("ai_title") or "(untitled)"
     print("%s [%s] %s  %s" % (r["id"][:8], r["machine"], (r.get("last_ts") or "")[:10], title))
-    if not os.path.exists(r["transcript"]):
+    if r.get("status") == "audit" or not any(os.path.exists(p) for p in (r["transcript"], os.path.join(OUT, "text", r["id"] + ".txt"))):
         sys.exit("transcript file is missing: %s" % r["transcript"])
     n = total = 0
     for label, text in messages(r):

@@ -18,18 +18,19 @@ OUT = os.environ.get("CLAUDE_SESSIONS_DIR", os.path.expanduser("~/claude-session
 
 
 def web_export_time():
-    """The claude.ai export's own created_at, from the newest manifest; falls
-    back to the newest zip's mtime if no manifest is found."""
+    """When the newest claude.ai export was made: the manifest's created_at or the
+    newest zip's mtime, whichever is later (not every export has a manifest)."""
+    stamps = []
     manifests = sorted(glob.glob(os.path.join(OUT, "machines", "WEB", "manifest-*.json")))
     if manifests:
         m = load(manifests[-1])
         if m and m.get("created_at"):
-            return m["created_at"]
+            stamps.append(m["created_at"])
     zips = glob.glob(os.path.join(OUT, "machines", "WEB", "*-000*.zip"))
     if zips:
         t = max(os.path.getmtime(z) for z in zips)
-        return datetime.fromtimestamp(t, timezone.utc).isoformat(timespec="seconds")
-    return None
+        stamps.append(datetime.fromtimestamp(t, timezone.utc).isoformat(timespec="seconds"))
+    return max(stamps, key=lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))) if stamps else None
 
 
 def age_str(ts):
@@ -56,7 +57,7 @@ def load(path):
 def main():
     idxdir = os.path.join(OUT, "index")
     machines = sorted({os.path.basename(f).split(".")[0] for f in
-                       glob.glob(os.path.join(idxdir, "*.jsonl"))} - {"WEB"})
+                       glob.glob(os.path.join(idxdir, "*.jsonl"))} - {"WEB", "HISTORY"})
     rows = []
     for m in machines:
         summ = load(os.path.join(idxdir, m + ".summary.json")) or {}
