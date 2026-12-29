@@ -13,6 +13,8 @@ command line.
 - **Type** (can reopen, history only, web chats) and **machine** are tick rows. The coloured numbers on a machine count its sessions of each ticked type, and the type
   counts follow the ticked machines. The machine buttons show what ran on a machine *or is about it*
   (named in the title, summary, keywords or activities, or in at least three prompts); the menu at the end of the row switches to "ran on it" only.
+- **From / to** take a year, a month or a day: `2016`, `4/2015`, `4/21/2015` (month first), `2015-04-21`, `April 2015`.
+- The top stays in view while the list scrolls; in a small window only the button row does. Reopening more than 5 at once asks first.
 - Cards say on how many days a session was used: a resumed session stays one session, however often it is picked up again.
 - **Two views**: sessions as cards, or one dated list of every activity.
 - **Reopen**: in a browser on FleetDev, "Reopen in Terminal" opens a window per ticked session. Anywhere else, "Copy cmd" gives
