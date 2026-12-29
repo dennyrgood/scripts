@@ -18,6 +18,7 @@ No code changes needed to add/remove machines or services — edit this file onl
 # Updated: 2026-08-13 UTC — moved surface3-gc into REMOTE_LINK_HOSTS (stationary Plex
 #   server at a remote site, not a sleeping laptop) and added remotews to the same set
 #   for the same reason.
+# Updated: 2026-12-29 UTC — FleetDev: add its web apps (5045, 5047, 5048, 5035, 5030).
 
 import os
 from pathlib import Path
@@ -559,6 +560,45 @@ FLEET = [
                 "port": 3493,
                 "priority": "S",
                 "check_type": "tcp",
+                "public_url": None,
+            },
+            # FleetDev's web apps, added 2026-12-29. "flask" here just means "GET / answers".
+            # FleetDev/fleetdev-health-monitor.sh watches them from the inside; these checks
+            # come from other machines. Left out on purpose: comfy-fleet-http (5050, known to
+            # hang, that script restarts it) and money-web (5040, listens on localhost only).
+            {
+                "name": "Photo Search",
+                "port": 5045,
+                "priority": "S",
+                "check_type": "flask",
+                "public_url": None,
+            },
+            {
+                "name": "Image Maint",
+                "port": 5047,
+                "priority": "S",
+                "check_type": "flask",
+                "public_url": None,
+            },
+            {
+                "name": "Session Inventory",
+                "port": 5048,
+                "priority": "S",
+                "check_type": "flask",
+                "public_url": None,
+            },
+            {
+                "name": "TMDB Explorer",
+                "port": 5035,
+                "priority": "S",
+                "check_type": "flask",
+                "public_url": None,
+            },
+            {
+                "name": "Travel",
+                "port": 5030,
+                "priority": "S",
+                "check_type": "flask",
                 "public_url": None,
             },
             {
