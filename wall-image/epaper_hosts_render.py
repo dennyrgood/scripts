@@ -72,14 +72,19 @@ def short_lan(text):
 
 def config():
     """Columns: A SSH host, B alias, C Tailscale IP, D local IP. GL-* and the
-    access point go in the footer. Column G (Notes) is never shown."""
-    hosts, extras, ts_only, sheet_ips = [], [], [], set()
+    access point go in the footer. Column G (Notes) is never shown, except that a
+    note starting with "Ignore" (then a comma or the end, e.g. "Ignore, a tablet")
+    keeps the row off the panel; it still counts as listed in the spreadsheet."""
+    hosts, extras, ts_only, sheet_ips, ignored = [], [], [], set(), set()
     for c in list(sheet_rows())[1:]:
         if not c.get("A"):
             continue
         name = c["A"].split()[0]
         lan = c.get("D", "")
         sheet_ips.add(c.get("C", ""))  # any row with this IP counts as listed
+        if re.match(r"ignore\b", c.get("G", ""), re.I):
+            ignored.add(name)
+            continue
         if name.startswith("GL-") or c["A"].startswith("TP Link"):
             label = name if name.startswith("GL-") else "AP"
             if c.get("C"):  # Tailscale address: its own line, in full
@@ -103,7 +108,7 @@ def config():
         hosts.append(h)
     footer = "   ".join(extras) + ("   (192.168.178.x)" if extras else "")
     return {"hosts": hosts, "footer": footer, "ts_only": "   ".join(ts_only),
-            "sheet_ips": sheet_ips}
+            "sheet_ips": sheet_ips, "ignored": ignored}
 
 
 def load(path, default=None):
@@ -196,7 +201,7 @@ def main():
                     cells = cells[:2] + [(f"{age / 24:.0f}d old", True)]
         rows.append((h["alias"], h["label"], (tsip, ts_bad), (lan, lan_bad), cells))
     write(seen_path, json.dumps(lan_seen).encode())
-    known = {h["name"] for h in cfg["hosts"]} | HIDE | IGNORE_NEW
+    known = {h["name"] for h in cfg["hosts"]} | HIDE | IGNORE_NEW | cfg["ignored"]
     new = sorted(n for n in set(peers) - known
                  if (peers[n].get("TailscaleIPs") or [""])[0] not in cfg["sheet_ips"])
 
