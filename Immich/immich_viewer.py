@@ -250,20 +250,20 @@ def suggest(text, names):
     """Complete the word being typed at the END of `text`: returns (typed_tail, name) or None.
 
     The first name in priority order that starts with what was typed wins, so "S" gives Steph
-    and "Sa" gives Sarah. Two-word names match on the last two words ("Billy Ke" -> Billy Keefer).
+    and "Sa" gives Sarah. Longer names match on the last two or three words ("Billy Ke" -> Billy Keefer).
     Names already in the draft are not offered again.
     """
     if not text or text[-1].isspace():
         return None
-    for k in (2, 1):
+    for k in (3, 2, 1):
         m = re.search(r"\S+(?:\s+\S+){%d}$" % (k - 1), text)
         if not m:
             continue
         tail = m.group(0)
         frag = " ".join(tail.split()).lower()
         before = text[: len(text) - len(tail)]
-        if k == 2 and any(n.lower() == frag for n in names):
-            return None          # a complete two-word name was typed: do not fall back to its last word alone
+        if any(n.lower() == frag for n in names):
+            return None          # a complete name was typed: keep it ("Deb" must not become "Deb Bowers")
         for n in names:
             if n.lower().startswith(frag) and n.lower() != frag and not has_word(before, n):
                 return tail, n
@@ -310,7 +310,10 @@ def selftest(args):
              ("Dennis ", None), ("Eli", None), ("Steph S", "Sarah Joy"),
              ("Ti", "Tim McCausland"), ("Tim R", None), ("Jer", "Jerry Lee"), ("Ben B", "Ben Breech"),
              ("Wi", "William (Bill) Ray Mathes"), ("Betty J", "Betty Jean Manning Mathes"), ("Aunt Jane", "Aunt Janet"),
-            ("Mar", "Martha Jacobs"), ("Ri", "Richard Jacobs"), ("Em", "Emily Jacobs"), ("Chr", "Chris Mathes"), ("Stephe", "Stephen")]
+            ("Mar", "Martha Jacobs"), ("Ri", "Richard Jacobs"), ("Em", "Emily Jacobs"), ("Chr", "Chris Mathes"), ("Stephe", "Stephen"),
+             ("Deb", None), ("Deb B", "Deb Bowers"), ("Jeff", None), ("Laura Jeff J", "Jeff Jacobs"), ("Stephen", None),
+             ("Stephen N", "Stephen Nori"), ("Steph", None), ("William (Bill) B", "William (Bill) Burns"),
+             ("Aunt Jani", "Aunt Janis Heath"), ("Gen", "Gene George Bowers"), ("Dennis Robbie", None)]
     bad = 0
     for text, want in cases:
         s = suggest(text, names)

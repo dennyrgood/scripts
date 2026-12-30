@@ -83,7 +83,8 @@ SHORT_RULES = [
     (r"\bJanice\s+Janis\b", "Janice"),                  # Janis = the same Janice, mis-spelled
     (r"(?i)\bsarah\b(?!\s+joy\b)", "Sarah Joy"),
     (r"(?<!Aunt )\b[Jj]anet\b(?!\s+McCleaf)", "Aunt Janet"),
-    (r"(?<!Aunt )\bJanice(?:\s+Heath)?\b", "Aunt Janice Heath"),   # same person; rename her in Immich first
+    # her real name is Janis Heath (user 2026-12-30; Immich person renamed to match)
+    (r"\b(?:Aunt\s+)?Janice(?:\s+Heath)?\b|(?<!Aunt )\bJanis\s+Heath\b", "Aunt Janis Heath"),
     (r"\bHelen\b(?!\s+Bowers)", "Helen Bowers"),
     # Richard / Martha / Chris -> the full Immich names (user renamed them 2026-12-19).
     # Martha Swartz is a different, one-off Martha; "Chris Mathes" etc. already full.
@@ -100,7 +101,7 @@ def rewrite(text, date=""):
     for pat, rep in RULES:
         text = re.sub(pat, rep, text)
     for pat, rep in SHORT_RULES:
-        if "Janice" in rep and HOLD_JANICE:
+        if "Jani" in rep and HOLD_JANICE:
             continue
         text = re.sub(pat, rep, text)
     text = re.sub(r"(Sarah Joy)(?:\s+Sarah Joy)+", r"\1", text)
