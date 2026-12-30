@@ -43,6 +43,7 @@ Geographic separation is the third gain, and the reason for the Syncthing leg.
 | `images/profile` | 124 KiB | **yes** |
 | `images/library` | 8 KiB | **yes** |
 | `postgres-dumps-latest/` | 4.2 GiB | **yes** — `pg_dumpall` of the whole cluster |
+| `/home/dhm/MoneyData/backups` | 236 MiB | **yes** — MyMoney's book backups, in snapshots of their own (tag `money`) |
 | `images/thumbs` | 20 GiB | no — Immich regenerates |
 | `images/encoded-video` | 1.9 GiB | no — Immich regenerates |
 | `images/backups` | 8.4 GiB | no — Immich's own DB dump, redundant with the above |
@@ -530,6 +531,13 @@ sudo restic-wbu dump latest <path> > out                   # stream one file
 sudo restic-wbu mount /mnt/restic-browse                   # FUSE, read-only
 ```
 
+`latest` is the Immich snapshot: the nightly run makes the money one first. For MyMoney's books, add the tag:
+
+```
+sudo restic-wbu snapshots --tag money
+sudo restic-wbu restore latest --tag money --target /tmp/money
+```
+
 At the s3g end, `restic -r D:\Immich …` with the passphrase. FUSE mount is
 Linux/macOS only.
 
@@ -670,6 +678,11 @@ MacBook Air duplicates what s3g already holds.
 ---
 
 ## Edit log
+
+**2026-12-30 14:29 UTC — MyMoney's books added.** FleetDev's `money copy-off` sends the book backups (not the bank
+secrets) to wbu's `~/MoneyData/backups` at 03:00; the 04:00 run snapshots them under the tag `money`, before the
+Immich backup so that `latest` stays Immich. A problem there is a warning in the closing report line and never stops
+the Immich backup.
 
 **2026-08-25 UTC — Created.** Off-site approach settled: restic on wbu + Syncthing
 to s3g D: (→ sgc Jan 2027). Supersedes Next-Level Plan Workstream A1. Google Drive

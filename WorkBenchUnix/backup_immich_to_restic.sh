@@ -53,6 +53,11 @@ for d in /home/dhm/trips /home/dhm/trips-orig; do
     if [ -d "$d" ]; then SRC_TRIPS+=("$d"); else echo "WARNING: $d missing, not backed up"; fi
 done
 
+# MyMoney's book backups (added 2026-12-30 14:29 UTC): FleetDev's `money copy-off` puts them here at 03:00. They get a
+# snapshot of their own (tag "money"), so the Immich snapshots and their history are untouched.
+SRC_MONEY="/home/dhm/MoneyData/backups"
+MONEY_STALE_MIN=2160         # warn when the newest book backup is older than this (36 h)
+
 BACKUP_DERIVED="no"          # yes = also back up thumbs/, encoded-video/, backups/
 
 KEEP_DAILY=14
@@ -136,6 +141,36 @@ if [ "$BACKUP_DERIVED" != "yes" ]; then
 else
     log "BACKUP_DERIVED=yes — including thumbs/, encoded-video/, backups/"
 fi
+
+# ------------------------------------------------------------------ money ---
+# Runs BEFORE the Immich backup on purpose: `restore latest` (REBUILD_WBU.md step 5c) and `ls latest` must keep
+# meaning the Immich snapshot. Nothing here may stop the Immich backup, so every problem is a warning, and
+# MONEY_STATUS carries it into the closing report line that the nightly email shows.
+MONEY_STATUS="not backed up"
+backup_money() {
+    log "--- restic backup: MyMoney books ---"
+    if [ -z "$(find "$SRC_MONEY/daily" -maxdepth 1 -name '*.db' -print -quit 2>/dev/null)" ]; then
+        MONEY_STATUS="WARNING no book backups in $SRC_MONEY"
+        log "$MONEY_STATUS"
+        return 0
+    fi
+    nice -n 10 ionice -c2 -n7 \
+        restic -r "$REPO" backup --tag money --host workbenchunix "$SRC_MONEY" 2>&1 | tee -a "$LOG"
+    if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+        MONEY_STATUS="WARNING backup failed"
+        log "money: $MONEY_STATUS (the Immich backup goes on)"
+        return 0
+    fi
+    MONEY_STATUS="ok"
+    restic -r "$REPO" forget --tag money \
+        --keep-daily "$KEEP_DAILY" --keep-weekly "$KEEP_WEEKLY" --keep-monthly "$KEEP_MONTHLY" 2>&1 | tee -a "$LOG"
+    [ "${PIPESTATUS[0]}" -eq 0 ] || MONEY_STATUS="WARNING backed up, but forget failed"
+    if [ -z "$(find "$SRC_MONEY/daily" -maxdepth 1 -name '*.db' -mmin "-$MONEY_STALE_MIN" -print -quit 2>/dev/null)" ]; then
+        MONEY_STATUS="WARNING newest book backup is over $((MONEY_STALE_MIN / 60))h old"
+    fi
+    log "money: $MONEY_STATUS"
+}
+backup_money
 
 # ----------------------------------------------------------------- backup ---
 # nice/ionice so an 85G walk never starves the live Immich containers.
@@ -349,6 +384,6 @@ fi
 SNAP_COUNT=$(restic -r "$REPO" snapshots --tag immich --json 2>/dev/null | grep -o '"time"' | wc -l)
 REPO_SIZE=$(du -sh "$REPO" 2>/dev/null | awk '{print $1}')
 
-log "snapshots retained: $SNAP_COUNT   repo size on disk: $REPO_SIZE   off-site: $OFFSITE_STATUS"
+log "snapshots retained: $SNAP_COUNT   repo size on disk: $REPO_SIZE   money: $MONEY_STATUS   off-site: $OFFSITE_STATUS"
 log "$SUCCESS_MARKER"
 exit 0
