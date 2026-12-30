@@ -24,6 +24,8 @@ Built 2026-12-28. It replaced `album_survey/album_builder.py` (5046), retired th
    Ticks stay across searches; the bar says how many are not on the page.
    "Album panel" keeps the album list open at the side: a click on an album files the ticked photos there.
 3. **Changes**: add to or take out of an album, new album, set date (clock time and time zone stay), description, trash.
+   To change one description, click it on its card: Enter saves, Escape cancels, Tab takes the suggested name; ticks stay.
+   The x on a card hides it from the page and unticks it; the photo is not touched. A list remembers what is hidden (in this browser).
    Each is read back from Immich. "Changes and undo" can put any of them back; photos changed again since are left alone.
    Trash is Immich's own trash (30 days). Nothing here can delete for good.
 4. **More like these**: tick up to 25 good examples; the filters in the form still apply.
@@ -35,6 +37,7 @@ Built 2026-12-28. It replaced `album_survey/album_builder.py` (5046), retired th
     ssh dennishmathes@fleetdev repos/scripts/Immich/image_maint/maint_list.py - < list.json
 
 `maint_list.py --help` shows the format: title, note, album to suggest, groups, a note per photo, pre-ticked or not.
+A note may have several lines; "Label: text" becomes a labelled row on the card (a label with "faces" in it gets the face colour).
 Lists saved from the page are `~/.local/share/immich-maint/lists/<name>.json`.
 
 ## Limits
