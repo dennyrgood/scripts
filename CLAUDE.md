@@ -63,6 +63,16 @@ History:
 - `MyEverything/` — has its own `build/`/`dist/` output (via `Setup_py2app.py` at repo root, a py2app packaging script), i.e. a packaged Mac app, not a script.
 - `tmdb_explorer/` — a single-file Flask app (`tmdb_explorer.py` + inline-JS SPA `tmdb_explorer.html`) that proxies TMDB; runs under launchd (`com.dennis.tmdb-explorer`, port 5035) independently on `fd` and `mmm`. It was decommissioned on `mb` on 2026-12-25, along with mb's search-*/travel-http/comfy-fleet-http agents; the plists are parked in `~/Library/LaunchAgents-disabled/`. It's covered by the missing/down checks in `fleetdev-health-monitor.sh` and `mathes-mac-mini-health-monitor.sh`. Alongside it, `enrich_xlsx.py` is a standalone CLI (`enrich_xlsx INPUT.xlsx [OUTPUT.xlsx]`) that enriches an .xlsx of movie/TV titles with TMDB columns. It matches each row by the themoviedb.org/imdb.com link already in the sheet (no fuzzy matching), and edits the .xlsx surgically at the XML/zip level — NOT via openpyxl, so external-workbook VLOOKUPs, hyperlinks, and named views survive. The TMDB fields written and the formula columns blanked are the `COLUMNS`/`CLEAR_COLS` constants near the top; reads the key from `~/.config/search_shows/keys.json`, fetches live (no cache).
 
+## Immich library: where the pictures came from
+
+Check which source a photo came from before trusting its date, caption or camera data.
+
+- **Foundation: Google Takeout, imported June 2026.** This was the Google Photos library: earlier iPhone photos, older digital camera photos, and scans of paper prints. The import mixed up some scans with the same filename (`imgNNN.jpg`), giving them another photo's date and caption. Many were repaired in December 2026, but a scan's caption may still not match its picture.
+- **Scans of paper prints (inside the Takeout).** The date was set at scan time to approximate when the photo was taken, and some metadata was edited later. Treat scan dates as estimates: often only the year or month is meaningful, and the time of day is not. Judge by the picture, related photos and the album, not by EXIF alone. A date corrected by hand in Immich beats the date in the file.
+- **iPhone: most recent photos.** This is the only source that uploads automatically. Dates and GPS are generally reliable.
+- **Insta360 X5: some recent photos and videos, 2025 onward.** Exported through Insta360 Studio as 360s or flat pictures, then imported by hand, so a recent trip may be missing its X5 shots. The camera clock was often on the wrong time zone, and flat PNG exports may have a date only in the filename. Compare with iPhone photos of the same event before trusting the time.
+- **AI-created or AI-altered pictures.** These are marked by album: `Restored w AI` (a real photo, repaired) and `Created w AI` (drawings and invented scenes). Newer ones also carry that label in the filename and description. Do not use them as evidence of what happened or when, and never treat one as a duplicate of its original: keep both. When adding one, put it in the right album.
+
 ## Git sync scripts (`sync-this` / `sync-all`, + PowerShell twins)
 
 Top-level scripts that commit + `pull --rebase` + push, in two parallel sets:
