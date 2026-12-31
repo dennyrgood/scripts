@@ -197,9 +197,17 @@
     const m = d.match(/(\d+)\s+sec\s+old/);
     return m ? parseInt(m[1]) : null;
   }
+  // Which watchdog component a log line is about, so a success only
+  // resolves earlier failures of the same kind (a writer success must not
+  // hide a server failure).
+  function watchdogKind(l) {
+    return /writer|heartbeat/i.test(l) ? 'writer' : /server/i.test(l) ? 'server' : 'other';
+  }
+  function isWatchdogResolve(l) { return !/fail/i.test(l) && /succeeded|recovered|healthy again/i.test(l); }
+
   function parseWatchdogLog(text) {
     const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
-    let lastTs = null, issues = 0;
+    let lastTs = null, kinds = {};
     for (const l of text.split('\n')) {
       const m = l.match(/^(\S+)\s/);
       if (!m) continue;
@@ -207,11 +215,14 @@
       if (isNaN(ts)) continue;
       if (lastTs === null || ts > lastTs) lastTs = ts;
       if (ts >= oneDayAgo && !l.includes('watchdog alive, checking')) {
-        // recovery line resolves earlier failures; only later ones count
-        if (/healthy again|recovered/i.test(l)) issues = 0;
-        else if (/fail/i.test(l)) issues++;
+        // a success/recovery line resolves earlier failures of the same kind
+        if (isWatchdogResolve(l)) {
+          if (/healthy again|recovered/i.test(l)) kinds = {};
+          else kinds[watchdogKind(l)] = 0;
+        } else if (/fail/i.test(l)) kinds[watchdogKind(l)] = (kinds[watchdogKind(l)] || 0) + 1;
       }
     }
+    const issues = Object.values(kinds).reduce((a, b) => a + b, 0);
     return { lastTs, issues };
   }
 
