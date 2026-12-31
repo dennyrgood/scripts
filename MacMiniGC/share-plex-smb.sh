@@ -1,8 +1,17 @@
 #!/bin/bash
-# Share the Plex folder on mgc over SMB (guest, read-write), like mmm's PlexServer.
-# Usage: share-plex-smb.sh [folder]   (default /Volumes/GC_Media/PlexServer)
+# Share the Plex media folders on mgc over SMB (guest, read-write), one share per folder.
+# Usage: share-plex-smb.sh [folder ...]   (default: Series and Videos on GC_Media)
 set -e
-DIR="${1:-/Volumes/GC_Media/PlexServer}"
-[ -d "$DIR" ] || { echo "No such folder: $DIR"; ls /Volumes; exit 1; }
-sudo sharing -a "$DIR" -S PlexServer -s 001 -g 001
-sharing -l | grep -B1 -A8 "PlexServer"
+if [ $# -eq 0 ]; then
+  set -- /Volumes/GC_Media/Series /Volumes/GC_Media/Videos
+fi
+for DIR in "$@"; do
+  [ -d "$DIR" ] || { echo "No such folder: $DIR"; exit 1; }
+  NAME="$(basename "$DIR")"
+  if sharing -l | grep -qx "path:		$DIR"; then
+    echo "Already shared: $DIR"
+  else
+    sudo sharing -a "$DIR" -S "$NAME" -s 001 -g 001
+  fi
+done
+sharing -l | grep -E "^(name|path)"
