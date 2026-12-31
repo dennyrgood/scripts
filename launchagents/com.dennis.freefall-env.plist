@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.dennis.freefall-env</string>
+
+    <!-- At login, set FREEFALL_ALLOW_CLEARTEXT_BASE_URL=1 in the GUI session so Freefall's brain accepts
+         http://imagebeast:11434/v1 (set in ~/.config/freefall/config.toml). Without it the brain refuses any
+         cleartext URL to another host. Traffic goes over Tailscale (WireGuard), so it is encrypted anyway.
+         launchctl setenv is lost at reboot, hence this agent. Freefall must start after it (quit/reopen if not).
+         mb only. Added 2026-12-31. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/launchctl</string>
+        <string>setenv</string>
+        <string>FREEFALL_ALLOW_CLEARTEXT_BASE_URL</string>
+        <string>1</string>
+    </array>
+
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <false/>
+
+    <key>StandardOutPath</key>
+    <string>/Users/dennishmathes/Library/Logs/freefall_env.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/dennishmathes/Library/Logs/freefall_env.log</string>
+</dict>
+</plist>

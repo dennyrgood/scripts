@@ -60,7 +60,7 @@ ALL_AGENTS="$(cd "$HERE" && ls com.dennis.*.plist | sed 's/\.plist$//' | tr '\n'
 # a rebuilt mb wouldn't have got them back from this script.
 # 2026-12-25: search-adv-web, search-shows-web, travel-http, comfy-fleet-http and tmdb-explorer decommissioned on mb
 # (FleetDev serves travel/comfy/tmdb); search-* dropped from FleetDev too. mb2 no longer runs travel-http either.
-MB_AGENTS="$FLEET_ONLY $MONEY_AGENTS com.dennis.money-copy-off com.dennis.mb-health-monitor com.dennis.mb-nightly-summary com.dennis.fleet-digest"
+MB_AGENTS="$FLEET_ONLY $MONEY_AGENTS com.dennis.money-copy-off com.dennis.mb-health-monitor com.dennis.mb-nightly-summary com.dennis.fleet-digest com.dennis.freefall-env"
 # FleetDev (2026-10-20 19:24 UTC): money only at first. money-take-copies: FleetDev is money's read-only standby until cutover (money PLAN M9 item 4);
 # it refuses once FleetDev is the primary, so it comes out at cutover. money-copy-to-nas: FleetDev's copy to FleetNAS.
 # notes-to-self (2026-10-24): FleetDev only -- it reads this Mac's Messages chat.db (see the README row for the FDA grant).
