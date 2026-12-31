@@ -18,6 +18,8 @@ mkdir -p "$DEST/LaunchAgents" && cp ~/Library/LaunchAgents/com.dennis.*.plist "$
 command -v brew >/dev/null 2>&1 && brew leaves > "$DEST/brew-leaves.txt" || true
 sw_vers                                        > "$DEST/sw_vers.txt"
 [ -f ~/.hammerspoon/init.lua ] && cp ~/.hammerspoon/init.lua "$DEST/init.lua" || true
+# Freefall: points its brain at imagebeast's Ollama (restore to ~/.config/freefall/config.toml; holds no keys). Added 2026-12-31.
+[ -f ~/.config/freefall/config.toml ] && cp ~/.config/freefall/config.toml "$DEST/freefall-config.toml" || true
 
 # 2026-12-25: casks, taps, tailscale serve and SSH authorized_keys.
 if command -v brew >/dev/null 2>&1; then
