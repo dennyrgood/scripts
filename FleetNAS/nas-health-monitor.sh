@@ -1,5 +1,10 @@
 #!/bin/bash
 # ~/repos/scripts/FleetNAS/nas-health-monitor.sh
+# 2027-01-01: UPS UNREADABLE now repeats once a day instead of every 30 min, and
+#             its instructions give the fix that worked on 2026-10-03 and
+#             2027-01-01: replug the UPS USB cable, then restart
+#             nut-driver@ups0. (They used to say restart nut-server, which is
+#             not the part that hangs.)
 # 2026-08-07: FIXED: smartctl was called as a bare command. root's cron PATH is
 #             /usr/bin:/bin but smartctl lives in /sbin, so it was never found;
 #             stderr went to /dev/null and every reading defaulted to 0 via :-,
@@ -41,6 +46,7 @@ LOG_FILE="${NAS_LOG_FILE:-/var/log/nas-health-monitor.log}"
 STATE_FILE="${NAS_STATE_FILE:-/tmp/nas-monitor-state.tmp}"
 NOW=$(date +%s)
 ALERT_INTERVAL=$((30 * 60))
+UPS_UNREADABLE_INTERVAL=$((24 * 60 * 60))   # one mail at the start, then a daily reminder
 
 DRIVES=(sda sdb sdc)
 # Absolute paths: root's cron PATH is /usr/bin:/bin, and both of these live in
@@ -92,11 +98,12 @@ check_condition() {
 
 check_condition_streak() {
     local triggered=$1 last_alert=$2 was_active=$3 streak=$4 threshold=$5
+    local interval=${6:-$ALERT_INTERVAL}   # optional: slower repeat for this condition
     if [ "$triggered" -eq 1 ]; then
         streak=$(( streak + 1 ))
         if [ "$streak" -ge "$threshold" ]; then
             if [ "$was_active" -eq 0 ] || \
-               [ $(( NOW - last_alert )) -ge $ALERT_INTERVAL ]; then
+               [ $(( NOW - last_alert )) -ge $interval ]; then
                 echo "alert $streak"
             else
                 echo "suppress $streak"
@@ -369,18 +376,19 @@ case "$(check_condition $DISK_TRIGGERED $DISK_LAST_ALERT $DISK_ACTIVE)" in
 esac
 
 # UPS unreadable (streak-based)
-read verdict new_streak <<< "$(check_condition_streak $UPS_UNREADABLE_TRIGGERED $UPS_UNREADABLE_LAST_ALERT $UPS_UNREADABLE_ACTIVE $UPS_UNREADABLE_STREAK $UPS_FAIL_THRESHOLD)"
+read verdict new_streak <<< "$(check_condition_streak $UPS_UNREADABLE_TRIGGERED $UPS_UNREADABLE_LAST_ALERT $UPS_UNREADABLE_ACTIVE $UPS_UNREADABLE_STREAK $UPS_FAIL_THRESHOLD $UPS_UNREADABLE_INTERVAL)"
 UPS_UNREADABLE_STREAK=$new_streak
 case "$verdict" in
     alert)
         UPS_UNREADABLE_LAST_ALERT=$NOW; UPS_UNREADABLE_ACTIVE=1
         ALERT_BODY+="=== UPS UNREADABLE ===\n"
         ALERT_BODY+="upsc ${UPS_NAME}@${UPS_HOST} returned nothing for ${new_streak} consecutive checks (~$((new_streak * 5)) min).\n"
-        ALERT_BODY+="Check:\n"
-        ALERT_BODY+="  1. upsc ${UPS_NAME}@${UPS_HOST}          -- manual read\n"
-        ALERT_BODY+="  2. systemctl status nut-server           -- may say active with dead driver\n"
-        ALERT_BODY+="  3. journalctl -u nut-server -n 50\n"
-        ALERT_BODY+="  4. sudo systemctl restart nut-server\n\n"
+        ALERT_BODY+="FleetNAS and mathes-mac-mini get NO shutdown signal while this is broken.\n"
+        ALERT_BODY+="Fix:\n"
+        ALERT_BODY+="  1. Unplug the UPS USB data cable from FleetNAS, wait 10 s, plug it back in\n"
+        ALERT_BODY+="  2. sudo systemctl restart nut-driver@${UPS_NAME}\n"
+        ALERT_BODY+="  3. upsc ${UPS_NAME} ups.status          -- OL means fixed\n"
+        ALERT_BODY+="Next reminder in 24 hours if still broken; all-clear when it is fixed.\n\n"
         ;;
     clear)   UPS_UNREADABLE_ACTIVE=0; CLEAR_BODY+="  - UPS readable again (${UPS_STATUS}, ${UPS_CHARGE}%)\n" ;;
     suppress) UPS_UNREADABLE_ACTIVE=1 ;;
@@ -475,13 +483,24 @@ DISK USAGE ABOVE ${DISK_THRESHOLD}%:
   2. du -sh /volume1/*      -- find large directories
 
 UPS UNREADABLE:
-upsc cannot reach the NUT driver. The UPS provides no shutdown signal
-while this is broken.
+upsc got no status from the UPS. FleetNAS and mathes-mac-mini (which reads
+this UPS through FleetNAS) get no shutdown signal while this is broken.
 
-  1. upsc ${UPS_NAME}@${UPS_HOST}
-  2. systemctl status nut-server
-  3. journalctl -u nut-server -n 50
-  4. sudo systemctl restart nut-server
+Usual cause so far (2026-10-03, 2027-01-01): the driver loses the UPS on USB.
+upsc says 'Data stale' and the log says 'insufficient permissions on
+everything', but permissions are fine. Restarting the driver alone did not
+help either time; the cable has to be replugged first.
+
+What to do:
+  1. Unplug the UPS USB data cable from FleetNAS, wait 10 s, plug it back in
+  2. sudo systemctl restart nut-driver@${UPS_NAME}
+  3. upsc ${UPS_NAME} ups.status               -- OL means fixed
+If that does not fix it:
+  4. upsc ${UPS_NAME}                          -- read the error
+     'Connection refused' = nut-server is down:
+     sudo systemctl restart nut-server
+  5. sudo grep nutdrv_qx /var/log/syslog | tail   -- driver messages
+  6. Unplug the cable at the UPS end too, or try another cable
 ------------------------------------------------------------------------"
 
 # --- Save state ---

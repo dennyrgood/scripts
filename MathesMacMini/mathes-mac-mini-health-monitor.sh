@@ -17,6 +17,10 @@
 # 2026-08-08: added NUT/UPS checks (this box's own upsmon client) — see the dated
 # comment further down for what and why.
 #
+# 2027-01-01: UPS UNREADABLE repeats once a day, not every 30 min, and the mail says
+# whether the fault is on FleetNAS's side (replug the UPS USB cable there) or in
+# reaching FleetNAS. FleetNAS mails about its own side too; both on purpose.
+#
 # 2026-08-30: added TMDB Explorer (Flask app, launchd KeepAlive) and the fleet-status
 # pair, HEARTBEAT_WRITER + METRICS_SERVER — see their dated comments further down.
 
@@ -26,6 +30,7 @@ MSMTP="/opt/homebrew/bin/msmtp"
 STATE_FILE="/tmp/mathes-mac-mini-monitor-state.tmp"
 NOW=$(date +%s)
 ALERT_INTERVAL=$((30 * 60))
+UPS_UNREADABLE_INTERVAL=$((24 * 60 * 60))   # one mail at the start, then a daily reminder
 
 DISK_THRESHOLD=85
 DISK_VOLUMES=(/Volumes/MacMiniExt4g /Volumes/Expansion)
@@ -147,6 +152,15 @@ UPS_UNREADABLE_TRIGGERED=0
 if [ -n "$LAST_COMMS_LINE" ] && ! echo "$LAST_COMMS_LINE" | grep -q "established"; then
     UPS_UNREADABLE_TRIGGERED=1
 fi
+# 2027-01-01: whose fault is it? upsmon logs the reason for every failed poll.
+# "Data stale" and "Driver not connected" are answers FROM the NAS's upsd, so the NAS
+# and the network are up and only its UPS driver is stuck. Any other reason (connect
+# failed) means NAS off, network down or upsd down. Only changes the advice mailed.
+UPS_LAST_FAIL_LINE=$(tail -n +"$((LAST_START_LINE + 1))" "$UPSMON_LOG" 2>/dev/null | grep -F "UPS [${UPS_NAME}@${UPS_HOST}" | grep -F "failed" | tail -1)
+UPS_FAULT_ON_NAS=0
+case "$UPS_LAST_FAIL_LINE" in
+    *"Data stale"*|*"Driver not connected"*) UPS_FAULT_ON_NAS=1 ;;
+esac
 
 # RB = replace battery — the only UPS fault that warns in advance rather than after
 # the fact. No streak: it's a sticky fault, not a transient. LIMITATION: NUT has no
@@ -274,10 +288,11 @@ check_condition() {
 
 check_condition_streak() {
     local triggered=$1 last_alert=$2 was_active=$3 streak=$4 threshold=$5
+    local interval=${6:-$ALERT_INTERVAL}   # optional: slower repeat for this condition
     if [ "$triggered" -eq 1 ]; then
         streak=$(( streak + 1 ))
         if [ "$streak" -ge "$threshold" ]; then
-            if [ "$was_active" -eq 0 ] || [ $(( NOW - last_alert )) -ge $ALERT_INTERVAL ]; then
+            if [ "$was_active" -eq 0 ] || [ $(( NOW - last_alert )) -ge $interval ]; then
                 echo "alert $streak"
             else
                 echo "suppress $streak"
@@ -308,7 +323,7 @@ esac
 
 # UPS unreadable (streak-based: a daemon restart during install.sh/kickstart makes
 # the log blip briefly — same reasoning as WBU's identical threshold)
-read verdict new_streak <<< "$(check_condition_streak $UPS_UNREADABLE_TRIGGERED $UPS_UNREADABLE_LAST_ALERT $UPS_UNREADABLE_ACTIVE $UPS_UNREADABLE_STREAK $UPS_FAIL_THRESHOLD)"
+read verdict new_streak <<< "$(check_condition_streak $UPS_UNREADABLE_TRIGGERED $UPS_UNREADABLE_LAST_ALERT $UPS_UNREADABLE_ACTIVE $UPS_UNREADABLE_STREAK $UPS_FAIL_THRESHOLD $UPS_UNREADABLE_INTERVAL)"
 UPS_UNREADABLE_STREAK=$new_streak
 case "$verdict" in
     alert)
@@ -318,10 +333,19 @@ case "$verdict" in
         ALERT_BODY+=" 'established', for ${new_streak} consecutive checks (~$((new_streak * 5)) min):\n"
         ALERT_BODY+="  ${LAST_COMMS_LINE:-(no comms line ever logged, but daemon reports trouble)}\n"
         ALERT_BODY+="This Mac Mini has NO shutdown signal while this is broken.\n\n"
-        ALERT_BODY+="Check, in order:\n"
-        ALERT_BODY+="  1. Is the Mac Mini's network (Wi-Fi/Ethernet) actually up?\n"
-        ALERT_BODY+="  2. Is the NAS (192.168.178.123) reachable at all — ping it.\n"
-        ALERT_BODY+="  3. ssh dhm@192.168.178.123 and check upsd is running there.\n\n"
+        ALERT_BODY+="Last failure logged: ${UPS_LAST_FAIL_LINE:-(none)}\n"
+        if [ "$UPS_FAULT_ON_NAS" -eq 1 ]; then
+            ALERT_BODY+="The fault is on FleetNAS: it answers, but has lost the UPS. Fix it there:\n"
+            ALERT_BODY+="  1. Unplug the UPS USB data cable from FleetNAS, wait 10 s, plug it back in\n"
+            ALERT_BODY+="  2. On FleetNAS: sudo systemctl restart nut-driver@${UPS_NAME}\n"
+            ALERT_BODY+="  3. On FleetNAS: upsc ${UPS_NAME} ups.status     -- OL means fixed\n"
+        else
+            ALERT_BODY+="Check, in order:\n"
+            ALERT_BODY+="  1. Is the Mac Mini's network (Wi-Fi/Ethernet) actually up?\n"
+            ALERT_BODY+="  2. Is the NAS (192.168.178.123) reachable at all — ping it.\n"
+            ALERT_BODY+="  3. ssh dhm@192.168.178.123 and check nut-server is running there.\n"
+        fi
+        ALERT_BODY+="Next reminder in 24 hours if still broken; all-clear when it is fixed.\n\n"
         ;;
     clear)   UPS_UNREADABLE_ACTIVE=0; CLEAR_BODY+="  - UPS readable again (${LAST_COMMS_LINE})\n" ;;
     suppress) UPS_UNREADABLE_ACTIVE=1 ;;
@@ -484,7 +508,9 @@ What to do:
   1. tail -50 /Library/Logs/mmm_nut_upsmon.log — see the actual daemon's view
   2. Confirm this Mac Mini's own network is up.
   3. ping 192.168.178.123 — is the NAS reachable?
-  4. ssh dhm@192.168.178.123 and check upsd/the nutdrv_qx driver are alive.
+  4. ssh dhm@192.168.178.123 and check nut-server is running there.
+If the log says 'Data stale' or 'Driver not connected', the fault is on FleetNAS:
+replug the UPS USB cable there, then: sudo systemctl restart nut-driver@${UPS_NAME}
 
 UPS REPLACE BATTERY:
 ${UPSMON_LOG} logged a battery-needs-replacing notice for ${UPS_NAME} (UPS #1,
