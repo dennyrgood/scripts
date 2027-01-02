@@ -2,9 +2,12 @@
 # fleet-status - mark a fleet machine as offline on purpose, so the status pages
 # (ST tiles, tiles-ipad, the bar) show it dimmed instead of red. Created 2027-01-02.
 #
-# Usage: fleet-status                     list the marked machines
-#        fleet-status -offline HOST ...   mark (e.g. travelbeast)
+# Usage: fleet-status                     list the marked machines, and show this note
+#        fleet-status -offline HOST ...   mark as offline on purpose (dimmed, not red)
 #        fleet-status -online  HOST ...   remove the mark
+#        fleet-status -help               show this note only
+# HOST:  ssh alias (tb), hostname or Tailscale name (travelbeast), or the
+#        config.py display name in quotes ("Plex Server GC"). Several are allowed.
 #
 # HOST can be the hostname or Tailscale name (travelbeast), an ssh alias from
 # shell/zshrc.common (tb, mb, cwh...), the display_name from Status/config.py
@@ -21,13 +24,16 @@ set -uo pipefail
 CHECKERS=(amsterdamdesktop chatworkhorse)
 status_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/Status"
 
-usage() { sed -n '5,7s/^# //p' "${BASH_SOURCE[0]}" >&2; exit 2; }
+# Prints the "Usage:" to "HOST:" lines from the top of this file.
+show_params() { sed -n '/^# Usage:/,/^#$/s/^# //p' "${BASH_SOURCE[0]}"; }
+usage() { show_params >&2; exit 2; }
 
 action=list
 case "${1:-}" in
   "")                  ;;
   -offline|--offline)  action=offline; shift; [ $# -gt 0 ] || usage ;;
   -online|--online)    action=online;  shift; [ $# -gt 0 ] || usage ;;
+  -h|-help|--help)     show_params; exit 0 ;;
   *)                   usage ;;
 esac
 
@@ -98,4 +104,5 @@ for host in "${CHECKERS[@]}"; do
     rc=1
   fi
 done
+if [ "$action" = list ]; then echo; show_params; fi
 exit $rc
