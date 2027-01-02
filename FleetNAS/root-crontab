@@ -28,3 +28,7 @@
 */2 * * * * /home/dhm/repos/scripts/FleetNAS/run_heartbeat_nas.sh >> /home/dhm/fleet_monitor/heartbeat.log 2>&1
 */5 * * * * /home/dhm/repos/scripts/FleetNAS/ensure_metrics_server.sh
 @reboot sleep 30 && /home/dhm/repos/scripts/FleetNAS/ensure_metrics_server.sh
+
+# On-battery timer (2027-01-02): shuts the NAS down after 10 minutes so UPS #1 lasts
+# longer for the router, switch and Wi-Fi. See the header of nas-ups-timer.sh.
+* * * * * /home/dhm/repos/scripts/FleetNAS/nas-ups-timer.sh 2>&1 | logger -t nas-ups-timer
