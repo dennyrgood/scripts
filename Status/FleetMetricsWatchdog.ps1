@@ -231,4 +231,26 @@ if ($heartbeat) {
     }
 }
 
+# -- Close out earlier failures: everything is healthy if we got here ------
+# A restart can take effect just after the last check gave up (confirmed
+# 2027-01-02 on travelbeast: laptop slept mid-attempt, server came up seconds
+# after "SERVER RESTART FAILED"). Nothing later said it was fine, so tiles.html
+# kept flagging it for 24h. Log one success line per role whose latest result in
+# the log is a failure. Wording matters to parseWatchdogLog in tiles.html: it
+# needs "succeeded" plus the role name, must not contain "fail", and must not say
+# "healthy again"/"recovered", which would also clear other scripts' failures
+# ([Services], [Tailscale], ...) in this shared log. The server line must not
+# mention "heartbeat" or "writer" either, or it counts as a writer line.
+if ($heartbeat) {
+    try {
+        $recent = @(Get-Content -Path $logFile -Tail 200 -ErrorAction Stop)
+        foreach ($role in @("server", "writer")) {
+            $last = $recent | Where-Object { $_ -match "^\S+ $role .*(fail|succeeded)" } | Select-Object -Last 1
+            if ($last -and $last -match "fail") {
+                Log "$role check succeeded, working normally since an earlier problem"
+            }
+        }
+    } catch {}
+}
+
 exit 0
