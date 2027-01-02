@@ -84,6 +84,8 @@ PORTABLE_HOSTS = {
 # REMOTE_LINK_GRACE_SECONDS above if 5 min proves wrong either way.
 REMOTE_LINK_HOSTS = {
     "surface3-gc", "remotews",
+    # macminigc (added 2027-01-02): moving from Amsterdam to the Gran Canaria site.
+    "macminigc",
     # 9046unix (added 2026-11-08): archive server at a separate site (LAN 192.168.1.x,
     # not the home 192.168.178.x), Wi-Fi only -- same short-grace treatment.
     "9046unix",
@@ -101,7 +103,8 @@ REMOTE_LINK_HOSTS = {
 # (Added 2026-11-14.)
 DEFAULT_HOST_TZ = "Europe/Amsterdam"
 HOST_TIMEZONES = {
-    "surface3-gc": "Europe/London",     # GC site (MacMiniGC too, once it's in FLEET)
+    "surface3-gc": "Europe/London",     # GC site
+    "macminigc":   "Europe/London",     # GC site (moved from Amsterdam, January 2027)
     "remotews":    "America/New_York",  # Philly
     "9046unix":    "America/New_York",  # PA archive site
 }

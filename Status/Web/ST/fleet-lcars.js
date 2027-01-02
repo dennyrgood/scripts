@@ -14,7 +14,7 @@ const SITES = {
 const LAYOUT = {
   'fleetdev':                { name: 'FleetDev',       site: 'home',  room: 'bridge',   show: 'services' },
   'mathes-mac-mini':         { name: 'Plex AMS',       site: 'home',  room: 'holo1',    show: 'plex' },
-  'macminigc':               { name: 'Plex GC Mini',   site: 'home',  room: 'holo2',    show: 'plex' },  // to 'gc' once it is installed there
+  'macminigc':               { name: 'Plex GC Mini',   site: 'gc',    room: 'holo2',    show: 'plex' },
   'surface3-gc':             { name: 'Plex GC',        site: 'gc',    room: 'holo3',    show: 'plex' },
   'remotews':                { name: 'Plex Bekah',     site: 'bekah', room: 'holo4',    show: 'plex' },
   'workbenchunix':           { name: 'Workbench',      site: 'home',  room: 'lab1',     show: 'photos' },
