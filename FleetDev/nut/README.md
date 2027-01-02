@@ -30,6 +30,12 @@ is the test, so a PC that blocks ping counts as offline:
 
 A change to `upsmon.conf.template` needs `sudo ./setup-nut-server.sh install`.
 
+## Emails
+
+`fd-ups-mail.sh` sends "UPS ON BATTERY" after 2 minutes, "UPS power restored" if that
+one went out, and "GOING DOWN" when `fd-shutdown.sh` starts. Test it with
+`sudo ./fd-ups-mail.sh test`. Uptime Kuma on pi400 reports when FleetDev is back.
+
 ## Install on FleetDev
 
 ```bash

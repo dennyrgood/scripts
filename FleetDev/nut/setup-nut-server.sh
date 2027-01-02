@@ -93,6 +93,7 @@ install_all() {
     put "$HERE/upsd.conf"            "$ETC/upsd.conf"   root:nobody 640
     put "$HERE/upsd.users.template"  "$ETC/upsd.users"  root:nobody 640
     put "$HERE/upsmon.conf.template" "$ETC/upsmon.conf" root:wheel  600
+    put "$HERE/upssched.conf"        "$ETC/upssched.conf" root:wheel 644
 
     # Root driver writes its socket here; upsd (nobody) connects to it.
     mkdir -p "$STATE"

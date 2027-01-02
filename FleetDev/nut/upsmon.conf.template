@@ -17,8 +17,13 @@ POLLFREQALERT 5
 HOSTSYNC 15
 DEADTIME 15
 
-# No upssched timer: FleetDev is the NUT server, so it goes last, on LB
+# No shutdown timer: FleetDev is the NUT server, so it goes last, on LB
 # (30 percent). The Windows clients shut down earlier on their own minute timers.
+
+# Emails (upssched.conf, fd-ups-mail.sh).
+NOTIFYCMD /opt/homebrew/sbin/upssched
+NOTIFYFLAG ONBATT SYSLOG+EXEC
+NOTIFYFLAG ONLINE SYSLOG+EXEC
 
 # Short: fd-shutdown.sh does the waiting for the clients.
 FINALDELAY 5

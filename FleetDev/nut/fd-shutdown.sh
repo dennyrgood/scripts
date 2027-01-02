@@ -43,6 +43,13 @@ if [ "$MODE" = "--check" ]; then
     exit $rc
 fi
 
+# Sent in the background so it does not delay the wait below. It limits itself to 25s.
+MAIL_PID=""
+if [ "$MODE" = "--shutdown" ]; then
+    "$HERE/fd-ups-mail.sh" down &
+    MAIL_PID=$!
+fi
+
 if [ -z "$CLIENTS" ]; then
     log "no clients configured - nothing to wait for"
 else
@@ -79,5 +86,6 @@ if [ "$MODE" = "--dry-run" ]; then
     log "dry run - would now run: /sbin/shutdown -h now"
     exit 0
 fi
+[ -n "$MAIL_PID" ] && wait "$MAIL_PID"
 log "shutting down"
 exec /sbin/shutdown -h now
