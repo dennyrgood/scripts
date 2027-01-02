@@ -71,3 +71,7 @@ alias nas='ssh -o LogLevel=ERROR fleetnas'
 alias naslocal='ssh -o LogLevel=ERROR -i ~/.ssh/id_ed25519_ubuntu dhm@192.168.178.123'
 alias nasj='ssh -o LogLevel=ERROR -J workbenchunix fleetnas'
 alias fd='ssh fleetdev'
+# Laura's PCs: home network only (no Tailscale). HostName is given here, so no ~/.ssh/config entry is
+# needed to log in. Keep laura@NAME last: find-sessions reads the machine name from there.
+alias ljm-play='ssh -i ~/.ssh/id_ed25519_amsterdamdesktop -o HostName=192.168.178.121 laura@ljm-play'
+alias ljm-work='ssh -i ~/.ssh/id_ed25519_amsterdamdesktop -o HostName=192.168.178.40 laura@ljm-work'

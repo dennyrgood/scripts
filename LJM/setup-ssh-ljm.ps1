@@ -1,8 +1,8 @@
 # setup-ssh-ljm.ps1 - turn on SSH on LJM-PLAY / LJM-WORK (Windows 11).
 # Run in PowerShell opened with "Run as administrator". Safe to run twice.
 # It installs OpenSSH Server from Microsoft's own installer (served by FleetDev,
-# because Windows Update could not supply it on LJM-PLAY, 2027-01-02), starts it now and at boot, opens port 22 to the
-# local network only, makes PowerShell the SSH shell (like the rest of the
+# because Windows Update could not supply it on LJM-PLAY, 2027-01-02), starts it
+# now and at boot, makes scp work, opens port 22 to the local network only, makes PowerShell the SSH shell (like the rest of the
 # fleet) and adds the fleet public key. Keep this file plain ASCII.
 
 function Install-LjmSsh {
@@ -35,6 +35,22 @@ function Install-LjmSsh {
     Write-Host '2/5 Start the service, now and at every boot...'
     Set-Service sshd -StartupType Automatic
     Start-Service sshd
+
+    # File copying (scp, sftp): the installer leaves sftp-server.exe off the PATH, so
+    # sshd_config needs its full path. The short 8.3 form avoids the space in it.
+    $sftp = 'C:\Program Files\OpenSSH\sftp-server.exe'
+    $cfg = 'C:\ProgramData\ssh\sshd_config'
+    $rx = '(?m)^(Subsystem[ \t]+sftp[ \t]+)sftp-server\.exe(?=[ \t]*\r?$)'
+    $old = [IO.File]::ReadAllText($cfg)
+    if ((Test-Path $sftp) -and ($old -match $rx)) {
+        $short = (New-Object -ComObject Scripting.FileSystemObject).GetFile($sftp).ShortPath -replace '\\', '/'
+        if ($short -match '\s') { throw "no short path for $sftp" }
+        Copy-Item -LiteralPath $cfg -Destination ($cfg + '.bak-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+        [IO.File]::WriteAllText($cfg, [regex]::Replace($old, $rx, ('${1}' + $short)))
+        & 'C:\Program Files\OpenSSH\sshd.exe' -t
+        if ($LASTEXITCODE -ne 0) { [IO.File]::WriteAllText($cfg, $old); throw 'sshd_config test failed, original put back' }
+        Restart-Service sshd
+    }
 
     Write-Host '3/5 Firewall: port 22, local network only...'
     $rule = 'OpenSSH-Server-In-TCP'

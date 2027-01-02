@@ -17,6 +17,8 @@ The user refers to fleet machines by short alias in conversation — recognize t
 | cwhu | chatworkhorseunix | `cwhu.ldmathes.cc` | `ChatWorkhorseUnix/` | Ubuntu — VirtualBox VM on the ChatWorkHorse Windows host, not bare metal |
 | fd | fleetdev | `fd.ldmathes.cc` | `FleetDev/` | macOS |
 | ib | imagebeast | `ib.ldmathes.cc` | `ImageBeast/` | Windows |
+| ljm-play | LJM-PLAY | — (no Tailscale; use `ssh ljm-play`) | `LJM/` | Windows — Laura's PC, LAN 192.168.178.121, user `laura`; SSH since 2027-01-02, home network only, PowerShell shell; OneDrive at `D:\OneDrive`; UPS 3 client (`FleetDev/nut/`) |
+| ljm-work | LJM-WORK | — (no Tailscale; use `ssh ljm-work`) | `LJM/` | Windows — Laura's PC, LAN 192.168.178.40, user `laura`; SSH as on ljm-play; OneDrive at `C:\Users\laura\OneDrive`; UPS 3 client (`FleetDev/nut/`) |
 | mb | denniss-macbook-air | `mb.ldmathes.cc` | `DennissMacBookAir/` | macOS — main workstation |
 | mb2 | denniss-2nd-macbook-air | `mb2.ldmathes.cc` | `Denniss2ndMacBookAir/` | macOS |
 | mgc | macminigc | `mgc.ldmathes.cc` | `MacMiniGC/` | macOS — Mac mini M1 (2020), s3g's replacement (added 2026-11-18): Plex `GC_Plex_Mini` + off-site immich-restic copy (Receive Only from wbu) on the 24 TB `GC_Media`; in Amsterdam until deployed to Gran Canaria Jan 2027; Tailscale 100.81.140.63, LAN 192.168.178.212 |
