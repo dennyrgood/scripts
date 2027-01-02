@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.dennis.mb2-usage-evidence</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/dennishmathes/repos/scripts/Denniss2ndMacBookAir/mb2-usage-evidence-snapshot.sh</string>
+    </array>
+    <!-- Daily at 12:00; if asleep then, launchd runs it at next wake.
+         The power log keeps ~1 week, the unlock log a few days, so daily leaves margin. -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>12</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/Users/dennishmathes/Library/Logs/mb2_usage_evidence.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/dennishmathes/Library/Logs/mb2_usage_evidence.log</string>
+</dict>
+</plist>

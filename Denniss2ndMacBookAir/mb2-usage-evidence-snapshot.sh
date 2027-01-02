@@ -206,10 +206,29 @@ if [ -f "$OTHER" ]; then
   fi
 fi
 
+# Rolling last-6-months report, every day listed (added 2027-01-02)
+SIX="$(dirname "$0")/mb2-usage-evidence-6months.py"
+if [ -f "$SIX" ]; then
+  if python3 "$SIX" --root "$ROOT" ${TARG[@]+"${TARG[@]}"} > last-6-months-run.log 2>&1; then
+    for ext in md csv docx; do
+      f="$ROOT/reports/last-6-months-$(date +%Y-%m-%d).$ext"
+      [ -f "$f" ] && cp -p "$f" .
+    done
+  else
+    echo "last-6-months report failed (see last-6-months-run.log)" >> "$ERR"
+  fi
+fi
+
 [ -s "$ERR" ] || rm -f "$ERR"
 shasum -a 256 * > SHA256SUMS.txt
 shasum -a 256 SHA256SUMS.txt | awk '{print $1}' > MANIFEST-HASH.txt
 echo "$STAMP $(cat MANIFEST-HASH.txt)" >> "$ROOT/manifest-hash-log.txt"
 echo "Saved: $D ($(du -sh "$D" | cut -f1))"
 [ -f "$ERR" ] && { echo "Errors:"; cat "$ERR"; }
+
+# Off-site copy to FleetNAS + daily manifest-hash email (added 2027-01-02). Runs after the
+# manifest, so it can't write into this snapshot; its result goes to
+# ~/Library/Logs/mb2_usage_evidence_offsite.status, which mb2-health-monitor.sh checks.
+OFFSITE="$(dirname "$0")/mb2-usage-evidence-offsite.sh"
+[ -x "$OFFSITE" ] && "$OFFSITE" "$ROOT" >> "$HOME/Library/Logs/mb2_usage_evidence_offsite.log" 2>&1
 exit 0

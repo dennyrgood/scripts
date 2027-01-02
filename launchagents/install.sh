@@ -87,6 +87,10 @@ FLEETDEV_AGENTS="com.dennis.wall-server com.dennis.wall-epaper-hosts com.dennis.
 # 2026-11-18 23:35 UTC: added mgc-health-monitor (5 min, incl. Plex auto-restart) and mgc-nightly-summary (07:00),
 # re-tested on mgc after Plex (Phase 7).
 MGC_AGENTS="$FLEET_ONLY com.dennis.mgc-restic-verify com.dennis.mgc-health-monitor com.dennis.mgc-nightly-summary"
+# mb2 (2027-01-02): the fleet agents plus its own health monitor and nightly summary (loaded there since 2026-08-30 but
+# in no list here) and the daily usage-evidence snapshot (Denniss2ndMacBookAir/mb2-usage-evidence-snapshot.sh, noon;
+# /bin/bash needs Full Disk Access for it, see that script). Before this, a rebuilt mb2 got only the fleet agents back.
+MB2_AGENTS="$FLEET_ONLY com.dennis.mb2-health-monitor com.dennis.mb2-nightly-summary com.dennis.mb2-usage-evidence"
 
 RAW_HOST="$(scutil --get ComputerName 2>/dev/null || hostname -s)"
 # Normalize: strip apostrophes (straight ' and curly macOS default '),
@@ -101,7 +105,7 @@ case "$HOST" in
     denniss-macbook-air)
         LABELS="$MB_AGENTS" ;;
     denniss-2nd-macbook-air)
-        LABELS="$FLEET_ONLY" ;;
+        LABELS="$MB2_AGENTS" ;;
     mathes-mac-mini)
         LABELS="$MMM_ONLY" ;;
     fleetdev)

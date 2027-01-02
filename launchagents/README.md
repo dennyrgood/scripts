@@ -20,6 +20,7 @@ at every login, restart automatically if they crash, and log to files.
 | `com.dennis.mmm-plex-backup` | `MathesMacMini/backup_plex_to_fleetnas.sh` — daily 4am rsync mirror, Mac Mini Plex library → FleetNAS | — | `~/Library/Logs/mmm_plex_backup.log` (script's own detailed log: `~/.cache/fleetnas-sync/plex_*.log`) |
 | `com.dennis.mmm-nightly-summary` | `MathesMacMini/nightly_summary.sh` — daily 7am email report on the Plex backup's health | — | `~/Library/Logs/mmm_nightly_summary.log` |
 | `com.dennis.mmm-health-monitor` | `MathesMacMini/mathes-mac-mini-health-monitor.sh` — every 5 min, Plex/Syncthing process+API health + disk usage, alert/all-clear emails | — | `~/Library/Logs/mmm_health_monitor.log` |
+| `com.dennis.mb2-usage-evidence` | `Denniss2ndMacBookAir/mb2-usage-evidence-snapshot.sh` — daily 12:00, mb2 only: preserves the records of physical use of mb2 in `~/Documents/usage-evidence/`, writes the three reports, then runs `mb2-usage-evidence-offsite.sh` (copy to FleetNAS `misc/usage-evidence-mb2`, manifest-hash email). Needs Full Disk Access for `/bin/bash`. In the install list since 2027-01-02 | — | `~/Library/Logs/mb2_usage_evidence.log`, `~/Library/Logs/mb2_usage_evidence_offsite.log` |
 | `com.dennis.money-web` | money web app (`~/repos/money`: `.venv/bin/money serve`, waitress on 127.0.0.1 only; tailnet via `tailscale serve`). mb for now (warm standby), FleetDev later. Added 2026-10-15. | 5040 | `~/Library/Logs/money_web.log` |
 | `com.dennis.money-backup` | `money backup` — daily 02:30, snapshots every money book into `~/MoneyData/backups` (30 daily, 12 monthly), integrity-checked; local only for now | — | `~/Library/Logs/money_backup.log` |
 | `com.dennis.money-copy-off` | `money copy-off` — daily 03:00, mb only: backs up the money books, then rsyncs `~/MoneyData` over SSH to FleetDev (`~/MoneyData` there, served by FleetDev's read-only standby; `[copy.*]` in money's config.toml), never deleting there; each snapshot hash-checked on arrival. Added 2026-10-19. | — | `~/Library/Logs/money_copy_off.log` |
@@ -52,9 +53,10 @@ grant), see `MIGRATION.md`.
 only installs the agents that machine should run: mb (`denniss-macbook-air`,
 primary) gets the fleet agents and the money agents, but not
 the `mmm-*` agents or `comfy-fleet-scan` (changed 2026-10-15 06:21 UTC; before that it got everything;
-since 2026-12-25 no GUIs either: search-*, travel-http, comfy-fleet-http and tmdb-explorer were retired on mb); mb2 (`denniss-2nd-macbook-air`) is fleet-only
-(`heartbeat-writer` + `fleet-metrics-server` — no Ollama, no
-search_adv/search_shows/travel/tmdb GUIs); mmm (`mathes-mac-mini`) gets
+since 2026-12-25 no GUIs either: search-*, travel-http, comfy-fleet-http and tmdb-explorer were retired on mb); mb2 (`denniss-2nd-macbook-air`) gets the fleet agents
+(`heartbeat-writer` + `fleet-metrics-server`) plus its own `mb2-health-monitor`, `mb2-nightly-summary` and
+`mb2-usage-evidence` (daily noon snapshot; added to the list 2027-01-02) — no Ollama, no
+search_adv/search_shows/travel/tmdb GUIs; mmm (`mathes-mac-mini`) gets
 those two plus its own three Plex/Syncthing agents (`mmm-plex-backup`,
 `mmm-nightly-summary`, `mmm-health-monitor`) plus `tmdb-explorer` (added
 2026-08-11 — a second, independent instance for browsing directly on that

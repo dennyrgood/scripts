@@ -79,6 +79,18 @@ else
     if [ ! -s "$EV_LATEST/knowledgeC.db.gz" ] || [ "$(stat -f %z "$EV_LATEST/biome-local.tgz" 2>/dev/null || echo 0)" -lt 10000 ]; then
         EVIDENCE_TRIGGERED=1; EVIDENCE_DETAIL+="Newest snapshot is missing Screen Time (knowledgeC) or Biome data — Full Disk Access for /bin/bash may have been revoked.\n"
     fi
+    # Off-site copy to FleetNAS + manifest-hash email (mb2-usage-evidence-offsite.sh, added 2027-01-02).
+    # Judged 2h after the newest snapshot finished, so a copy still running isn't flagged.
+    EV_OFF="$HOME/Library/Logs/mb2_usage_evidence_offsite.status"
+    if [ $(( NOW - $(stat -f %m "$EV_LATEST/MANIFEST-HASH.txt") )) -gt 7200 ]; then
+        if [ ! -f "$EV_OFF" ]; then
+            EVIDENCE_TRIGGERED=1; EVIDENCE_DETAIL+="No FleetNAS copy / checksum email has run yet (${EV_OFF} missing).\n"
+        elif [ "$(cut -d' ' -f1 "$EV_OFF")" != "OK" ]; then
+            EVIDENCE_TRIGGERED=1; EVIDENCE_DETAIL+="FleetNAS copy or checksum email failed: $(cut -c1-300 "$EV_OFF")\n"
+        elif [ "$(cut -d' ' -f2 "$EV_OFF")" != "$(basename "$EV_LATEST")" ]; then
+            EVIDENCE_TRIGGERED=1; EVIDENCE_DETAIL+="FleetNAS copy is behind: last copied $(cut -d' ' -f2 "$EV_OFF"), newest snapshot $(basename "$EV_LATEST").\n"
+        fi
+    fi
 fi
 
 # --- Check: all services (process presence, then HTTP health if present) ---
@@ -277,6 +289,8 @@ What to do:
   2. If 'authorization denied' / 'Operation not permitted': System Settings >
      Privacy & Security > Full Disk Access — make sure /bin/bash is listed and on.
   3. launchctl kickstart gui/\$(id -u)/com.dennis.mb2-usage-evidence
+  If it's the FleetNAS copy or checksum email: tail ~/Library/Logs/mb2_usage_evidence_offsite.log,
+  then run Denniss2ndMacBookAir/mb2-usage-evidence-offsite.sh by hand once FleetNAS is reachable.
 ------------------------------------------------------------------------"
 
 # --- Save state ---
