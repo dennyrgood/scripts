@@ -17,8 +17,8 @@ die() { echo "STOPPED: $*" >&2; exit 1; }
 
 [ "$(uname)" = Darwin ] && [ -x /opt/homebrew/sbin/upssched ] || die "this is not mmm, or NUT is missing"
 [ "$(id -u)" -eq 0 ] || die "run with sudo"
-grep -q '^MONITOR ups0@192.168.178.123 ' "$CONF" || die "$CONF does not follow ups0"
-if grep -q '^NOTIFY' "$CONF" && ! grep -q '^# ups-timer 2027-01-02' "$CONF"; then
+grep -Eq '^[[:space:]]*MONITOR[[:space:]]+ups0@192\.168\.178\.123[[:space:]]' "$CONF" || die "$CONF does not follow ups0"
+if grep -Eq '^[[:space:]]*NOTIFY' "$CONF" && ! grep -q '^# ups-timer 2027-01-02' "$CONF"; then
     die "$CONF already has NOTIFY lines that this script did not write"
 fi
 STATUS="$(/opt/homebrew/bin/upsc ups0@192.168.178.123 ups.status 2>/dev/null)"
