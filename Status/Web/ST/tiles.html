@@ -295,6 +295,9 @@
     .tile.status-down    { border-color: var(--down-border); }
     .tile.status-warn    { border-color: var(--warn-border); }
     .tile.status-unknown { border-color: var(--unknown-border); }
+    /* marked offline on purpose (scripts/fleet-status) */
+    .tile.status-planned { opacity: 0.4; filter: grayscale(0.8); }
+    .tile-marked { font-size: 10px; color: var(--warn); flex-shrink: 0; margin-right: 4px; }
 
     /* filled header band */
     .tile-head {
@@ -887,7 +890,15 @@
     }
 
     // ── STATUS ───────────────────────────────────────
+    // Marked with `fleet-status -offline HOST`. Only matters while the machine is down.
+    function isPlanned(machine) {
+      return !!machine.host?.marked_offline && machine.host.status !== 'up';
+    }
+    function isPlannedHost(host) {
+      return (lastData?.machines || []).some(m => m.machine.tailscale_name === host && isPlanned(m));
+    }
     function hostStatus(machine) {
+      if (isPlanned(machine)) return 'planned';
       if (machine.host?.status !== 'up') return 'down';
       const anyDown = (machine.services || []).some(s =>
         s.priority === 'P' && s.tailscale_check?.status !== 'up'
@@ -1289,7 +1300,7 @@
       let staleCount = 0, issueCount = 0;
       for (const host of WATCHDOG_HOSTS) {
         const text = watchdogCache[host];
-        if (text === undefined) continue; // not fetched yet
+        if (text === undefined || isPlannedHost(host)) continue; // not fetched yet, or offline on purpose
         const { lastTs, issues } = parseWatchdogLog(text);
         if (lastTs === null || (Date.now() - lastTs) > staleThresholdMs) staleCount++;
         if (issues.length) issueCount++;
@@ -1326,6 +1337,10 @@
       let html = `<div class="m-section-title">PER-HOST STATUS</div><div class="m-svc-grid">`;
       for (const host of WATCHDOG_HOSTS) {
         const text = watchdogCache[host];
+        if (isPlannedHost(host)) {
+          html += `<div class="m-svc-card unknown"><div class="m-svc-head"><span class="m-svc-name">${host}</span><span class="m-svc-badge">OFFLINE (PLANNED)</span></div></div>`;
+          continue;
+        }
         if (text === undefined) {
           html += `<div class="m-svc-card unknown"><div class="m-svc-head"><span class="m-svc-name">${host}</span><span class="m-svc-badge">NOT LOADED</span></div></div>`;
           continue;
@@ -1518,9 +1533,10 @@
     // ── RENDER TILE ──────────────────────────────────
     function renderTile(machine) {
       const status = hostStatus(machine);
-      const ping   = machine.host?.response_time_ms;
-      const pSvcs  = (machine.services || []).filter(s => s.priority === 'P');
-      const sSvcs  = (machine.services || []).filter(s => s.priority === 'S');
+      const planned = status === 'planned';
+      const ping   = planned ? null : machine.host?.response_time_ms;
+      const pSvcs  = planned ? [] : (machine.services || []).filter(s => s.priority === 'P');
+      const sSvcs  = planned ? [] : (machine.services || []).filter(s => s.priority === 'S');
 
       let primaryHtml = '';
       for (const svc of pSvcs) {
@@ -1529,6 +1545,7 @@
           ${renderPrimaryMetric(svc, machine)}
         </div>`;
       }
+      if (planned) primaryHtml = `<div class="p-svc-metric" style="color:var(--text)">OFFLINE (PLANNED)</div>`;
       if (!primaryHtml) primaryHtml = `<div class="p-svc-metric" style="color:var(--text-dim)">NO PRIMARY SERVICES</div>`;
 
       let secondaryHtml = '';
@@ -1548,6 +1565,7 @@
             <span class="tile-name-label">${machine.machine.display_name}</span>
             ${machine.machine.primary_role ? `<span class="tile-role">${machine.machine.primary_role}</span>` : ''}
           </span>
+          ${machine.host?.marked_offline && !planned ? '<span class="tile-marked" title="Still marked offline: run fleet-status -online">MARKED OFFLINE</span>' : ''}
           <span class="tile-flap" data-metric="flap" title=""></span>
           <span class="tile-watchdog" data-metric="watchdog" title=""></span>
           <span class="tile-ping">${ping != null ? ping+'ms' : '–'}</span>
@@ -1557,7 +1575,7 @@
         <div class="tile-primary">${primaryHtml}</div>
         ${secondaryHtml ? `<div class="tile-secondary">${secondaryHtml}</div>` : ''}
         <div class="tile-spacer"></div>
-        ${renderSysInfo(machine)}
+        ${planned ? '' : renderSysInfo(machine)}
       `;
       tile.addEventListener('click', () => openModal(machine));
       return tile;
@@ -1594,6 +1612,7 @@
         }
       }
       for (const machine of machines) {
+        if (isPlanned(machine)) continue;
         if (machine.host?.status !== 'up') {
           alerts.push({ text: machine.machine.display_name + ' HOST DOWN', machine });
           continue;
@@ -1628,8 +1647,10 @@
 
     // ── MODAL ────────────────────────────────────────
     function openModal(machine) {
-      const status = hostStatus(machine);
-      const ping   = machine.host?.response_time_ms;
+      const planned = isPlanned(machine);
+      const status = planned ? 'unknown' : hostStatus(machine);
+      const statusText = planned ? 'OFFLINE (PLANNED)' : status.toUpperCase();
+      const ping   = planned ? null : machine.host?.response_time_ms;
       const ip     = machine.machine.tailscale_ip;
       const dur    = machine.poll?.poll_duration_ms;
 
@@ -1637,7 +1658,7 @@
       document.getElementById('modal-role').textContent  = machine.machine.primary_role || '';
 
       const badge = document.getElementById('modal-status-badge');
-      badge.textContent = status.toUpperCase();
+      badge.textContent = statusText;
       badge.className   = status;
 
       const modal = document.getElementById('modal');
@@ -1653,7 +1674,7 @@
       const failingSvcs = (machine.services || []).filter(s =>
         s.priority === 'P' && s.tailscale_check?.status !== 'up'
       );
-      if (machine.host?.status !== 'up' || failingSvcs.length) {
+      if (!planned && (machine.host?.status !== 'up' || failingSvcs.length)) {
         if (machine.host?.status !== 'up') {
           const el = document.createElement('span');
           el.className = 'modal-alert-item';
@@ -1676,7 +1697,7 @@
 
       let html = `<div class="m-section-title">HOST INFORMATION</div>
         <div class="m-info-grid">
-          <div class="m-info-cell"><div class="m-info-lbl">STATUS</div><div class="m-info-val ${status}">${status.toUpperCase()}</div></div>
+          <div class="m-info-cell"><div class="m-info-lbl">STATUS</div><div class="m-info-val ${status}">${statusText}</div></div>
           <div class="m-info-cell"><div class="m-info-lbl">LATENCY</div><div class="m-info-val">${ping != null ? ping+'ms' : '–'}</div></div>
           <div class="m-info-cell"><div class="m-info-lbl">TAILSCALE IP</div><div class="m-info-val" style="font-size:11px">${ip || '–'}</div></div>
           ${dur != null ? `<div class="m-info-cell"><div class="m-info-lbl">POLL DURATION</div><div class="m-info-val">${dur}ms</div></div>` : ''}

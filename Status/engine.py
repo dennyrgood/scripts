@@ -9,6 +9,8 @@ passes to all reporters. Three-layer architecture:
 Last updated: 2026-06-16 00:00 UTC — _read_machine_info subdirectory lookup for Mac writers
 Updated: 2026-08-13 UTC — Phase 1 (alert-log noise-reduction project): per-check_type
   Layer 2 timeout override (CHECK_TYPE_TIMEOUTS_MS, currently just syncthing -> 20s).
+Updated: 2027-01-02 UTC — host.marked_offline (config.OFFLINE_DIR); a marked machine that is
+  down is counted in summary.machines_planned_offline and in none of the other totals.
 """
 
 import json
@@ -28,6 +30,7 @@ from config import (
     TIMEOUT_SYNCTHING_MS,
     TIMEOUT_PUBLIC_MS,
     METRICS_PORT,
+    OFFLINE_DIR,
 )
 from checkers import tcp_checker, http_checker
 from checkers import ollama_checker, comfyui_checker, openwebui_checker, flask_checker, plex_checker, http_heartbeat_checker, syncthing_checker, immich_checker
@@ -69,6 +72,14 @@ def _read_machine_info(tailscale_name: str) -> dict | None:
             return json.loads(resp.read().decode("utf-8-sig"))
     except Exception:
         return None
+
+
+def _is_marked_offline(tailscale_name: str) -> bool:
+    """True if the user marked this machine offline on purpose (see config.OFFLINE_DIR)."""
+    try:
+        return (OFFLINE_DIR / tailscale_name).exists()
+    except OSError:
+        return False
 
 
 def run_forever() -> None:
@@ -164,6 +175,7 @@ def _check_machine(machine_cfg: dict, cycle_timestamp: str) -> dict:
             "status": host_result["status"],
             "response_time_ms": host_result["response_time_ms"],
             "detail": host_result.get("detail"),
+            "marked_offline": _is_marked_offline(tailscale_name),
         },
         "services": service_results,
     }
@@ -273,7 +285,8 @@ def _assemble_state(machine_results: list, timestamp_utc: str, cycle_ms: int) ->
     Assemble full master state object with pre-calculated summary block.
     Frontend does no math — all counts done here.
     """
-    machines_total = len(machine_results)
+    machines_total = 0
+    machines_planned_offline = 0
     machines_up = 0
     machines_down = 0
     machines_unknown = 0
@@ -287,6 +300,11 @@ def _assemble_state(machine_results: list, timestamp_utc: str, cycle_ms: int) ->
 
     for m in machine_results:
         host_status = m["host"]["status"]
+        if host_status != "up" and m["host"].get("marked_offline"):
+            # Offline on purpose: out of every total, so the counts stay green.
+            machines_planned_offline += 1
+            continue
+        machines_total += 1
         if host_status == "up":
             machines_up += 1
         elif host_status == "down":
@@ -333,6 +351,7 @@ def _assemble_state(machine_results: list, timestamp_utc: str, cycle_ms: int) ->
             "machines_up": machines_up,
             "machines_down": machines_down,
             "machines_unknown": machines_unknown,
+            "machines_planned_offline": machines_planned_offline,
             "services_total": services_total,
             "services_up": services_up,
             "services_down": services_down,

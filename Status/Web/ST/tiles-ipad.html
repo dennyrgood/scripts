@@ -77,6 +77,8 @@
     background: var(--bg2); border: 2px solid rgba(0,229,200,0.7); border-radius: 8px;
   }
   .tile.down { border-color: var(--down); background: #1c0b11; }
+  /* marked offline on purpose (scripts/fleet-status) */
+  .tile.planned { opacity: 0.4; filter: grayscale(0.8); }
   .head {
     display: flex; align-items: center; gap: 5px; height: 28px; flex-shrink: 0; padding: 0 7px;
     background: rgba(0,229,200,0.10); color: var(--up);
@@ -230,6 +232,11 @@
   const svcStatus = s => s.tailscale_check?.status || 'unknown';
   const failing = m => (m.services || []).filter(s => s.priority === 'P' && svcStatus(s) !== 'up');
   const isDown = m => m.host?.status !== 'up' || failing(m).length > 0;
+  // Marked with `fleet-status -offline HOST`. Only matters while the machine is down.
+  const isMarked = m => !!m.host?.marked_offline;
+  const isPlanned = m => isMarked(m) && m.host?.status !== 'up';
+  const isPlannedHost = host => (current?.data.machines || [])
+    .some(m => m.machine.tailscale_name === host && isPlanned(m));
 
   // ── SERVICE LINES ──────────────────────────────
   // Returns { value: html, subs: [html] } for one primary service.
@@ -373,12 +380,16 @@
   function tile(machine) {
     const head = `<div class="head"><span class="name">${esc(machine.machine.display_name)}</span>`;
     try {
+      if (isPlanned(machine)) {
+        return `<div class="tile planned">${head}</div>
+          <div class="detail"><div class="line">OFFLINE (planned)</div></div></div>`;
+      }
       const flags = badges(machine);
       // Badges only, no ping time, so long machine names fit.
       const reboot = machine.machine_info?.pending_reboot ? '<span class="badge">⟳</span>' : '';
       const right = reboot + flags;
       return `<div class="tile ${isDown(machine) ? 'down' : ''}">${head}${right}</div>
-        <div class="detail">${nasLines(machine.machine_info?.nas)}${serviceLines(machine)}</div>
+        <div class="detail">${isMarked(machine) ? '<div class="line warn">marked offline</div>' : ''}${nasLines(machine.machine_info?.nas)}${serviceLines(machine)}</div>
         <div class="bars">${metrics(machine)}</div></div>`;
     } catch (e) {
       console.error(e);
@@ -417,7 +428,7 @@
   function renderWatchdog() {
     let stale = 0, issues = 0, seen = 0;
     for (const host of WATCHDOG_HOSTS) {
-      if (watchdog[host] === undefined) continue;
+      if (watchdog[host] === undefined || isPlannedHost(host)) continue;
       seen++;
       const log = parseWatchdogLog(watchdog[host]);
       if (log.lastTs === null || Date.now() - log.lastTs > WATCHDOG_STALE_MS) stale++;
@@ -444,6 +455,7 @@
     }
     if (fetchError) alerts.push(fetchError);
     for (const m of current?.data.machines || []) {
+      if (isPlanned(m)) continue;
       const name = m.machine.display_name;
       if (m.host?.status !== 'up') alerts.push(`${name} host down`);
       else for (const s of failing(m)) alerts.push(`${name} - ${s.name}`);

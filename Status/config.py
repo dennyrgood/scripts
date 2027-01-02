@@ -19,6 +19,7 @@ No code changes needed to add/remove machines or services — edit this file onl
 #   server at a remote site, not a sleeping laptop) and added remotews to the same set
 #   for the same reason.
 # Updated: 2026-12-29 UTC — FleetDev: add its web apps (5045, 5047, 5048, 5035, 5030).
+# Updated: 2027-01-02 UTC — add OFFLINE_DIR (machines marked offline on purpose).
 
 import os
 from pathlib import Path
@@ -37,6 +38,11 @@ METRICS_PORT = int(os.environ.get("FLEET_METRICS_PORT", "9100"))
 
 STATUS_DIR = Path("c:/fleet_monitor") / CHECKER_HOST
 MASTER_STATUS_FILE = STATUS_DIR / "server_status_all.json"
+
+# A file here named after a machine's tailscale_name means "offline on purpose": while that
+# machine is down it shows dimmed, is left out of the counts and logs no transitions.
+# Read every poll, so no restart is needed. Set on both checkers by scripts/fleet-status.
+OFFLINE_DIR = STATUS_DIR / "offline"
 
 
 

@@ -46,6 +46,8 @@ Edit log:
     gain — reusing the existing per-host value is a one-line change. Accepted
     trade-off, confirmed with user: a real service crash on a portable can now take
     up to that host's grace period (30 min) to surface, same as the host itself.
+  2027-01-02 UTC — a host marked offline on purpose (host.marked_offline) that is down is
+    treated as "unknown": its last status carries forward, so no down/up lines.
 """
 
 import json
@@ -279,6 +281,8 @@ def report(state: dict, status_dir: Path, checker_host: str) -> None:
     for machine in state.get("machines", []):
         tailscale_name = machine["machine"]["tailscale_name"]
         raw_host_status = machine["host"]["status"]
+        if raw_host_status != "up" and machine["host"].get("marked_offline"):
+            raw_host_status = "unknown"  # offline on purpose: no transition (its services are unknown already)
         host_detail = machine["host"].get("detail")
         grace_seconds = _grace_seconds_for_host(tailscale_name)
 

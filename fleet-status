@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# fleet-status - mark a fleet machine as offline on purpose, so the status pages
+# (ST tiles, tiles-ipad, the bar) show it dimmed instead of red. Created 2027-01-02.
+#
+# Usage: fleet-status                     list the marked machines
+#        fleet-status -offline HOST ...   mark (e.g. travelbeast)
+#        fleet-status -online  HOST ...   remove the mark
+#
+# HOST can be the hostname or Tailscale name (travelbeast), an ssh alias from
+# shell/zshrc.common (tb, mb, cwh...), the display_name from Status/config.py
+# ("Plex Server GC"), the Tailscale IP, or a full DNS name (tb.ldmathes.cc).
+# Case does not matter. No partial names, so nothing is marked by accident.
+#
+# A mark is an empty file named after the machine in the "offline" folder of each
+# checker's data folder (config.OFFLINE_DIR). The checkers look on every poll, so
+# nothing is restarted; the pages follow within a couple of minutes. A marked
+# machine that is up shows normally, with a "marked offline" note.
+# Exits 1 if either checker could not be updated: run it again when it is back.
+set -uo pipefail
+
+CHECKERS=(amsterdamdesktop chatworkhorse)
+status_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/Status"
+
+usage() { sed -n '5,7s/^# //p' "${BASH_SOURCE[0]}" >&2; exit 2; }
+
+action=list
+case "${1:-}" in
+  "")                  ;;
+  -offline|--offline)  action=offline; shift; [ $# -gt 0 ] || usage ;;
+  -online|--online)    action=online;  shift; [ $# -gt 0 ] || usage ;;
+  *)                   usage ;;
+esac
+
+names=""
+if [ "$action" != list ]; then
+  # Only names from config.py get through, so they are safe to put in the command below.
+  names="$(python3 -I -c '
+import re, sys
+sys.path.insert(0, sys.argv[1])
+sys.dont_write_bytecode = True
+import config
+known = {}
+for m in config.FLEET:
+    for key in (m["tailscale_name"], m["display_name"], m["tailscale_ip"]):
+        known[key.lower()] = m["tailscale_name"]
+# The ssh shortcuts in zshrc.common: alias NAME=QUOTEssh [options] [user@]HOSTQUOTE
+with open(sys.argv[1] + "/../shell/zshrc.common", encoding="utf-8") as f:
+    for alias, cmd in re.findall(r"^alias ([\w-]+)=.ssh (.+).$", f.read(), re.M):
+        name = cmd.split()[-1].split("@")[-1].lower()
+        if name in known:
+            known.setdefault(alias.lower(), known[name])
+def find(arg):
+    arg = arg.lower()
+    return known.get(arg) or known.get(arg.split(".")[0])
+bad = [a for a in sys.argv[2:] if not find(a)]
+if bad:
+    sys.exit("fleet-status: unknown machine: %s\nKnown: %s" % (
+        ", ".join(bad), ", ".join(m["tailscale_name"] for m in config.FLEET)))
+print(",".join("\x27%s\x27" % find(a) for a in sys.argv[2:]))
+' "$status_dir" "$@")" || exit 1
+fi
+
+# Runs on the Windows checker (PowerShell 5.1: keep it ASCII). The folder name is
+# worked out the same way as CHECKER_HOST in config.py.
+REMOTE="$(cat <<'PS'
+$ProgressPreference = "SilentlyContinue"
+$ErrorActionPreference = "Stop"
+$checker = $env:FLEET_CHECKER_HOST
+if (-not $checker) { $checker = $env:COMPUTERNAME.ToLower() }
+$data = "C:\fleet_monitor\$checker"
+if (-not (Test-Path "$data\server_status_all.json")) { "no checker data in $data"; exit 1 }
+$dir = "$data\offline"
+foreach ($n in $Names) {
+    if ($Action -eq "offline") {
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        New-Item -ItemType File -Force "$dir\$n" | Out-Null
+    } elseif (Test-Path "$dir\$n") {
+        Remove-Item "$dir\$n"
+    }
+}
+$left = @()
+if (Test-Path $dir) { $left = @(Get-ChildItem -File $dir | Select-Object -ExpandProperty Name) }
+if ($left.Count) { "marked offline: " + ($left -join ", ") } else { "marked offline: none" }
+"OK"
+PS
+)"
+
+rc=0
+for host in "${CHECKERS[@]}"; do
+  encoded="$(printf "\$Action = '%s'\n\$Names = @(%s)\n%s\n" "$action" "$names" "$REMOTE" \
+    | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')"
+  out="$(ssh -n -o ConnectTimeout=10 -o BatchMode=yes "$host" \
+    "powershell -NoProfile -EncodedCommand $encoded" 2>&1 | tr -d '\r' | grep -v '^\*\* ')"
+  if printf '%s\n' "$out" | grep -qx 'OK'; then
+    printf '%-17s %s\n' "$host" "$(printf '%s\n' "$out" | grep -vx 'OK')"
+  else
+    printf '%-17s FAILED: %s\n' "$host" "$out" >&2
+    rc=1
+  fi
+done
+exit $rc
