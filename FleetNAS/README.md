@@ -10,6 +10,7 @@ works there. See [Editing and deploying](#editing-and-deploying).
 | File | What it is |
 |---|---|
 | `nas-health-monitor.sh` | Every 5 min. Silent unless something is wrong; emails alerts and all-clears. |
+| `nas-ups-timer.sh` | Every minute. Shuts the NAS down after 10 minutes on battery and emails about it. See [On-battery timer](#on-battery-timer). |
 | `nas-nightly-summary.sh` | 05:00 UTC. Always emails a full status report. |
 | `logrotate-nas-health-monitor` | logrotate config for the monitor's alert log. Must be **installed** into `/etc/logrotate.d/`; syncing the repo is not enough. |
 | `install-git-nas.sh` | Installs native git on FleetNAS into `$HOME`. Idempotent; no root, no apt, no Docker. |
@@ -23,10 +24,29 @@ Root's crontab on FleetNAS:
 ```
 */5 * * * * /home/dhm/repos/scripts/FleetNAS/nas-health-monitor.sh 2>&1 | logger -t nas-health-monitor
 0 5 * * *   /home/dhm/repos/scripts/FleetNAS/nas-nightly-summary.sh 2>&1 | logger -t nas-nightly-summary
+* * * * *   /home/dhm/repos/scripts/FleetNAS/nas-ups-timer.sh 2>&1 | logger -t nas-ups-timer
 ```
+
+(The fleet dashboard jobs are in `root-crontab` too.)
 
 Cron runs the **working copy in the repo directly**, so getting a commit onto the
 NAS is the whole deploy — no install step for the scripts themselves.
+
+## On-battery timer
+
+`nas-ups-timer.sh` (2027-01-02) shuts the NAS down 10 to 11 minutes after the mains
+fails, so the router, switch and Wi-Fi get the rest of UPS 1. Before that the NAS ran
+to 15% battery, which took 62 minutes on 2027-01-01. The 15% shutdown is still there
+as the backup.
+
+- mmm goes first, at 8 minutes (`../MathesMacMini/nut/`). If the NAS went first, mmm
+  would lose its UPS feed and shut down anyway.
+- Emails go out through wbu: after 2 minutes on battery, when power returns, and when
+  shutting down.
+- It is silent while on mains. To see what it did: `grep nas-ups-timer /var/log/syslog`.
+- Safe check at any time: `./nas-ups-timer.sh --dry-run`.
+- Tested 2027-01-02 by unplugging UPS 1 for 4 minutes: emails and cancelling worked. A
+  full run to shutdown has not been tested.
 
 ## How mail gets out
 
@@ -384,7 +404,7 @@ from a real session on the box.
 - RAID5 on `/dev/md1` (~14.5 TiB) → LVM → one **btrfs** filesystem. `/volume1`
   and `/home` are two subvolumes of it (`/@home` for the latter), which is why
   `df` lists the same device twice with identical figures.
-- UPS `ups0` via NUT on localhost; `upsc` is in `/usr/bin`.
+- UPS `ups0` via NUT on localhost (UGOS rewrites `/etc/nut` at every boot, so edits there do not last); `upsc` is in `/usr/bin`.
 - Per-drive model, serial, and power-on hours are in every nightly email — use
   those to identify which physical drive to pull, rather than trusting a
   snapshot in this file.

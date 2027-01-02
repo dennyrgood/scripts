@@ -98,7 +98,8 @@ SYNCTHING_PULL_ERR_THRESHOLD=5
 # unrelated fresh connection attempt from a different process context can succeed.
 UPS_NAME="ups0"
 UPS_HOST="192.168.178.123"             # FleetNAS; ignorelb + override.battery.charge.low=15 there IS this
-                                        # box's LOWBATT threshold — no local upssched timer exists here
+                                        # box's LOWBATT threshold — the backup to the local 8-minute
+                                        # upssched timer (MathesMacMini/nut/, since 2027-01-02)
 UPSMON_LOG="/Library/Logs/mmm_nut_upsmon.log"
 UPS_FAIL_THRESHOLD=2                   # consecutive 5-min samples before alerting (anti-flap)
 UPSMON_PROC_PATTERN="/opt/homebrew/sbin/upsmon"

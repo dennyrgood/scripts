@@ -11,7 +11,7 @@ just at launch.
 
 | Label | What it runs | Log |
 |---|---|---|
-| `com.dennis.mmm-nut-upsmon` | `mmm-nut-upsmon-start.sh` (this dir), which wraps `upsmon` (NUT) — netclient monitoring `ups0@192.168.178.123` on the NAS, root the whole time so its `SHUTDOWNCMD` (`/sbin/shutdown -h now`) can actually fire | `/Library/Logs/mmm_nut_upsmon.log` |
+| `com.dennis.mmm-nut-upsmon` | `mmm-nut-upsmon-start.sh` (this dir), which wraps `upsmon` (NUT) — netclient monitoring `ups0@192.168.178.123` on the NAS, root the whole time so its `SHUTDOWNCMD` (`/sbin/shutdown -h now`) can actually fire. Since 2027-01-02 it also shuts mmm down after 8 minutes on battery (`../MathesMacMini/nut/`, log `/Library/Logs/mmm_ups_timer.log`) | `/Library/Logs/mmm_nut_upsmon.log` |
 | `com.dennis.fd-nut-driver` | FleetDev: `nutdrv_qx` USB driver for `ups3` (see `../FleetDev/nut/README.md`) | `/Library/Logs/fd_nut_driver.log` |
 | `com.dennis.fd-nut-upsd` | FleetDev: `upsd` serving `ups3` on port 3493 | `/Library/Logs/fd_nut_upsd.log` |
 | `com.dennis.fd-nut-upsmon` | FleetDev: `upsmon` primary for `ups3`, via the same wrapper as mmm | `/Library/Logs/fd_nut_upsmon.log` |

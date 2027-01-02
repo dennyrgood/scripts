@@ -58,6 +58,10 @@ The machines were never in danger of an unclean stop *from the network loss itse
 (they were all on UPS 2 and running fine), which is what makes this so easy to miss:
 nothing looks wrong until the moment it matters.
 
+**Since 2027-01-02** UPS 1 sheds its own load so the router and switch last longer: mmm
+shuts down at 8 minutes (`MathesMacMini/nut/`) and the NAS at 10
+(`FleetNAS/nas-ups-timer.sh`).
+
 **Requirement: the router and every switch on the path between WorkBenchUnix and its
 clients must be on UPS 1**, alongside the NAS. They are part of the shutdown
 mechanism, not just network convenience. UPS 1 exists partly for this — it carries
