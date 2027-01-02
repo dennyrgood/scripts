@@ -14,6 +14,8 @@ import os
 import urllib.request
 from datetime import datetime, timezone, timedelta
 
+from config import CHECKER_HOST
+
 DEFAULT_STALE_THRESHOLD_MINUTES = 5
 METRICS_PORT = int(os.environ.get("FLEET_METRICS_PORT", "9100"))
 
@@ -42,7 +44,9 @@ def check(tailscale_name: str, port: int, timeout_ms: int, **kwargs) -> dict:
             "timestamp_utc": _now_iso(),
         }
 
-    url = f"http://{target_host}:{METRICS_PORT}/heartbeat_{target_host}.txt"
+    # Our own box on 127.0.0.1: by name it can lose seconds on refused IPv6 (see engine.py).
+    fetch_host = "127.0.0.1" if target_host == CHECKER_HOST else target_host
+    url = f"http://{fetch_host}:{METRICS_PORT}/heartbeat_{target_host}.txt"
     timeout_s = (timeout_ms / 1000) if timeout_ms else 3
 
     try:

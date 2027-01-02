@@ -50,6 +50,8 @@
         .link.up { stroke: var(--neon-green); }
         .link.down, .link.unknown { stroke: var(--neon-red); stroke-dasharray: none; animation: none; stroke-width: 4px !important; }
         .link.backbone.down, .link.backbone.unknown { stroke-width: 12px !important; animation: none; stroke-dasharray: none;}
+        /* Offline on purpose (fleet-status -offline): grey, no alarm color */
+        .link.planned { stroke: #4a5060; stroke-width: 4px !important; filter: none !important; }
         /* Sub-links whose parent host is already down — muted grey, no alarm color */
         .link.host-down { stroke: #4a5060; stroke-dasharray: 5,5; stroke-width: 2px !important; stroke-opacity: 0.55 !important; }
         
@@ -167,14 +169,16 @@
                 data.machines.forEach(m => {
                     const mID = m.machine.tailscale_name;
                     if (m.host.status !== 'up') hostDownSet.add(mID);
+                    // Marked with `fleet-status -offline HOST`. Only matters while the machine is down.
+                    const planned = !!m.host.marked_offline && m.host.status !== 'up';
                     nodes.push({ 
                         id: mID, label: m.machine.display_name, status: m.host.status, 
-                        type: 'host', ip: m.machine.tailscale_ip, ping: m.host.response_time_ms,
+                        planned, type: 'host', ip: m.machine.tailscale_ip, ping: m.host.response_time_ms,
                         role: m.machine.primary_role, tsname: mID
                     });
                     
                     // Backbone Link (Hub -> Machine)
-                    links.push({ source: "CORE", target: mID, status: m.host.status, tier: 'backbone' });
+                    links.push({ source: "CORE", target: mID, status: planned ? 'planned' : m.host.status, tier: 'backbone' });
 
                     if (m.services) {
                         m.services.forEach(s => {
@@ -184,7 +188,7 @@
                             const subLinkStatus = hostDownSet.has(mID) ? 'host-down' : sStatus;
                             nodes.push({ 
                                 id: sID, label: s.name, status: sStatus, 
-                                type: 'service', detail: s.tailscale_check?.detail,
+                                planned, type: 'service', detail: s.tailscale_check?.detail,
                                 port: s.port, priority: s.priority,
                                 ts_ms: s.tailscale_check?.response_time_ms,
                                 pub_url: s.public_check?.url,
@@ -202,6 +206,8 @@
                 .force("link", d3.forceLink(links).id(d => d.id)
                     .distance(d => {
                         if (d.tier === 'backbone') {
+                            // A machine that is off reports ping 0: put it farthest out, not closest
+                            if (d.target.status !== 'up') return 550;
                             const ping = d.target.ping ?? 0;
                             return Math.min(150 + Math.sqrt(ping) * 30, 550);
                         }
@@ -248,7 +254,7 @@
                 } else {
                     d3.select(this).append("circle")
                         .attr("r", d.type === 'host' ? 12 : 7)
-                        .attr("fill", d.status === 'up' ? 'var(--node-blue)' : 'var(--neon-red)');
+                        .attr("fill", d.status === 'up' ? 'var(--node-blue)' : d.planned ? '#4a5060' : 'var(--neon-red)');
                 }
             });
 
@@ -295,7 +301,7 @@
             if (tooltipHideTimer) { clearTimeout(tooltipHideTimer); tooltipHideTimer = null; }
 
             const tt = d3.select("#tooltip");
-            const statusColor = d.status === 'up' ? 'var(--neon-green)' : (d.status === 'down' ? 'var(--neon-red)' : '#f2a93b');
+            const statusColor = d.planned ? '#8a9ab0' : d.status === 'up' ? 'var(--neon-green)' : (d.status === 'down' ? 'var(--neon-red)' : '#f2a93b');
             let content = '';
 
             if (d.type === 'root') {
@@ -322,14 +328,14 @@
                 if (d.tsname) content += ` <span style='color:#5e6d7a;font-size:10px'>${d.tsname}</span>`;
                 if (d.role) content += `<br><span style='color:#5e6d7a'>${d.role.toUpperCase()}</span>`;
                 content += `<hr class='tt-divider'>`;
-                content += `STATUS: <span style='color:${statusColor}'>${d.status.toUpperCase()}</span>`;
+                content += `STATUS: <span style='color:${statusColor}'>${d.planned ? 'OFFLINE (PLANNED)' : d.status.toUpperCase()}</span>`;
                 if (d.ip) content += `<br>IP: <span style='color:var(--text-main)'>${d.ip}</span>`;
                 if (d.ping != null) content += `<br>LATENCY: <span style='color:var(--text-main)'>${d.ping}ms</span>`;
             } else {
                 content += `<strong style='font-size:13px;color:#fff'>${d.label}</strong>`;
                 if (d.priority) content += ` <span class='tt-priority'>${d.priority}</span>`;
                 content += `<hr class='tt-divider'>`;
-                content += `STATUS: <span style='color:${statusColor}'>${d.status.toUpperCase()}</span>`;
+                content += `STATUS: <span style='color:${statusColor}'>${d.planned ? 'OFFLINE (PLANNED)' : d.status.toUpperCase()}</span>`;
                 if (d.port) content += `<br>PORT: <span style='color:var(--text-main)'>:${d.port}</span>`;
                 if (d.ts_ms != null) content += `<br>TS LATENCY: <span style='color:var(--text-main)'>${d.ts_ms}ms</span>`;
                 if (d.detail) content += `<br><span style='color:#777;font-size:11px'>> ${d.detail}</span>`;

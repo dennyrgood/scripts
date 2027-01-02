@@ -269,6 +269,9 @@ body::before {
 .host-dot-inline.up   { background: var(--green); box-shadow: 0 0 6px rgba(57,211,83,0.5); }
 .host-dot-inline.down { background: var(--red);   box-shadow: 0 0 6px rgba(248,81,73,0.5); }
 .host-dot-inline.unknown { background: var(--gray); }
+.host-dot-inline.planned { background: var(--gray); }
+.card.planned .card-name, .card.planned .card-body { opacity: 0.5; }
+.card.planned .card-role { color: var(--text2); }
 
 /* ── SERVICE ROWS ──────────────────────────────────── */
 .card-body { flex: 1; }
@@ -570,6 +573,9 @@ function statColor(up, total) {
   return 'warn';
 }
 
+// Marked with `fleet-status -offline HOST`. Only matters while the machine is down.
+function isPlanned(m) { return !!m.host?.marked_offline && m.host.status !== 'up'; }
+
 function renderSvc(svc) {
   const tc = svc.tailscale_check || {};
   const pc = svc.public_check;
@@ -609,7 +615,9 @@ function renderSvc(svc) {
 
 function renderCard(m) {
   const host = m.host || {};
-  const hs = host.status || 'unknown';
+  const planned = isPlanned(m);
+  const hs = planned ? 'planned' : (host.status || 'unknown');
+  const note = planned ? ' · OFFLINE (PLANNED)' : host.marked_offline ? ' · MARKED OFFLINE' : '';
   const name = m.machine.tailscale_name;
   const isSecondary = SECONDARY.has(name);
 
@@ -626,14 +634,14 @@ function renderCard(m) {
   const pollTime = m.poll ? fmtTime(m.poll.timestamp_utc) : '—';
 
   return `
-    <div class="card${isSecondary ? ' secondary' : ''}${isCollapsed ? ' collapsed' : ''}" data-m="${name}">
+    <div class="card${isSecondary ? ' secondary' : ''}${isCollapsed ? ' collapsed' : ''}${planned ? ' planned' : ''}" data-m="${name}">
       <div class="card-header" onclick="toggle('${name}')">
         <div>
           <div class="card-name">${m.machine.display_name.toUpperCase()}</div>
-          <div class="card-role">${m.machine.primary_role.toUpperCase()}</div>
+          <div class="card-role">${m.machine.primary_role.toUpperCase()}${note}</div>
         </div>
         <div class="card-header-right">
-          <div class="host-ms">${hostMs}<span class="host-dot-inline ${statusClass(hs)}"></span></div>
+          <div class="host-ms">${hostMs}<span class="host-dot-inline ${planned ? 'planned' : statusClass(hs)}"></span></div>
           <div class="card-role" data-collapse-hint style="font-size:9px;color:var(--text3)">${isCollapsed ? '▾ EXPAND' : '▴ COLLAPSE'}</div>
         </div>
       </div>

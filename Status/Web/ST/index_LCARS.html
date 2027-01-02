@@ -296,6 +296,7 @@ body::before {
 .mrow-strip.up      { background: var(--lc-green); }
 .mrow-strip.degraded { background: var(--lc-gold); }
 .mrow-strip.down    { background: var(--lc-red-bright); }
+.mrow-strip.planned { background: #556; }
 
 /* Main content of row */
 .mrow-body {
@@ -333,6 +334,9 @@ body::before {
 }
 .mrow-latency.slow { color: var(--lc-amber); }
 .mrow-latency.offline { color: var(--lc-red-bright); }
+.mrow-latency.planned { color: #889; }
+.mrow.planned .mrow-body { opacity: 0.55; }
+.svc-chip.planned { color: #889; border-color: #445; }
 
 .mrow-role {
   font-size: 0.68rem;
@@ -406,6 +410,7 @@ body::before {
 }
 .detail-status-badge.active   { color: var(--lc-green);  border-color: rgba(0,255,136,0.5); }
 .detail-status-badge.degraded { color: var(--lc-gold);   border-color: rgba(255,204,0,0.5); }
+.detail-status-badge.planned  { color: #99a; border-color: #556; }
 .detail-status-badge.offline  { color: var(--lc-red-bright); border-color: rgba(255,51,51,0.5); }
 
 .detail-close {
@@ -443,6 +448,7 @@ body::before {
 }
 .svc-detail-row.up   { border-left-color: var(--lc-green); }
 .svc-detail-row.down { border-left-color: var(--lc-red-bright); }
+.svc-detail-row.planned { border-left-color: #556; opacity: 0.6; }
 
 .svc-detail-head {
   display: flex;
@@ -876,6 +882,7 @@ body::before {
 .node-tooltip .tt-status.up       { color: var(--lc-green); }
 .node-tooltip .tt-status.degraded { color: var(--lc-gold); }
 .node-tooltip .tt-status.down     { color: var(--lc-red-bright); }
+.node-tooltip .tt-status.planned  { color: #99a; }
 
 /* Keyboard focus ring on list rows */
 .mrow:focus-visible {
@@ -1108,8 +1115,12 @@ function ageS(u) {
   return (Date.now() - new Date(u).getTime()) / 1000;
 }
 
+/* Marked with `fleet-status -offline HOST`. Only matters while the machine is down. */
+function isPlanned(m) { return !!m.host.marked_offline && m.host.status !== 'up'; }
+
 /* Determine machine-level status from host + services */
 function machineStatus(m) {
+  if (isPlanned(m)) return 'planned';
   if (m.host.status !== 'up') return 'down';
   const hasSvcDown = m.services.some(s => s.tailscale_check?.status !== 'up');
   return hasSvcDown ? 'degraded' : 'up';
@@ -1117,7 +1128,7 @@ function machineStatus(m) {
 
 /* Determine if ANY primary-priority service is down (for red-alert) */
 function hasPrimaryServiceDown(machines) {
-  return machines.some(m =>
+  return machines.some(m => !isPlanned(m) &&
     m.services.some(s =>
       s.priority === 'P' && s.tailscale_check?.status !== 'up'
     )
@@ -1213,7 +1224,7 @@ function processData(data) {
   const operPct      = totalChecks ? Math.round((totalPassed / totalChecks) * 100) : 0;
 
   const isRedAlert    = hasPrimaryServiceDown(machines) ||
-                        machines.some(n => n.host.status !== 'up');
+                        machines.some(n => n.host.status !== 'up' && !isPlanned(n));
   const isYellowAlert = !isRedAlert && (
     actualMachinesUp < s.machines_total ||
     actualServicesUp < s.services_total
@@ -1290,8 +1301,8 @@ function renderMachineList(machines, checkerName) {
   list.innerHTML = machines.map(m => {
     const st       = machineStatus(m);
     const latency  = m.host.response_time_ms;
-    const latClass = !latency ? 'offline' : latency > 100 ? 'slow' : '';
-    const latText  = m.host.status !== 'up' ? 'OFFLINE' : (latency !== null && latency !== undefined ? latency + 'MS' : '0MS');
+    const latClass = st === 'planned' ? 'planned' : m.host.status !== 'up' ? 'offline' : latency > 100 ? 'slow' : '';
+    const latText  = st === 'planned' ? 'OFFLINE (PLANNED)' : m.host.status !== 'up' ? 'OFFLINE' : (latency !== null && latency !== undefined ? latency + 'MS' : '0MS');
 
     /* Is this the hub/checker machine? */
     const isHub = checkerName && (
@@ -1372,7 +1383,7 @@ function renderMachineList(machines, checkerName) {
       const sUp  = s.tailscale_check?.status === 'up';
       const hasPub = !!s.public_check;
       const pubOk  = s.public_check?.status === 'up';
-      let chip = `<span class="svc-chip ${sUp ? 'up' : 'down'}">${s.name.toUpperCase()}</span>`;
+      let chip = `<span class="svc-chip ${sUp ? 'up' : st === 'planned' ? 'planned' : 'down'}">${s.name.toUpperCase()}</span>`;
       if (hasPub) chip += `<span class="svc-chip pub">${pubOk ? 'PUB✓' : 'PUB✗'}</span>`;
       return chip;
     }).join('');
@@ -1382,7 +1393,7 @@ function renderMachineList(machines, checkerName) {
       ? `<span style="font-family:var(--font-data);font-size:0.58rem;padding:1px 5px;border:1px solid rgba(255,204,0,0.4);color:var(--lc-gold);background:rgba(255,204,0,0.07);margin-left:4px;">HUB</span>`
       : '';
 
-    return `<div class="mrow${isSelected ? ' selected' : ''}${isHub ? ' hub-row' : ''}"
+    return `<div class="mrow${isSelected ? ' selected' : ''}${isHub ? ' hub-row' : ''}${st === 'planned' ? ' planned' : ''}"
                  data-id="${m.machine.tailscale_name}"
                  tabindex="0"
                  onclick="selectMachine('${m.machine.tailscale_name}')">
@@ -1392,7 +1403,7 @@ function renderMachineList(machines, checkerName) {
           <span class="mrow-name">${m.machine.display_name.toUpperCase()}${hubBadge}</span>
           <span class="mrow-latency ${latClass}">${latText}</span>
         </div>
-        <div class="mrow-role">${m.machine.primary_role.toUpperCase()}</div>
+        <div class="mrow-role">${m.machine.primary_role.toUpperCase()}${m.host.marked_offline && st !== 'planned' ? ' · MARKED OFFLINE' : ''}</div>
         <div class="mrow-chips">${chips}</div>
         ${vramHtml}
         ${ollamaHtml}
@@ -1409,8 +1420,8 @@ function renderDetail(m) {
   const isUp      = m.host.status === 'up';
   const hasSvcDn  = m.services.some(s => s.tailscale_check?.status !== 'up');
   const st        = machineStatus(m);
-  const stLabel   = !isUp ? 'OFFLINE' : hasSvcDn ? 'DEGRADED' : 'ACTIVE';
-  const stClass   = !isUp ? 'offline' : hasSvcDn ? 'degraded' : 'active';
+  const stLabel   = st === 'planned' ? 'OFFLINE (PLANNED)' : !isUp ? 'OFFLINE' : hasSvcDn ? 'DEGRADED' : 'ACTIVE';
+  const stClass   = st === 'planned' ? 'planned' : !isUp ? 'offline' : hasSvcDn ? 'degraded' : 'active';
 
   /* Header */
   document.getElementById('detail-name').textContent     = m.machine.display_name.toUpperCase();
@@ -1553,7 +1564,7 @@ function renderDetail(m) {
       </div>`;
     }
 
-    return `<div class="svc-detail-row ${up?'up':'down'}">
+    return `<div class="svc-detail-row ${up?'up':st==='planned'?'planned':'down'}">
       <div class="svc-detail-head">
         <span class="svc-detail-name">${s.name.toUpperCase()}</span>
         <div class="svc-detail-badges">${pBadge}${tsBadge}${pubBadge}</div>
@@ -1843,7 +1854,7 @@ function renderSchematic(data) {
   function getBand(m) {
     const lat = m.host.response_time_ms ?? 999;
     const st  = machineStatus(m);
-    if (st === 'down') return 2;
+    if (st === 'down' || st === 'planned') return 2;
     if (lat <= 8)   return 0;
     if (lat <= 250) return 1;
     return 2;
@@ -1916,7 +1927,8 @@ function renderSchematic(data) {
     const smoothLat = window._latSmooth?.[id] ?? latency;
 
     let conduitColor = 'var(--lc-blue)';
-    if (st === 'down')               conduitColor = 'var(--lc-red-bright)';
+    if (st === 'planned')            conduitColor = '#445';
+    else if (st === 'down')          conduitColor = 'var(--lc-red-bright)';
     else if (st === 'degraded')      conduitColor = 'var(--lc-gold)';
     else if (bi === 2)               conduitColor = 'var(--lc-amber)';
     else if (bi === 1 && latency>80) conduitColor = 'var(--lc-amber)';
@@ -1939,7 +1951,7 @@ function renderSchematic(data) {
     }));
 
     /* Particles */
-    if (st !== 'down') {
+    if (st !== 'down' && st !== 'planned') {
       const numP = hasPrimary ? 2 : 1;
       for (let p = 0; p < numP; p++) {
         const dot  = svgEl('circle', { r: hasPrimary?'2.5':'1.8', fill: conduitColor, filter:'url(#glow)', opacity:'0.9' });
@@ -1986,8 +1998,8 @@ function renderSchematic(data) {
       nodeG.style.cursor = 'grabbing';
     });
 
-    const statusColor = st==='down' ? 'var(--lc-red-bright)' : st==='degraded' ? 'var(--lc-gold)' : 'var(--lc-green)';
-    const headerColor = st==='down' ? 'var(--lc-red-bright)' : st==='degraded' ? 'var(--lc-gold)'
+    const statusColor = st==='planned' ? '#667' : st==='down' ? 'var(--lc-red-bright)' : st==='degraded' ? 'var(--lc-gold)' : 'var(--lc-green)';
+    const headerColor = st==='planned' ? '#667' : st==='down' ? 'var(--lc-red-bright)' : st==='degraded' ? 'var(--lc-gold)'
                       : bi===0 ? 'var(--lc-periwinkle)' : bi===1 ? 'var(--lc-blue)' : 'var(--lc-amber)';
 
     const bx=nx-BOX_W/2, by=ny-BOX_H/2, bw=BOX_W, bh=BOX_H, hh=22, rl=12;
@@ -2008,7 +2020,8 @@ function renderSchematic(data) {
     nodeG.appendChild(role);
 
     const sl = svgEl('text', { x:bx+rl+6, y:by+hh+34, style:'font-size:9px;font-family:Share Tech Mono,monospace;font-weight:bold' });
-    if (st==='down')          { sl.setAttribute('fill','var(--lc-red-bright)'); sl.textContent='LINK_SEVERED'; }
+    if (st==='planned')       { sl.setAttribute('fill','#99a');                 sl.textContent='OFFLINE (PLANNED)'; }
+    else if (st==='down')     { sl.setAttribute('fill','var(--lc-red-bright)'); sl.textContent='LINK_SEVERED'; }
     else if (st==='degraded') { sl.setAttribute('fill','var(--lc-gold)');       sl.textContent='SERVICE_DEGRADED'; }
     else                      { sl.setAttribute('fill','var(--lc-green)');       sl.textContent=`ONLINE // ${latency}MS`; }
     nodeG.appendChild(sl);
@@ -2240,7 +2253,7 @@ function showTooltip(e, m) {
   const svcUp    = m.services.filter(s => s.tailscale_check?.status === 'up').length;
   tooltip.innerHTML = `
     <div>${m.machine.display_name.toUpperCase()}</div>
-    <div class="tt-status ${st}">${st.toUpperCase()} · ${m.host.response_time_ms || 0}MS</div>
+    <div class="tt-status ${st}">${st === 'planned' ? 'OFFLINE (PLANNED)' : st.toUpperCase() + ' · ' + (m.host.response_time_ms || 0) + 'MS'}</div>
     <div style="opacity:0.6;margin-top:2px">SVC: ${svcUp}/${svcCount} UP</div>
   `;
   tooltip.classList.add('visible');

@@ -195,6 +195,10 @@ def _check_service(tailscale_name: str, svc_cfg: dict) -> dict:
     port = svc_cfg["port"]
     check_params = svc_cfg.get("check_params", {})
 
+    # Our own services are checked on 127.0.0.1, as in Layer 1. By name, Windows tries its
+    # IPv6 addresses first and each refusal takes 2 s: 8 s per request on chatworkhorse.
+    probe_host = "127.0.0.1" if tailscale_name == CHECKER_HOST else tailscale_name
+
     # --- Layer 2: Tailscale service check ---
     if check_type == "tcp":
         # Pure TCP connect to the service's own port — deliberately NOT tcp_checker.check(),
@@ -203,7 +207,7 @@ def _check_service(tailscale_name: str, svc_cfg: dict) -> dict:
         # e.g. upsd can crash while the host it runs on stays perfectly pingable. Previously
         # this branch called check() without even forwarding `port`, so it was silently
         # re-running the Layer 1 host ping — fixed 2026-08-12 wiring up the NUT/upsd checks.
-        raw = tcp_checker.check_port_only(tailscale_name, port, TIMEOUT_TCP_MS)
+        raw = tcp_checker.check_port_only(probe_host, port, TIMEOUT_TCP_MS)
         tailscale_check = {
             "status": raw["status"],
             "response_time_ms": raw["response_time_ms"],
@@ -222,9 +226,9 @@ def _check_service(tailscale_name: str, svc_cfg: dict) -> dict:
             timeout_ms = CHECK_TYPE_TIMEOUTS_MS.get(check_type, TIMEOUT_HTTP_MS)
             # Pass check_params as additional kwargs to checker modules
             if check_params:
-                raw = checker_module.check(tailscale_name, port, timeout_ms, **check_params)
+                raw = checker_module.check(probe_host, port, timeout_ms, **check_params)
             else:
-                raw = checker_module.check(tailscale_name, port, timeout_ms)
+                raw = checker_module.check(probe_host, port, timeout_ms)
 
             tailscale_check = {
                 "status": raw["status"],

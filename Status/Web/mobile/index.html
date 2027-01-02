@@ -218,6 +218,9 @@
   .host-dot.up { background: var(--up); box-shadow: 0 0 6px rgba(34,197,94,0.4); }
   .host-dot.down { background: var(--down); box-shadow: 0 0 6px rgba(239,68,68,0.4); }
   .host-dot.unknown { background: var(--unknown); }
+  .host-dot.planned { background: var(--text3); }
+  .card.planned { opacity: 0.7; }
+  .card.planned .card-role { color: var(--text2); }
 
   .card-name {
     font-family: var(--font-display);
@@ -473,7 +476,9 @@ const API_URL = params.has('bkp')
   ? 'https://fleet-bkp.ldmathes.cc/api/status'
   : 'https://fleet.ldmathes.cc/api/status'; 
 const POLL_INTERVAL = 30000;
-const STALE_THRESHOLD = 90; // seconds
+// A healthy checker's data gets about 3 minutes old: a 60 s cycle, 30 s pause, the next
+// cycle, then this page's own 30 s refresh. Same limit as the Panel view.
+const STALE_THRESHOLD = 300; // seconds
 
 let lastData = null;
 let pollTimer = null;
@@ -594,9 +599,12 @@ function renderService(svc) {
 }
 
 // ── RENDER MACHINE CARD ────────────────────────────────
+// Marked with `fleet-status -offline HOST`. Only matters while the machine is down.
+function isPlanned(m) { return !!m.host?.marked_offline && m.host.status !== 'up'; }
 function renderMachine(m) {
   const host = m.host || {};
   const hostStatus = host.status || 'unknown';
+  const planned = isPlanned(m);
   const isSecondary = SECONDARY.includes(m.machine.tailscale_name);
   const isCollapsed = collapsed[m.machine.tailscale_name] !== false
     ? (isSecondary || hostStatus === 'down')
@@ -604,7 +612,7 @@ function renderMachine(m) {
 
   const collapsedClass = isCollapsed ? 'collapsed' : '';
   const secondaryClass = isSecondary ? 'secondary' : '';
-  const hostClass = hostStatus === 'down' ? 'host-down' : 'host-up';
+  const hostClass = planned ? 'planned' : hostStatus === 'down' ? 'host-down' : 'host-up';
 
   const hostMs = host.response_time_ms
     ? `<span class="host-ms">${host.response_time_ms}ms</span>`
@@ -615,14 +623,16 @@ function renderMachine(m) {
   const pollTime = m.poll ? fmtTime(m.poll.timestamp_utc) : '—';
   const lastSeen = `<div class="last-seen">⏱ checked ${pollTime} · via ${m.poll?.checker_host || '—'}</div>`;
 
-  const hostDetail = host.detail ? `<div class="card-role">${host.detail}</div>` : '';
+  const hostDetail = planned ? '<div class="card-role">offline (planned)</div>'
+    : host.marked_offline ? '<div class="card-role">still marked offline</div>'
+    : host.detail ? `<div class="card-role">${host.detail}</div>` : '';
 
   return `
     <div class="card ${collapsedClass} ${secondaryClass} ${hostClass}"
          data-machine="${m.machine.tailscale_name}">
       <div class="card-header" onclick="toggleCard('${m.machine.tailscale_name}')">
         <div class="card-header-left">
-          <div class="host-dot ${dotClass(hostStatus)}"></div>
+          <div class="host-dot ${planned ? 'planned' : dotClass(hostStatus)}"></div>
           <div>
             <div class="card-name">${m.machine.display_name}</div>
             <div class="card-role">${m.machine.primary_role}</div>

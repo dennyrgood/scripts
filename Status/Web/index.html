@@ -91,14 +91,14 @@
 
         /* Mapping thumbnails to your files */
         .thumb-zones    { background-image: url('SCR-20260308-nokk.png'); }
-        .thumb-organic  { background-image: url('SCR-20260308-nnyx.png'); }
         .thumb-organic-l{ background-image: url('SCR-20260308-ntns.png'); }
         .thumb-panel    { background-image: url('SCR-20260308-nogl.png'); }
         .thumb-mobile   { background-image: url('SCR-20260308-nnuq.png'); }
-        .thumb-orig     { background-image: url('SCR-20260308-nocl.png'); }
-        .thumb-ST       { background-image: url('SCR-20260402-jnel.png'); }
         .thumb-ST2      { background-image: url('SCR-20260404-byqk.png'); }
-        .thumb-tiles    { background-image: url('SCR-20260527-nrwv.png'); }
+        .thumb-tiles-ip { background-image: url('SCR-20270102-ipad.png'); }
+        .thumb-eng      { background-image: url('SCR-20270102-engineering.png'); }
+        .thumb-msd      { background-image: url('SCR-20270102-msd.png'); }
+        .thumb-stellar  { background-image: url('SCR-20270102-stellar.png'); }
         .thumb-tiles-st { background-image: url('SCR-20260605-sdze.png'); }
     </style>
 </head>
@@ -117,11 +117,35 @@
             </div>
         </a>
 
-        <a href="tiles/index.html" class="card">
-            <div class="thumb thumb-tiles"></div>
+        <a href="ST/tiles-ipad.html" class="card">
+            <div class="thumb thumb-tiles-ip"></div>
             <div class="info">
-                <h2>Tiles</h2>
-                <p>Host tile overview. Primary service metrics at a glance with drill-down detail.</p>
+                <h2>Tiles - iPad</h2>
+                <p>Compact LCARS tiles. The whole fleet on one iPad screen.</p>
+            </div>
+        </a>
+
+        <a href="ST/engineering.html" class="card">
+            <div class="thumb thumb-eng"></div>
+            <div class="info">
+                <h2>Star Trek - Engineering</h2>
+                <p>Engineering console with four screens: ship, subsystems, GPU power and the ship's log.</p>
+            </div>
+        </a>
+
+        <a href="ST/msd.html" class="card">
+            <div class="thumb thumb-msd"></div>
+            <div class="info">
+                <h2>Star Trek - Ship</h2>
+                <p>Master systems display. The fleet as a cutaway starship, one room per machine.</p>
+            </div>
+        </a>
+
+        <a href="ST/stellar.html" class="card">
+            <div class="thumb thumb-stellar"></div>
+            <div class="info">
+                <h2>Star Trek - Star Map</h2>
+                <p>Each site is a star system, each machine a planet. A lost site goes dark.</p>
             </div>
         </a>
 
@@ -129,15 +153,7 @@
             <div class="thumb thumb-zones"></div>
             <div class="info">
                 <h2>Zones</h2>
-                <p>Orbital node visualization. High-level geographical and latency-based fleet distribution.</p>
-            </div>
-        </a>
-
-        <a href="organic/index.html" class="card">
-            <div class="thumb thumb-organic"></div>
-            <div class="info">
-                <h2>Organic</h2>
-                <p>Dynamic graph-based topology. View interconnected service mesh and health hubs.</p>
+                <p>Latency map. Machines sit on rings by ping time from the checker: home, remote, timeout.</p>
             </div>
         </a>
 
@@ -145,7 +161,7 @@
             <div class="thumb thumb-organic-l"></div>
             <div class="info">
                 <h2>Organic by Latency</h2>
-                <p>Dynamic graph-based topology. View interconnected service mesh and health hubs.</p>
+                <p>Graph of machines and services. The longer the link, the slower the ping.</p>
             </div>
         </a>
 
@@ -162,22 +178,6 @@
             <div class="info">
                 <h2>Mobile</h2>
                 <p>Optimized vertical stack for handheld monitoring and quick status checks.</p>
-            </div>
-        </a>
-
-        <a href="orig/index.html" class="card">
-            <div class="thumb thumb-orig"></div>
-            <div class="info">
-                <h2>Original</h2>
-                <p>The legacy baseline view. Clean, card-based interface for core service monitoring.</p>
-            </div>
-        </a>
-
-        <a href="ST/index.html" class="card">
-            <div class="thumb thumb-ST"></div>
-            <div class="info">
-                <h2>Star Trek</h2>
-                <p>Star Trek based interface for core service monitoring.</p>
             </div>
         </a>
 

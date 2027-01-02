@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<!-- msd.html - Master Systems Display: the fleet as a cutaway starship, one room per machine.
+     Live data, layout and the lower panels are in fleet-lcars.js. Created 2027-01-02. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Master systems display</title>
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="fleet-lcars.css">
+<style>
+  .stage { padding: 5px 0; }
+  .lower section { height: 205px; }
+  .room .box { fill: #0a1124; fill-opacity: .9; stroke: #6c86c0; stroke-width: 1.2; }
+  .room .spot { fill: transparent; stroke: none; stroke-width: 2; }
+  .room .lead { fill: none; stroke: var(--gold); stroke-opacity: .8; stroke-width: 1.1; }
+  .room:hover .box, .room:focus-visible .box, .room.sel .box { stroke: #fff; stroke-width: 2; }
+  .room:hover .spot, .room:focus-visible .spot, .room.sel .spot { stroke: #fff; }
+  .room text { font: 700 16px var(--display); fill: var(--ink); }
+  .room .read { font: 400 12.5px var(--body); fill: #bccae6; }
+  .room .deck, .deck { font: 400 12.5px var(--display); fill: var(--gold); stroke: #05060d; stroke-width: 3px; paint-order: stroke; }
+  .room .lamp { fill: var(--ok); }
+  .room .m0 { fill: #2a3658; } .room .m { fill: var(--sky); } .room .m.warn { fill: var(--warn); } .room .m.down { fill: var(--down); }
+  .room.warn .box { fill: #4a3c08; stroke: var(--warn); } .room.warn .lamp { fill: var(--warn); }
+  .room.warn .spot { fill: var(--warn); fill-opacity: .28; stroke: var(--warn); } .room.warn .lead { stroke: var(--warn); }
+  .room.down .box { fill: var(--down); fill-opacity: 1; stroke: #fff; } .room.down .name, .room.down .read, .room.down .lamp { fill: #000; }
+  .room.down .spot { fill: var(--down); fill-opacity: .5; stroke: var(--down); animation: alert 1.4s steps(2, jump-none) infinite; }
+  .room.down .lead { stroke: var(--down); stroke-width: 2; }
+  .room.planned .box { stroke: #8a95b0; stroke-dasharray: 5 4; } .room.planned .name, .room.planned .read { fill: #a3aec8; } .room.planned .lamp { fill: #67718c; }
+  .room.planned .spot { fill: #05060d; fill-opacity: .72; }
+  .cell { outline: none; } .cell:hover rect, .cell:focus-visible rect { stroke: #fff; stroke-width: 2; }
+  .core { animation: coil 2.4s ease-in-out infinite; }
+  @keyframes coil { 0%, 100% { opacity: 0; } 50% { opacity: .55; } }
+  body.stale .core { animation: none; opacity: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Master systems display</h1>
+  <div id="condition"><b>Scanning</b></div>
+  <div class="count" id="c-hosts"><b>-</b>machines</div>
+  <div class="count" id="c-svc"><b>-</b>services</div>
+  <div class="count" id="c-pub"><b>-</b>public links</div>
+  <div id="source"><b>-</b>since last scan</div>
+  <nav><a href="stellar.html">Star map</a><a href="tiles.html">Tiles</a><a id="other" href="#">Backup</a></nav>
+</header>
+<main class="stage"><svg id="view" viewBox="0 76 1344 636" role="group" aria-label="Master systems display"></svg></main>
+<div class="lower"><section id="detail"></section><section id="log"></section></div>
+<script src="fleet-lcars.js"></script>
+<script>
+{
+  // The ship is a picture, msd-ship.jpg (1344 x 756); everything below is in its pixels.
+  // at: the room in the picture [x, y, width, height]. box: top left of its label.
+  // lead: the line between them. below: the room's name goes under the label, not above.
+  const ROOMS = {
+    bridge:   { at: [381, 216, 124, 41], box: [368, 100],  lead: 'M443 216V144', label: 'Bridge' },
+    holo1:    { at: [198, 262, 121, 43], box: [52, 100],   lead: 'M258 262L127 144', label: 'Holodeck 1' },
+    sensors:    { at: [322, 262, 120, 43], box: [210, 100],  lead: 'M350 262L285 144', label: 'Long-range sensors' },
+    holo3:    { at: [445, 262, 120, 43], box: [526, 100],  lead: 'M540 262L601 144', label: 'Holodeck 3' },
+    holo4:    { at: [569, 262, 82, 43],  box: [684, 100],  lead: 'M620 262L759 144', label: 'Holodeck 4' },
+    holo2:  { at: [198, 310, 121, 43], box: [25, 400],   lead: 'M240 353L100 400', below: true, label: 'Holodeck 2' },
+    ops: { at: [322, 310, 120, 43], box: [183, 400],  lead: 'M370 353L258 400', below: true, label: 'Operations' },
+    lab1: { at: [445, 310, 120, 43], box: [341, 400],  lead: 'M490 353L416 400', below: true, label: 'Science lab' },
+    lab2:     { at: [569, 310, 82, 43],  box: [370, 468],  lead: 'M605 353L520 490', below: true, label: 'Science lab, standby' },
+    eng1:     { at: [846, 440, 136, 62], box: [840, 345],  lead: 'M914 440V389', label: 'Main engineering' },
+    eng2:     { at: [846, 506, 136, 64], box: [855, 642],  lead: 'M914 570L930 642', below: true, label: 'Main engineering' },
+    cargo1:   { at: [643, 446, 135, 55], box: [405, 642],  lead: 'M643 490H634V590L500 642', below: true, label: 'Cargo bay 1' },
+    cargo2:   { at: [643, 506, 135, 64], box: [565, 642],  lead: 'M700 570L645 642', below: true, label: 'Cargo bay 2' },
+    shuttle1: { at: [986, 462, 182, 62], box: [1185, 345], lead: 'M1166 470L1250 389', label: 'Shuttlebay, upper deck' },
+    shuttle2: { at: [986, 527, 83, 43],  box: [1015, 642], lead: 'M1030 570L1090 642', below: true, label: 'Shuttlebay, lower deck' },
+    shuttle3: { at: [1073, 527, 88, 43], box: [1175, 642], lead: 'M1120 570L1250 642', below: true, label: 'Shuttlebay, lower deck' },
+  };
+  const W = 150, H = 44;
+
+  function room(m) {
+    const p = place(m), r = ROOMS[p.room]; if (!r) return '';
+    const st = status(m), [x, y, w, h] = r.at, [bx, by] = r.box, txt = reading(m);
+    // a room with a fault gives the meters' space to the fault text
+    const bars = st === 'ok' ? meters(m).map((b, i) => {
+      const mx = bx + W - 27 + i * 8, mh = Math.max(2, 30 * Math.min(100, b.pct) / 100);
+      return `<rect class="m0" x="${mx}" y="${by + 7}" width="5" height="30"/><rect class="m ${i ? level(b.pct) : ''}" x="${mx}" y="${by + 37 - mh}" width="5" height="${mh}"/>`;
+    }).join('') : '';
+    const max = Math.floor((W - (bars ? 40 : 14)) / 6.5);
+    return `<g class="room ${st}${fleet.selected === hostOf(m) ? ' sel' : ''}" data-host="${esc(hostOf(m))}" tabindex="0" role="button" aria-label="${esc(`${p.name}, ${r.label}: ${txt}`)}">
+      <path class="lead" d="${r.lead}"/><rect class="spot" x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/>
+      <rect class="box" x="${bx}" y="${by}" width="${W}" height="${H}" rx="5"/><circle class="lamp" cx="${bx + 12}" cy="${by + 14}" r="4"/>
+      <text class="name" x="${bx + 21}" y="${by + 20}">${esc(p.name)}</text><text class="read" x="${bx + 8}" y="${by + 37}">${esc(txt.length > max ? txt.slice(0, max - 1) + '…' : txt)}</text>${bars}
+      <text class="deck" x="${bx + 2}" y="${r.below ? by + H + 14 : by - 5}">${esc(r.label)}</text></g>`;
+  }
+
+  // Warp core: the upper half is amsterdamdesktop, the lower half chatworkhorse, the two
+  // checkers. A half goes dark red when that checker's own Fleet API is not answering.
+  function warpCore() {
+    return ['amsterdamdesktop', 'chatworkhorse'].map((h, i) => {
+      const api = machines().find(m => hostOf(m) === h)?.services.find(s => s.name === 'Fleet API');
+      const box = `x="788" y="${436 + i * 68}" width="50" height="68"`;
+      return api && svcStatus(api) === 'up' ? `<ellipse class="core" cx="813" cy="${474 + i * 60}" rx="42" ry="46" fill="url(#glow)"/>`
+        : `<rect ${box} fill="#2a0008" opacity=".72"/><rect ${box} fill="var(--down)" opacity=".4"/>`;
+    }).join('') + '<path d="M813 574V640" stroke="#ffb84d" stroke-width="1.1"/>'
+      + '<text class="deck" x="785" y="655" text-anchor="middle"><tspan x="785">Warp core,</tspan><tspan x="785" dy="15">the two checkers</tspan></text>';
+  }
+
+  // Engine: one lit cell per public link. Pointing at a cell names it, clicking opens it.
+  // An address that is up but answers 4xx (the Flask APIs) has no page, so it is not a link.
+  function engine() {
+    const links = machines().filter(m => !isPlanned(m)).flatMap(m => m.services.filter(s => s.public_check).map(s => {
+      const c = s.public_check, up = c.status === 'up', page = !(up && c.http_code >= 400);
+      return { up, page, url: c.url, text: `${place(m).name} ${s.name}: ${c.url.replace('https://', '')}${up ? page ? '' : ', up (no page to open)' : ', down'}` };
+    }));
+    const w = 181 / Math.max(1, links.length);
+    return '<rect x="1104" y="275" width="186" height="23" rx="3" fill="#0b1830"/>'
+      + links.map((l, i) => {
+        const cell = `<rect x="${1107 + i * w}" y="278" width="${w - 3}" height="17" rx="2" fill="${l.up ? '#7fd4ff' : 'var(--down)'}"/>`;
+        return l.page ? `<a class="cell" href="${esc(l.url)}" target="_blank" rel="noopener" data-link="${esc(l.text)}" aria-label="${esc(l.text)}">${cell}</a>`
+          : `<g class="cell" tabindex="0" role="img" data-link="${esc(l.text)}" aria-label="${esc(l.text)}">${cell}</g>`;
+      }).join('')
+      + `<path d="M1197 275V186" stroke="#ffb84d" stroke-width="1.1"/><text class="deck" id="link-name" x="1197" y="180" text-anchor="middle">${LINKS}</text>`;
+  }
+  const LINKS = 'Public links';
+  const nameLink = e => { const t = $('link-name'); if (t) t.textContent = e.target.closest('[data-link]')?.dataset.link || LINKS; };
+  for (const ev of ['mouseover', 'mouseleave', 'focusin', 'click']) $('view').addEventListener(ev, nameLink);
+
+  const ship = `<defs><radialGradient id="glow"><stop offset="0" stop-color="#dff4ff"/><stop offset="1" stop-color="#4fa8ff" stop-opacity="0"/></radialGradient></defs>
+    <image href="msd-ship.jpg" width="1344" height="756"/>`;
+  const key = '<text class="deck" x="25" y="668">Meters, left to right:</text><text class="deck" x="25" y="684">CPU, memory, fullest disk</text>';
+
+  start({
+    page: 'msd.html',
+    describe: m => { const p = place(m); return `${ROOMS[p.room]?.label || 'Uncharted'}, ${SITES[p.site] || 'site unknown'}`; },
+    draw() { $('view').innerHTML = ship + key + engine() + warpCore() + machines().map(room).join(''); },
+  });
+}
+</script>
+</body>
+</html>

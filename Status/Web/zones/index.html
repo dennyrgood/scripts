@@ -12,6 +12,7 @@
     --blue:        #3cb4ff;
     --amber:       #f5a623;
     --red:         #ff3d3d;
+    --planned:     #5a6b7a;
     --text:        #8ba0b4;
     --text-bright: #d4e4f0;
     --mono:        'JetBrains Mono', monospace;
@@ -82,17 +83,21 @@
   .spoke.up      { stroke: var(--green); }
   .spoke.down    { stroke: var(--red); }
   .spoke.unknown { stroke: var(--amber); }
+  .spoke.planned { stroke: var(--planned); }
 
   .host-group { cursor: pointer; }
   .host-ring { fill: none; stroke-width: 1.5; opacity: 0.6; transition: opacity 0.2s; }
   .host-ring.up      { stroke: var(--green); }
   .host-ring.down    { stroke: var(--red); }
   .host-ring.unknown { stroke: var(--amber); }
+  .host-ring.planned { stroke: var(--planned); }
+  .host-group.planned { opacity: 0.6; }
   .host-group:hover .host-ring { opacity: 1; }
 
   .host-dot.up      { fill: var(--green); }
   .host-dot.down    { fill: var(--red); }
   .host-dot.unknown { fill: var(--amber); }
+  .host-dot.planned { fill: var(--planned); }
 
   .host-name { font-family: var(--sans); font-size: 13px; font-weight: 600; fill: var(--text-bright); letter-spacing: 1px; }
   .host-ping { font-family: var(--mono); font-size: 10px; fill: var(--text); opacity: 0.6; }
@@ -101,11 +106,13 @@
   .svc-dot.up      { fill: var(--blue); }
   .svc-dot.down    { fill: var(--red); }
   .svc-dot.unknown { fill: var(--amber); }
+  .svc-dot.planned { fill: var(--planned); }
 
   .svc-line { stroke-width: 1; stroke-opacity: 0.3; fill: none; }
   .svc-line.up      { stroke: var(--blue); }
   .svc-line.down    { stroke: var(--red); }
   .svc-line.unknown { stroke: var(--amber); }
+  .svc-line.planned { stroke: var(--planned); }
 
   .svc-label { font-family: var(--mono); font-size: 9px; fill: var(--text); opacity: 0.75; pointer-events: none; }
 
@@ -145,6 +152,7 @@
   .detail-stat .ds-val   { font-family: var(--mono); font-size: 14px; color: var(--text-bright); font-weight: 700; }
   .detail-stat .ds-val.up   { color: var(--green); }
   .detail-stat .ds-val.down { color: var(--red); }
+  .detail-stat .ds-val.planned { color: var(--text); font-size: 11px; }
 
   .detail-section-title { font-family: var(--mono); font-size: 9px; letter-spacing: 3px; color: #2a3f50; text-transform: uppercase; margin: 20px 0 10px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.04); }
 
@@ -153,6 +161,7 @@
   .svc-card.up      { border-left: 2px solid var(--green); }
   .svc-card.down    { border-left: 2px solid var(--red); }
   .svc-card.unknown { border-left: 2px solid var(--amber); }
+  .svc-card.planned { border-left: 2px solid var(--planned); opacity: 0.6; }
 
   .svc-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
   .svc-card-name { font-family: var(--sans); font-size: 14px; font-weight: 600; color: var(--text-bright); letter-spacing: 1px; }
@@ -184,6 +193,7 @@
   .legend-dot.r0 { border-color: rgba(0,232,135,0.4);  background: rgba(0,232,135,0.1); }
   .legend-dot.r1 { border-color: rgba(60,180,255,0.4); background: rgba(60,180,255,0.1); }
   .legend-dot.r2 { border-color: rgba(245,166,35,0.4); background: rgba(245,166,35,0.1); }
+  .legend-dot.rp { border-color: var(--planned); background: rgba(90,107,122,0.3); }
   .legend-dot.r3 { border-color: rgba(255,61,61,0.4);  background: rgba(255,61,61,0.1); }
 </style>
 </head>
@@ -210,6 +220,7 @@
       <div class="legend-item"><div class="legend-dot r0"></div> &lt;5ms — home LAN</div>
       <div class="legend-item"><div class="legend-dot r1"></div> 5–200ms — WAN</div>
       <div class="legend-item"><div class="legend-dot r3"></div> timeout / down</div>
+      <div class="legend-item"><div class="legend-dot rp"></div> offline (planned)</div>
       <div class="legend-item" style="margin-top:4px;color:#1a3040;font-size:8px">piecewise · inner = 50% canvas</div>
     </div>
   </div>
@@ -246,6 +257,10 @@ let lastTimestamp = null;
 let currentData   = null;
 
 // ── UTILITIES ─────────────────────────────────────────────────────
+// Marked with `fleet-status -offline HOST`. Only matters while the machine is down.
+function isPlanned(m) { return !!m.host?.marked_offline && m.host.status !== 'up'; }
+function hostStatus(m) { return isPlanned(m) ? 'planned' : (m.host?.status || 'unknown'); }
+
 // Piecewise radius mapping — inner band gets half the canvas:
 //   0ms       → 0 (center/checker)
 //   0–5ms     → 0 … 50% maxR   (home LAN machines)
@@ -295,7 +310,7 @@ function parseModel(detail) {
 // ── SERVICE ARC RENDERER ──────────────────────────────────────────
 // neighborAngle: angle toward the nearest neighboring host — services fan away from it
 // hostR: the host's radius from center — used to scale the service orbit proportionally
-function renderServices(parent, services, hx, hy, baseAngle, awayFromCenter, neighborAngle, hostR) {
+function renderServices(parent, services, hx, hy, baseAngle, awayFromCenter, neighborAngle, hostR, planned) {
   const count        = services.length;
   const svcArcSpread = Math.min(110, count * 24);
   // Service orbit scales with host's distance from center:
@@ -322,7 +337,7 @@ function renderServices(parent, services, hx, hy, baseAngle, awayFromCenter, nei
   }
 
   services.forEach((s, si) => {
-    const sStatus = s.tailscale_check?.status || 'unknown';
+    const sStatus = planned ? 'planned' : (s.tailscale_check?.status || 'unknown');
     const sOffset = count === 1 ? 0
       : -svcArcSpread / 2 + si * (svcArcSpread / (count - 1));
     let sAngle  = fanBase + sOffset;
@@ -410,17 +425,12 @@ function render(data) {
   // ── Host layout pre-computation (needed before center node for gap-finding) ──
   const checkerName    = data.meta?.checker_host || 'fleet';
   const machines       = data.machines || [];
-  const checkerMachine = machines.find(m =>
-    m.machine.tailscale_name === checkerName ||
-    checkerName.startsWith(m.machine.tailscale_name) ||
-    m.machine.tailscale_name.startsWith(checkerName)
-  );
+  // Exact name first: "chatworkhorseunix" also starts with "chatworkhorse". The prefix match
+  // is for amsterdamdesktop, which reports its name cut to 15 letters (amsterdamdeskto).
+  const checkerMachine = machines.find(m => m.machine.tailscale_name === checkerName)
+    || machines.find(m => m.machine.tailscale_name.startsWith(checkerName));
 
-  const hostMachines = machines.filter(m =>
-    m.machine.tailscale_name !== checkerName &&
-    !checkerName.startsWith(m.machine.tailscale_name) &&
-    !m.machine.tailscale_name.startsWith(checkerName)
-  );
+  const hostMachines = machines.filter(m => m !== checkerMachine);
 
   const MIN_R_FRAC     = 0.18;
   const INNER_MS       = 5;
@@ -428,7 +438,10 @@ function render(data) {
   const outerHosts     = hostMachines.filter(m => (m.host?.response_time_ms ?? 9999) >  INNER_MS || m.host?.status !== 'up');
   const innerR         = maxR * RING_RADII[0] * 0.85;
   const innerAngleStep = 360 / (innerHosts.length || 1);
-  const outerAngleStep = 360 / (outerHosts.length || 1);
+  // Remote machines go in the gaps between the home machines, so they don't sit behind them.
+  const useGaps        = innerHosts.length > 0 && outerHosts.length <= innerHosts.length;
+  const outerAngleStep = useGaps ? innerAngleStep : 360 / (outerHosts.length || 1);
+  const outerStart     = 180 + (innerHosts.length ? innerAngleStep / 2 : 0);
 
   const innerLayout = innerHosts.map((m, i) => ({
     m,
@@ -439,12 +452,12 @@ function render(data) {
 
   const outerLayout = outerHosts.map((m, i) => {
     const ping = m.host?.response_time_ms ?? null;
-    const rawR = (status !== 'up')
+    const rawR = (m.host?.status !== 'up')
       ? maxR * RING_RADII[2] * 0.92
       : pingToRadius(ping, maxR);
     return {
       m,
-      angle: 180 + i * outerAngleStep,
+      angle: outerStart + i * outerAngleStep,
       r:     Math.max(rawR, maxR * MIN_R_FRAC),
       ping,
     };
@@ -495,7 +508,7 @@ function render(data) {
 
   hostLayout.forEach(({ m, angle, r }, idx) => {
     const ping   = m.host?.response_time_ms ?? null;
-    const status = m.host?.status || 'unknown';
+    const status = hostStatus(m);
     const pos    = polarToXY(cx, cy, r, angle);
 
     // Find angle to nearest neighbor for service fan direction
@@ -515,7 +528,7 @@ function render(data) {
     zl.appendChild(svgEl('line', { x1: cx, y1: cy, x2: pos.x, y2: pos.y, class: `spoke ${status}` }));
 
     const g = ns('g');
-    g.setAttribute('class', 'host-group');
+    g.setAttribute('class', `host-group ${status}`);
     g.style.cursor = 'pointer';
 
     g.appendChild(svgEl('circle', { cx: pos.x, cy: pos.y, r: 16, class: `host-ring ${status}` }));
@@ -534,13 +547,13 @@ function render(data) {
     nameEl.textContent = displayName.length > 16 ? displayName.substring(0, 16) + '...' : displayName;
     g.appendChild(nameEl);
 
-    if (ping != null) {
+    if (status !== 'up' || ping != null) {
       const pingEl = svgEl('text', { x: lx, y: ly + 14, class: 'host-ping', 'text-anchor': anchor });
-      pingEl.textContent = `${ping}ms`;
+      pingEl.textContent = status === 'up' ? `${ping}ms` : status === 'planned' ? 'offline (planned)' : status;
       g.appendChild(pingEl);
     }
 
-    if (services.length) renderServices(g, services, pos.x, pos.y, angle, true, nearestAngle, r);
+    if (services.length) renderServices(g, services, pos.x, pos.y, angle, true, nearestAngle, r, status === 'planned');
 
     g.addEventListener('click', () => showDetail(m));
     zl.appendChild(g);
@@ -553,7 +566,7 @@ function showTooltip(e, svc, status) {
   const vram = parseVRAM(svc.tailscale_check?.detail);
   let html   = `<strong style="color:#fff">${svc.name}</strong>`;
   if (svc.priority) html += ` <span style="color:var(--amber);font-size:9px">${svc.priority}</span>`;
-  html += `<br><span style="color:${status === 'up' ? 'var(--green)' : 'var(--red)'}">${status.toUpperCase()}</span>`;
+  html += `<br><span style="color:${status === 'up' ? 'var(--green)' : status === 'planned' ? 'var(--text)' : 'var(--red)'}">${status === 'planned' ? 'OFFLINE (PLANNED)' : status.toUpperCase()}</span>`;
   if (svc.port) html += ` · :${svc.port}`;
   if (svc.tailscale_check?.response_time_ms != null) html += ` · ${svc.tailscale_check.response_time_ms}ms`;
   if (vram) html += `<br><span style="color:var(--blue)">${vram.used}/${vram.total}GB VRAM</span>`;
@@ -582,8 +595,8 @@ function showDetail(m) {
   placeholder.style.display = 'none';
   inner.style.display       = 'block';
 
-  const status = m.host?.status || 'unknown';
-  const ping   = m.host?.response_time_ms;
+  const status = hostStatus(m);
+  const ping   = m.host?.status === 'up' ? m.host.response_time_ms : null;
 
   let html = `
     <div class="detail-host-name">${m.machine.display_name}</div>
@@ -591,7 +604,7 @@ function showDetail(m) {
     <div class="detail-stat-row">
       <div class="detail-stat">
         <div class="ds-label">STATUS</div>
-        <div class="ds-val ${status}">${status.toUpperCase()}</div>
+        <div class="ds-val ${status}">${status === 'planned' ? 'OFFLINE (PLANNED)' : status.toUpperCase()}</div>
       </div>
       <div class="detail-stat">
         <div class="ds-label">LATENCY</div>
@@ -605,10 +618,12 @@ function showDetail(m) {
 
   if (m.host?.detail) html += `<div class="svc-detail-text" style="margin-bottom:12px">${m.host.detail}</div>`;
 
+  if (m.host?.marked_offline && status === 'up') html += `<div class="svc-detail-text" style="margin-bottom:12px">Still marked offline: run fleet-status -online</div>`;
+
   html += `<div class="detail-section-title">Services</div>`;
 
   (m.services || []).forEach(s => {
-    const ss     = s.tailscale_check?.status || 'unknown';
+    const ss     = status === 'planned' ? 'planned' : (s.tailscale_check?.status || 'unknown');
     const vram   = parseVRAM(s.tailscale_check?.detail);
     const model  = parseModel(s.tailscale_check?.detail);
     const tsMs   = s.tailscale_check?.response_time_ms;

@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<!-- engineering.html - main engineering console: one LCARS frame, four screens.
+     #ship (master systems display), #subsystems, #power, #log. All of it is live data.
+     Grew out of msd-wall.html, with ideas from a mock-up (frame, colours, screens).
+     Live data, layout and the two lower panels are in fleet-lcars.js. Created 2027-01-02. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Main engineering</title>
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="fleet-lcars.css">
+<style>
+  :root { --bg: #000; --ink: #ffdcb8; --dim: #c3a6cc; --tan: #ff9900; --peach: #ffcc99; --lilac: #cc99cc; --sky: #99ccff; --rust: #9999ff;
+    --ok: #99ccff; --warn: #ffe633; --down: #ff2f2f; --body: var(--display); --off: #6d6279; --frame: var(--tan); --side: 164px; }
+  body:has(#condition.down) { --frame: var(--down); }
+  body { text-transform: uppercase; padding: 8px; height: 100vh; }
+  .frame { flex: 1; min-height: 0; display: grid; gap: 5px 0; grid-template: 66px minmax(0, 1fr) 30px 178px / var(--side) minmax(0, 1fr); }
+
+  /* frame: two curved corners, each a coloured block with a rounded black bite */
+  .corner { background: var(--frame); position: relative; color: #000; font: 700 14px/1 var(--display); display: flex; justify-content: flex-end; padding: 10px 12px; }
+  .corner::after { content: ''; position: absolute; right: 0; width: 34px; height: 40px; background: #000; }
+  .corner.t { border-radius: 44px 0 0 0; } .corner.t::after { bottom: 0; border-radius: 26px 0 0 0; }
+  .corner.b { border-radius: 0 0 0 44px; grid-row: 3 / 5; background: var(--lilac); align-items: flex-end; }
+  .corner.b::after { top: 26px; bottom: 0; height: auto; border-radius: 26px 0 0 0; }
+  body:has(#condition.down) .corner.b { background: var(--down); }
+  .bars { display: flex; gap: 5px; height: 26px; }
+  .bars > * { background: var(--peach); color: #000; font: 700 14px/26px var(--display); padding: 0 9px; text-align: right; white-space: nowrap; overflow: hidden; }
+  .bars > :last-child { border-radius: 0 13px 13px 0; }
+  .top h1 { font: 700 32px/36px var(--display); color: var(--tan); letter-spacing: 1px; padding-left: 8px; display: flex; justify-content: space-between; margin-top: 5px; white-space: pre; }
+  .top h1 time { font-size: 18px; color: var(--sky); letter-spacing: 0; }
+
+  .side { display: flex; flex-direction: column; gap: 5px; min-height: 0; }
+  .side > * { background: var(--sky); color: #000; padding: 4px 12px; text-align: right; text-decoration: none; font: 700 14px/1.15 var(--display); display: flex; flex-direction: column; justify-content: center; min-height: 44px; }
+  .side b { font-size: 20px; }
+  .side .count { background: var(--lilac); } #c-svc:not(.bad) { background: var(--rust); } .side .count.bad, #source.bad { background: var(--down); }
+  #source { background: var(--peach); } #condition { min-width: 0; min-height: 56px; background: var(--sky); } #condition.warn { background: var(--warn); } #condition.down { background: var(--down); }
+  .side a { min-height: 34px; font-size: 17px; } .side a[aria-current] { background: var(--tan); margin-left: 10px; }
+  .side .fill { flex: 1; min-height: 8px; background: var(--rust); }
+  .side .small { flex-direction: row; background: none; padding: 0; gap: 5px; min-height: 28px; } .side .small a { flex: 1; min-height: 0; font-size: 14px; background: var(--peach); padding: 0; text-align: center; text-decoration: none; color: #000; display: grid; place-items: center; }
+
+  .stage { padding: 0 0 0 14px; display: block; overflow: auto; min-height: 0; }
+  .stage > .ship { width: 100%; height: 100%; min-width: 980px; margin: 0; }
+  .lower { padding: 0 0 0 14px; gap: 34px; min-height: 0; }
+  .lower section { background: none; border: 0; border-radius: 0; padding: 0; height: 100%; font-size: 16px; line-height: 1.35; }
+  h2 { color: var(--tan); } .where { text-transform: none; } #log h2 { color: var(--lilac); } ol time { color: var(--sky); } ol .up { color: var(--rust); }
+  .row i { border-radius: 2px; width: 14px; } .meter, .meter div { border-radius: 0; } .meter { background: #23202e; }
+  body[data-view=log] .frame { grid-template-rows: 66px minmax(0, 1fr) 30px 0; } body[data-view=log] .lower { display: none; }
+  body[data-view=log] .corner.b { grid-row: 3; border-radius: 0 0 0 26px; height: 26px; } body[data-view=log] .corner.b::after { display: none; }
+
+  /* subsystems */
+  .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(124px, 1fr); gap: 8px; min-height: 100%; }
+  .card { border-left: 8px solid var(--c); background: #0c0b12; padding: 7px 12px; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; outline: none; }
+  .card:hover, .card:focus-visible, .card.sel { background: #1b1926; }
+  .card header { padding: 0; display: block; }
+  .card header > * { background: none; padding: 0; min-height: 0; display: block; font: 700 20px/1.2 var(--display); color: var(--peach); white-space: nowrap; }
+  .card header span { font-size: 16px; font-weight: 400; color: var(--sky); overflow: hidden; text-overflow: ellipsis; }
+  .card .row { min-height: 20px; font-size: 15px; } .card .row > :first-child { width: 48px; } .card .row > :last-child { color: var(--peach); width: 38px; }
+  .card .m1 { background: var(--lilac); } .card .m2 { background: var(--rust); } .card .meter .warn { background: var(--warn); } .card .meter .down { background: var(--down); }
+  .card.warn { --c: var(--warn) !important; } .card.warn header > * { color: var(--warn); }
+  .card.down { --c: var(--down) !important; background: #3a0a0e; } .card.down header > * { color: #ff8080; }
+  .card.planned { --c: #5d5668 !important; } .card.planned header > * { color: #a99bb8; }
+
+  /* power */
+  .power { display: grid; grid-template-columns: 120px 90px minmax(0, 1fr) minmax(0, 1.5fr); gap: 12px 0; height: 100%; min-height: 420px; }
+  .power .core { grid-row: 1 / -1; display: flex; flex-direction: column; gap: 6px; border: 2px solid var(--tan); padding: 8px; text-align: center; color: var(--peach); font-size: 16px; }
+  .power .core i { flex: 1; border-radius: 6px; background: var(--sky); } .power .core i.off { background: var(--down); }
+  .pipe { align-self: center; height: 12px; background: repeating-linear-gradient(90deg, var(--c) 0 14px, transparent 14px 22px) 0 0 / 22px 100%; animation: flow var(--t, 2s) linear infinite; }
+  @keyframes flow { to { background-position: 22px 0; } } body.stale .pipe, .pipe.off { animation: none; }
+  .unit { border: 2px solid var(--c); border-left-width: 14px; padding: 8px 14px; cursor: pointer; display: flex; flex-direction: column; justify-content: space-evenly; outline: none; }
+  .unit:hover, .unit:focus-visible, .unit.sel { background: #14121c; } .unit h2 { color: var(--peach); font-size: 23px; } .unit p { color: var(--sky); font-size: 17px; }
+  .unit .meter { height: 14px; flex: none; }
+  .trace { margin-left: 18px; display: grid; grid-template: 24px minmax(0, 1fr) 20px / 42px minmax(0, 1fr); font-size: 15px; color: var(--dim); }
+  .trace .names { grid-column: 2; display: flex; gap: 22px; } .trace .names span { color: var(--c); }
+  .trace .y { display: flex; flex-direction: column; justify-content: space-between; text-align: right; padding-right: 7px; line-height: 1; }
+  .trace svg { width: 100%; height: 100%; min-width: 0; margin: 0; border-left: 2px solid #453f55; border-bottom: 2px solid #453f55; overflow: visible; }
+  .trace svg path { fill: none; stroke-width: 2.5; vector-effect: non-scaling-stroke; } .trace svg .mid { stroke: #2d2938; stroke-width: 1; }
+  .trace .x { grid-column: 2; display: flex; justify-content: space-between; } .trace .none { align-self: center; font-size: 17px; }
+
+  /* log */
+  .filters { display: flex; gap: 5px; position: sticky; top: 0; background: #000; padding-bottom: 8px; }
+  .filters button { font: 700 17px/1 var(--display); text-transform: uppercase; color: #000; background: var(--rust); border: 0; padding: 9px 18px; min-width: 130px; text-align: right; cursor: pointer; }
+  .filters button:first-child { border-radius: 18px 0 0 18px; } .filters button:last-child { border-radius: 0 18px 18px 0; } .filters [aria-pressed=true] { background: var(--tan); } .filters button:focus-visible { outline: 2px solid #fff; }
+  .full li { grid-template-columns: 130px 110px minmax(0, 1fr); font-size: 18px; border-left: 8px solid var(--c); padding: 4px 12px; margin-bottom: 3px; background: #0c0b12; } .full b { color: var(--c); font-weight: 700; }
+
+  .line { fill: #000; stroke: var(--peach); stroke-width: 2; stroke-linejoin: round; }
+  .decks { fill: none; stroke: #b88a5a; stroke-width: 1; opacity: .75; }
+  .room { cursor: pointer; }
+  .room .spot { stroke: #000; stroke-width: 2; }
+  .room .lead { fill: none; stroke: var(--peach); stroke-width: 1.3; }
+  .room .bar { fill: var(--c); } .room .spot { fill: var(--c); }
+  .room text { font: 700 20px var(--display); fill: var(--peach); }
+  .room .read { font: 400 16px var(--display); fill: var(--sky); } .room .nums { font: 400 14.5px var(--display); fill: var(--lilac); }
+  .room .nums .warn { fill: var(--warn); } .room .nums .down { fill: var(--down); }
+  .room .mark { fill: none; stroke: #000; stroke-opacity: .55; stroke-width: 1.5; }
+  .room:hover .spot, .room:focus-visible .spot, .room.sel .spot { stroke: #fff; } .room:hover .name, .room:focus-visible .name, .room.sel .name { fill: #fff; }
+  .room.warn { --c: var(--warn) !important; } .room.warn .read, .room.warn .name { fill: var(--warn); } .room.warn .lead { stroke: var(--warn); }
+  .room.down { --c: var(--down) !important; } .room.down .read, .room.down .name { fill: #ff7070; } .room.down .lead { stroke: var(--down); stroke-width: 2.5; }
+  .room.down .spot, .room.down .bar { animation: alert 1.4s steps(2, jump-none) infinite; }
+  .room.planned .spot { fill: #000; stroke: #8d7f9c; stroke-dasharray: 5 4; } .room.planned .bar { fill: #6d6279; } .room.planned text, .room.planned .read { fill: #a99bb8; } .room.planned .lead { stroke: #6d6279; } .room.planned .mark { stroke: none; }
+  .tag { font: 400 16px var(--display); fill: var(--tan); } .tag.big { font-weight: 700; font-size: 20px; }
+  .coil { animation: coil 2.4s ease-in-out infinite; } @keyframes coil { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+  body.stale .coil { animation: none; }
+  .cell { outline: none; } .cell:hover rect, .cell:focus-visible rect { stroke: #fff; stroke-width: 2; }
+  @media (max-width: 1000px), (max-height: 700px) {
+    body { height: auto; } .frame { grid-template-rows: 66px auto 30px auto; } .lower section { height: auto; max-height: 300px; } .cards { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } .stage > .ship { height: auto; }
+  }
+  @media (max-width: 760px) {
+    :root { --side: 20px; } .corner { font-size: 0; padding: 0; } .corner::after { width: 12px; } .top h1 { font-size: 24px; } .top h1 time, .bars .opt { display: none; }
+    .frame { grid-template-rows: 66px auto auto 30px auto; } .side { grid-column: 1 / -1; flex-flow: row wrap; } .side > * { flex: 1 1 90px; } .side .fill { display: none; } .stage { grid-column: 1 / -1; padding: 0; }
+    .corner.b { grid-row: 4 / 6; } .power { grid-template-columns: minmax(0, 1fr); height: auto; } .power .core { grid-row: auto; flex-direction: row; } .power .core i { min-height: 24px; } .pipe { display: none; } .trace { height: 190px; }
+  }
+</style>
+</head>
+<body data-view="ship">
+<div class="frame">
+  <div class="corner t">Fleet</div>
+  <div class="top"><div class="bars"><div style="flex:2;background:var(--frame)"></div><div class="opt" id="m-checker" style="flex:3"></div><div class="opt" id="m-cycle" style="flex:2;background:var(--lilac)"></div><div class="opt" id="m-next" style="flex:3;background:var(--rust)"></div><div style="flex:1;background:var(--frame)"></div></div>
+    <h1><span id="title"></span><time id="clock"></time></h1></div>
+  <nav class="side">
+    <div id="condition"><b>Scanning</b></div>
+    <div class="count" id="c-hosts"><b>-</b>machines</div>
+    <div class="count" id="c-svc"><b>-</b>services</div>
+    <div class="count" id="c-pub"><b>-</b>public links</div>
+    <div id="source"><b>-</b>since last scan</div>
+    <div class="fill"></div>
+    <a href="#ship">Master systems</a><a href="#subsystems">Subsystems</a><a href="#power">Power</a><a href="#log">Log</a>
+    <div class="small"><a href="stellar.html">Map</a><a href="tiles.html">Tiles</a><a id="other" href="#">Backup</a></div>
+  </nav>
+  <main class="stage" id="view"></main>
+  <div class="corner b"></div>
+  <div class="bars" style="align-self:start"><div style="flex:3;background:var(--lilac)"></div><div style="flex:2;background:var(--sky)"></div><div style="flex:1;background:var(--tan)"></div><div style="flex:3"></div><div style="flex:1;background:var(--rust)"></div></div>
+  <div class="lower"><section id="detail"></section><section id="log"></section></div>
+</div>
+<script src="fleet-lcars.js"></script>
+<script>
+{
+  // ── SCREEN: MASTER SYSTEMS ─────────────────────────────────────────
+  // at: the room's block in the ship. to: top left of its label. lead: the line between them.
+  const ROOMS = {
+    bridge:   { at: [480, 170, 88, 20],   to: [521, 24],   c: 'peach', lead: 'M524 170V84', label: 'Bridge' },
+    holo1:    { at: [340, 212, 88, 26],   to: [147, 24],   c: 'lilac', lead: 'M384 212V130H150V84', label: 'Holodeck 1' },
+    sensors:  { at: [434, 212, 88, 26],   to: [334, 24],   c: 'sky',   lead: 'M466 212V112H337V84', label: 'Long-range sensors' },
+    holo3:    { at: [528, 212, 88, 26],   to: [708, 24],   c: 'lilac', lead: 'M584 212V112H711V84', label: 'Holodeck 3' },
+    holo4:    { at: [622, 212, 88, 26],   to: [895, 24],   c: 'lilac', lead: 'M666 212V130H898V84', label: 'Holodeck 4' },
+    holo2:    { at: [340, 272, 88, 26],   to: [40, 390],   c: 'lilac', lead: 'M384 298V346H43V390', label: 'Holodeck 2' },
+    ops:      { at: [434, 272, 88, 26],   to: [227, 390],  c: 'tan',   lead: 'M478 298V358H230V390', label: 'Operations' },
+    lab1:     { at: [528, 272, 88, 26],   to: [414, 390],  c: 'sky',   lead: 'M572 298V370H417V390', label: 'Science lab' },
+    lab2:     { at: [622, 272, 88, 26],   to: [414, 478],  c: 'sky',   lead: 'M636 298V464H417V478', label: 'Science lab, standby' },
+    cargo1:   { at: [742, 400, 92, 32],   to: [414, 566],  c: 'rust',  lead: 'M742 416H724V545H417V566', label: 'Cargo bay 1' },
+    cargo2:   { at: [742, 440, 92, 34],   to: [601, 566],  c: 'rust',  lead: 'M762 474V555H604V566', label: 'Cargo bay 2' },
+    eng1:     { at: [932, 400, 100, 32],  to: [1007, 130], c: 'tan',   lead: 'M1010 400V190', label: 'Main engineering' },
+    eng2:     { at: [932, 440, 100, 34],  to: [942, 566],  c: 'tan',   lead: 'M945 474V566', label: 'Main engineering' },
+    shuttle1: { at: [1050, 398, 104, 24], to: [1400, 384], c: 'peach', lead: 'M1154 410H1400', label: 'Shuttlebay, upper deck' },
+    shuttle2: { at: [1050, 427, 96, 22],  to: [1316, 566], c: 'peach', lead: 'M1138 449V545H1319V566', label: 'Shuttlebay, lower deck' },
+    shuttle3: { at: [1050, 454, 78, 20],  to: [1129, 566], c: 'peach', lead: 'M1090 474V555H1132V566', label: 'Shuttlebay, lower deck' },
+  };
+
+  function room(m) {
+    const p = place(m), r = ROOMS[p.room]; if (!r) return '';
+    const [x, y, w, h] = r.at, [tx, ty] = r.to, txt = reading(m), max = 25;
+    const nums = meters(m).map((b, i) => `<tspan class="${i ? level(b.pct) : ''}" dx="${i ? 9 : 0}">${['CPU', 'MEM', 'DISK'][i]} ${b.pct}</tspan>`).join('');
+    return `<g class="room ${status(m)}${fleet.selected === hostOf(m) ? ' sel' : ''}" style="--c:var(--${r.c})" data-host="${esc(hostOf(m))}" tabindex="0" role="button" aria-label="${esc(`${p.name}, ${r.label}: ${txt}`)}">
+      <title>${esc(r.label)}</title><path class="lead" d="${r.lead}"/><rect class="spot" x="${x}" y="${y}" width="${w}" height="${h}" rx="3"/>
+      <path class="mark" d="M${x + 6} ${y + h - 6}H${x + w * .45}V${y + 5}M${x + w * .6} ${y + 6}H${x + w - 6}M${x + w * .6} ${y + h / 2}H${x + w - 6}M${x + w * .6} ${y + h - 6}H${x + w - 20}"/>
+      <rect x="${tx}" y="${ty}" width="172" height="60" fill="transparent"/><rect class="bar" x="${tx}" y="${ty}" width="7" height="60"/>
+      <text class="name" x="${tx + 14}" y="${ty + 17}">${esc(p.name)}</text><text class="read" x="${tx + 14}" y="${ty + 37}">${esc(txt.length > max ? txt.slice(0, max - 1) + '…' : txt)}</text><text class="nums" x="${tx + 14}" y="${ty + 56}">${nums}</text></g>`;
+  }
+
+  // ── THE SHIP ── flat line art, drawn for this page.
+  const SAUCER = 'M84 268V254C200 232 320 212 430 196L452 178C470 166 500 160 524 160C548 160 578 166 596 178L618 196C730 212 850 232 964 254V268C880 290 790 306 700 318C640 330 580 336 524 336C430 334 330 318 240 302C180 292 130 280 84 268Z';
+  const HULL   = 'M630 326C672 340 692 356 702 380C690 394 684 412 684 436C684 460 690 480 704 494C780 522 880 534 980 528C1100 520 1230 480 1352 418L1356 400C1270 390 1180 382 1112 374C1062 352 1012 312 962 266Z';
+  const ENGINE = 'M1060 298C1060 276 1084 264 1120 262H1420C1470 264 1505 276 1522 290V302C1480 320 1440 328 1390 330H1120C1084 328 1060 320 1060 298Z';
+  const PYLON  = 'M1176 388C1212 376 1234 354 1240 322H1352C1348 356 1334 384 1312 402Z';
+  // decks: thin floors, a heavier one every third deck, with odd-sized rooms, a few of them
+  // coloured and some with a line of equipment. The same every time.
+  let seed = 23; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  function decks(x1, x2, y1, y2, step) {
+    let thin = '', bold = '', gear = '', fill = '';
+    for (let y = y1, n = 0; y <= y2; y += step, n++) {
+      if (n % 3) thin += `M${x1} ${y}H${x2}`; else bold += `M${x1} ${y}H${x2}`;
+      for (let x = x1 + rnd() * 60; x < x2;) {
+        const w = 14 + rnd() ** 2 * 130, k = rnd(), at = Math.round(x);
+        if (rnd() < .75) thin += `M${at} ${y}v${step}`;
+        if (k < .1 && w < 70) fill += `<rect x="${at + 2}" y="${y + 2}" width="${Math.round(w) - 4}" height="${step - 4}" fill="var(--${['tan', 'lilac', 'sky', 'rust'][Math.floor(rnd() * 4)]})" opacity=".55"/>`;
+        else if (k < .45) gear += `M${at + 5} ${y + step - 3}h${Math.round(w * .3)}v-3h${Math.round(w * .15)}`;
+        x += w;
+      }
+    }
+    return `${fill}<path class="decks" d="${gear}" style="stroke:var(--sky);opacity:.5"/><path class="decks" d="${thin}" style="opacity:.42"/><path class="decks" d="${bold}"/>`;
+  }
+  const part = (id, d, inside) => `<clipPath id="k-${id}"><path d="${d}"/></clipPath><path class="line" d="${d}"/><g clip-path="url(#k-${id})">${inside}</g><path class="line" style="fill:none" d="${d}"/>`;
+  const ship =
+      part('p', PYLON, '<path class="decks" d="M1150 352H1360M1150 372H1360M1270 320V410M1310 320V410"/>')
+    + part('h', HULL, decks(640, 1360, 276, 530, 11) + '<path d="M680 380H706C694 412 694 462 708 496H680Z" fill="var(--sky)"/><path d="M716 386C706 414 706 460 718 490" fill="none" stroke="var(--tan)" stroke-width="5"/>')
+    + part('s', SAUCER, decks(84, 964, 165, 335, 11) + '<rect x="724" y="190" width="16" height="140" fill="#000"/><rect x="308" y="190" width="16" height="140" fill="#000"/><path d="M728 200h8v110h-8zM312 200h8v110h-8z" fill="var(--sky)" opacity=".8"/><path d="M940 250h30v20h-30z" fill="#d2553f"/>')
+    + part('e', ENGINE, '<path d="M1050 255H1104V335H1050Z" fill="#d2553f"/><path d="M1108 255V335M1116 255V335" stroke="var(--peach)" stroke-width="2"/><path class="decks" d="M1124 276H1530M1124 288H1530M1180 262V288M1260 262V288M1340 262V288M1420 262V288"/>');
+
+  // Warp core: upper half amsterdamdesktop, lower half chatworkhorse, the two checkers.
+  function warpCore() {
+    let s = '<rect x="874" y="346" width="42" height="178" fill="#000" stroke="var(--peach)" stroke-width="1.5"/>';
+    ['amsterdamdesktop', 'chatworkhorse'].forEach((h, n) => {
+      const api = machines().find(m => hostOf(m) === h)?.services.find(v => v.name === 'Fleet API'), up = api && svcStatus(api) === 'up';
+      for (let i = 0; i < 6; i++) s += `<rect x="880" y="${n ? 510 - i * 12 : 351 + i * 12}" width="30" height="8" rx="4" fill="${up ? 'var(--sky)' : 'var(--down)'}" ${up ? `class="coil" style="animation-delay:${i * .2}s"` : ''}/>`;
+    });
+    return s + '<rect x="877" y="425" width="36" height="20" rx="8" fill="#eaf3ff"/><path d="M895 524V555H791V566" fill="none" stroke="var(--peach)" stroke-width="1.3"/><rect x="788" y="566" width="7" height="60" fill="var(--sky)"/><text class="tag big" x="802" y="583">Warp core</text><text class="tag" x="802" y="603">The two checkers</text>';
+  }
+
+  // Engine: one cell per public link, as in msd.html. Pointing names it, clicking opens it.
+  const LINKS = 'Public links';
+  function engine() {
+    const links = machines().filter(m => !isPlanned(m)).flatMap(m => m.services.filter(s => s.public_check).map(s => {
+      const c = s.public_check, up = c.status === 'up', page = !(up && c.http_code >= 400);
+      return { up, page, url: c.url, text: `${place(m).name} ${s.name}: ${c.url.replace('https://', '')}${up ? page ? '' : ', up (no page to open)' : ', down'}` };
+    }));
+    const w = 330 / Math.max(1, links.length);
+    return '<rect x="1130" y="293" width="338" height="24" fill="#000"/>' + links.map((l, i) => {
+      const cell = `<rect x="${1134 + i * w}" y="296" width="${w - 5}" height="18" fill="${l.up ? 'var(--sky)' : 'var(--down)'}"/>`;
+      return l.page ? `<a class="cell" href="${esc(l.url)}" target="_blank" rel="noopener" data-link="${esc(l.text)}" aria-label="${esc(l.text)}">${cell}</a>`
+        : `<g class="cell" tabindex="0" role="img" data-link="${esc(l.text)}" aria-label="${esc(l.text)}">${cell}</g>`;
+    }).join('') + `<path d="M1300 262V232" stroke="var(--peach)" stroke-width="1.3"/><text class="tag" id="link-name" x="1300" y="224" text-anchor="middle">${LINKS}</text>`;
+  }
+  const nameLink = e => { const t = $('link-name'); if (t) t.textContent = e.target.closest('[data-link]')?.dataset.link || LINKS; };
+  for (const ev of ['mouseover', 'mouseleave', 'focusin', 'click']) $('view').addEventListener(ev, nameLink);
+  const SCREENS = {
+    ship: { title: 'Master systems display', draw: () => `<svg class="ship" viewBox="30 14 1550 620" role="group" aria-label="Master systems display">${ship}${engine()}${warpCore()}${machines().map(room).join('')}</svg>` },
+    subsystems: { title: 'Subsystems', draw: subsystems },
+    power: { title: 'Power distribution', draw: power, load: loadPower },
+    log: { title: "Ship's log", draw: fullLog, load: loadLog },
+  };
+  const attrs = (m, cls) => `class="${cls} ${status(m)}${fleet.selected === hostOf(m) ? ' sel' : ''}" data-host="${esc(hostOf(m))}" tabindex="0" role="button"`;
+  const colour = m => ROOMS[place(m).room]?.c || 'peach';
+
+  // ── SCREEN: SUBSYSTEMS ── every machine, in the order of LAYOUT
+  function subsystems() {
+    const order = Object.keys(LAYOUT), rank = m => (order.indexOf(hostOf(m)) + 99) % 99;
+    return `<div class="cards">${[...machines()].sort((a, b) => rank(a) - rank(b)).map(m => `<div ${attrs(m, 'card')} style="--c:var(--${colour(m)})">
+      <header><b>${esc(place(m).name)}</b><span>${esc(reading(m))}</span></header>
+      <div>${meters(m).map((b, i) => `<div class="row"><span>${['CPU', 'Mem', 'Disk'][i]}</span><div class="meter"><div class="m${i} ${i ? level(b.pct) : ''}" style="width:${Math.min(100, b.pct)}%"></div></div><span>${b.pct}%</span></div>`).join('')}</div></div>`).join('')}</div>`;
+  }
+
+  // ── SCREEN: POWER ── the machines with ComfyUI, so a GPU, and their last hour
+  const history = {};
+  const gpuMachines = () => machines().filter(m => m.services.some(s => s.name === 'ComfyUI'));
+  async function loadPower() {
+    await Promise.all(gpuMachines().filter(m => m.host.status === 'up').map(async m => {
+      try { const h = await get('/api/history/' + encodeURIComponent(hostOf(m))); if (Array.isArray(h)) history[hostOf(m)] = h; } catch (e) { console.warn(e); delete history[hostOf(m)]; }
+    }));
+  }
+  const LINES = [['gpu_pct', 'GPU', 'tan'], ['vram_pct', 'GPU memory', 'sky'], ['cpu_pct', 'CPU', 'lilac']];
+  function trace(m) {
+    const h = history[hostOf(m)];
+    if (m.host.status !== 'up' || !h || h.length < 2) return `<div class="trace"><div class="none" style="grid-area:2/2">${m.host.status === 'up' ? 'No history received' : 'No signal'}</div></div>`;
+    const t = h.map(e => +new Date(e.ts)), t0 = t[0], span = t.at(-1) - t0 || 1, last = h.at(-1);
+    const hhmm = v => new Date(v).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const path = k => h.map((e, i) => e[k] == null ? '' : `${i && h[i - 1][k] != null ? 'L' : 'M'}${(1000 * (t[i] - t0) / span).toFixed(1)} ${100 - e[k]}`).join('');
+    return `<div class="trace"><div class="names">${LINES.map(([k, n, c]) => `<span style="--c:var(--${c})">${n} ${last[k] == null ? '-' : Math.round(last[k]) + '%'}</span>`).join('')}</div>
+      <div class="y"><span>100</span><span>50</span><span>0</span></div><svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="${esc(place(m).name)}, GPU, GPU memory and CPU since ${hhmm(t0)}"><path class="mid" d="M0 50H1000M0 0H1000"/>${[...LINES].reverse().map(([k, , c]) => `<path d="${path(k)}" stroke="var(--${c})"/>`).join('')}</svg>
+      <div class="x"><span>${hhmm(t0)}</span><span>${hhmm(t.at(-1))}</span></div></div>`;
+  }
+  function power() {
+    const api = h => { const s = machines().find(m => hostOf(m) === h)?.services.find(v => v.name === 'Fleet API'); return s && svcStatus(s) === 'up'; };
+    const list = gpuMachines();
+    return `<div class="power" style="grid-template-rows:repeat(${list.length}, minmax(0, 1fr))"><div class="core">Amsterdam<i class="${api('amsterdamdesktop') ? '' : 'off'}"></i>Checkers<i class="${api('chatworkhorse') ? '' : 'off'}"></i>ChatWorkhorse</div>${list.map(m => {
+      const st = status(m), d = m.services.map(s => s.tailscale_check?.detail || '').join('\n'), v = d.match(/VRAM:\s*([\d.]+)GB\s*\/\s*([\d.]+)GB/);
+      const pct = v ? Math.round(100 * v[1] / v[2]) : 0, card = d.match(/NVIDIA GeForce (RTX \d+\w*)/)?.[1], queue = d.match(/Queue:\s*([^·\n]+)/)?.[1], models = d.match(/\d+ models? available[^\n]*/)?.[0];
+      const c = `var(--${st === 'down' ? 'down' : st === 'warn' ? 'warn' : st === 'planned' ? 'off' : 'tan'})`, busy = history[hostOf(m)]?.at(-1)?.gpu_pct || 0;
+      return `<div class="pipe ${m.host.status === 'up' ? '' : 'off'}" style="--c:${c};--t:${(2.6 - busy / 45).toFixed(1)}s${m.host.status === 'up' ? '' : ';opacity:.45'}"></div>
+        <div ${attrs(m, 'unit')} style="--c:${c}"><h2>${esc(place(m).name)}${card ? `, ${esc(card)}` : ''}</h2>${v && m.host.status === 'up' ? `<p>GPU memory ${esc(v[1])} of ${esc(v[2])} GB</p><div class="meter"><div class="${level(pct)}" style="width:${pct}%"></div></div>` : ''}
+        <p>${esc(st === 'ok' ? [queue && `ComfyUI queue: ${queue.trim()}`].filter(Boolean).join('') : reading(m))}</p>${models && m.host.status === 'up' ? `<p>Ollama: ${esc(models.replace(/\s*·\s*/, ', '))}</p>` : ''}</div>${trace(m)}`;
+    }).join('')}</div>`;
+  }
+
+  // ── SCREEN: LOG ────────────────────────────────────────────────────
+  let entries = [], filter = 'All';
+  const FILTERS = { All: () => true, Lost: e => e.to === 'down', Restored: e => e.to === 'up', 'Nightly checks': e => e.event === 'missing' };
+  async function loadLog() { const r = await get('/api/transitions?limit=500').catch(() => null); if (Array.isArray(r)) entries = r; }
+  function fullLog() {
+    const when = t => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const rows = entries.filter(FILTERS[filter]).reverse();
+    return `<div class="filters">${Object.entries(FILTERS).map(([n, f]) => `<button data-filter="${n}" aria-pressed="${n === filter}">${n} ${entries.filter(f).length}</button>`).join('')}</div>
+      <ol class="full">${rows.map(e => { const [c, w] = e.event === 'missing' ? ['warn', 'Missing'] : e.to === 'up' ? ['sky', 'Restored'] : e.to === 'down' ? ['down', 'Lost'] : ['lilac', e.to];
+        return `<li style="--c:var(--${c})"><time>${esc(when(e.ts))}</time><b>${esc(w)}</b><span>${esc((LAYOUT[e.host]?.name || e.host) + (e.service ? `, ${e.service}` : ''))}${e.event === 'missing' ? ': expected nightly pause did not happen' : ''}</span></li>`; }).join('') || '<li>No entries.</li>'}</ol>`;
+  }
+  $('view').addEventListener('click', e => { const b = e.target.closest('[data-filter]'); if (b) { filter = b.dataset.filter; $('view').scrollTop = 0; draw(); document.querySelector(`[data-filter="${filter}"]`).focus(); } });
+
+  // ── FRAME ──────────────────────────────────────────────────────────
+  const current = () => SCREENS[location.hash.slice(1)] ? location.hash.slice(1) : 'ship';
+  let drawn;
+  function draw() {
+    const v = $('view'), name = current(), top = drawn === name ? v.scrollTop : 0;
+    v.innerHTML = SCREENS[name].draw(); v.scrollTop = top; drawn = name;
+    const d = fleet.data?.meta; if (!d) return;
+    $('m-checker').textContent = `Checker ${d.checker_host}`; $('m-cycle').textContent = `Scan takes ${Math.round(d.cycle_duration_ms / 1000)} s`;
+    $('m-next').textContent = `Scanned ${new Date(d.timestamp_utc).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+  }
+  // history and the long log are only fetched while their screen is open
+  async function load() { const n = current(); if (SCREENS[n].load) { await SCREENS[n].load(); if (current() === n && fleet.data) draw(); } }
+  function show() {
+    const n = current(); document.body.dataset.view = n; $('title').textContent = SCREENS[n].title;
+    for (const a of document.querySelectorAll('.side > a')) a.toggleAttribute('aria-current', a.hash === '#' + n);
+    if (fleet.data) draw(); load();
+  }
+  let scan;
+  const onData = () => { draw(); if (scan !== fleet.data.meta.timestamp_utc) { scan = fleet.data.meta.timestamp_utc; load(); } };
+  // "Stardate" is just today's date: year, day of the year, tenth of the day
+  function clock() {
+    const n = new Date(), day = Math.floor((Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) - Date.UTC(n.getFullYear(), 0, 0)) / 864e5);
+    $('clock').textContent = `Stardate ${n.getFullYear() % 100}${String(day).padStart(3, '0')}.${Math.floor((n.getHours() * 60 + n.getMinutes()) / 144)}   ${n.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+  }
+  addEventListener('hashchange', show); show(); clock(); setInterval(clock, 5000);
+
+  start({
+    page: 'engineering.html',
+    describe: m => { const p = place(m); return `${ROOMS[p.room]?.label || 'Uncharted'}, ${SITES[p.site] || 'site unknown'}`; },
+    draw: onData,
+  });
+}
+</script>
+</body>
+</html>

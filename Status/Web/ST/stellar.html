@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<!-- stellar.html - Star map: each site is a star system, its machines are planets, their services moons.
+     Live data, layout and the lower panels are in fleet-lcars.js. Created 2027-01-02. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fleet star map</title>
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="fleet-lcars.css">
+<style>
+  body { --bg: #070716; }
+  .lane { fill: none; stroke: #7f9be0; stroke-width: 2; stroke-dasharray: 3 9; stroke-linecap: round; }
+  .lane.lost { stroke: var(--down); }
+  .orbit { fill: none; stroke: #6f7fc4; stroke-opacity: .38; }
+  .site { font: 700 26px var(--display); fill: #fff; } .site.lost { fill: var(--down); }
+  .ping { font: 400 15px var(--body); fill: #b4c2e0; }
+  .key { font: 700 16px var(--display); fill: #fff; }
+  .planet text { font: 600 15px var(--body); fill: var(--ink); text-anchor: middle; }
+  .planet .read { font-weight: 400; font-size: 14px; fill: #a9b6d8; }
+  .planet .ring { fill: none; stroke: none; stroke-width: 2.5; }
+  .planet:hover .ring, .planet:focus-visible .ring, .planet.sel .ring { stroke: #fff; }
+  .planet.warn .ring { stroke: var(--warn); } .planet.warn .read { fill: var(--warn); }
+  .planet.down .ring { stroke: var(--down); stroke-width: 4; animation: alert 1.4s steps(2, jump-none) infinite; } .planet.down .read { fill: #ff8b96; }
+  .planet.planned { opacity: .6; }
+  .planet.planned .ring { stroke: #93a0bd; stroke-dasharray: 5 5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fleet star map</h1>
+  <div id="condition"><b>Scanning</b></div>
+  <div class="count" id="c-hosts"><b>-</b>machines</div>
+  <div class="count" id="c-svc"><b>-</b>services</div>
+  <div class="count" id="c-pub"><b>-</b>public links</div>
+  <div id="source"><b>-</b>since last scan</div>
+  <nav><a href="msd.html">Ship</a><a href="tiles.html">Tiles</a><a id="other" href="#">Backup</a></nav>
+</header>
+<main class="stage"><svg id="view" viewBox="0 0 1600 760" role="group" aria-label="Fleet star map"></svg></main>
+<div class="lower"><section id="detail"></section><section id="log"></section></div>
+<script src="fleet-lcars.js"></script>
+<script>
+{
+  // Star systems: where each sits, its colour, and the planets' spots on up to three orbits.
+  // Roughly as on a map: America to the left, Europe to the right. Not to scale.
+  const STARS = {
+    home:  { x: 1010, y: 385, r: 34, c: ['#fff6d8', '#ffc14d'], orbits: [[150, 78], [272, 168], [390, 262]] },
+    spui:  { x: 1440, y: 150, r: 20, dock: [-14, 68], bend: 22, c: ['#ffe9d6', '#ff9a5a'], orbits: [[92, 46]] },
+    gc:    { x: 430,  y: 615, r: 22, c: ['#fff3c4', '#ffb02e'], orbits: [[96, 48]] },
+    pa:    { x: 190,  y: 170, r: 22, c: ['#e6efff', '#7fb0ff'], orbits: [[96, 48]] },
+    bekah: { x: 190,  y: 430, r: 22, c: ['#f4e6ff', '#b78bff'], orbits: [[96, 48]] },
+  };
+  // [orbit, angle in degrees: 0 is right, 90 is down]. A machine without a spot gets a free one.
+  const SPOTS = {
+    'amsterdamdesktop': [0, 180], 'chatworkhorse': [0, 0],
+    'imagebeast': [1, 318], 'fleetdev': [1, 222], 'workbenchunix': [1, 138], '192.168.178.123': [1, 42],
+    'chatworkhorseunix': [2, 340], 'mathes-mac-mini': [2, 240], 'macminigc': [2, 125], 'denniss-macbook-air': [2, 20], 'travelbeast': [2, 90],
+    'spuiraspberry': [0, 205], 'denniss-2nd-macbook-air': [0, 20],
+    'surface3-gc': [0, 20], '9046unix': [0, 20], 'remotews': [0, 20],
+  };
+  // Planet colours, by job. Red and yellow are left out: they only ever mean a fault.
+  const TINT = { gpu: ['#ffb0ee', '#a81f93'], plex: ['#ffffff', '#8b96b0'], photos: ['#a8e6ff', '#2167a8'], storage: ['#d9ccb8', '#6f5f4b'], services: ['#b8f0d2', '#237a63'], cpu: ['#d5cdff', '#5b4bab'] };
+
+  // Background stars: same sky every time.
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const sky = Array.from({ length: 230 }, () => `<circle cx="${(rnd() * 1600).toFixed(0)}" cy="${(rnd() * 760).toFixed(0)}" r="${(.4 + rnd() ** 3 * 1.6).toFixed(1)}" fill="#fff" opacity="${(.25 + rnd() * .6).toFixed(2)}"/>`).join('');
+  const grad = (id, [a, b]) => `<radialGradient id="${id}" cx=".36" cy=".32" r=".8"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient>`;
+  const cloud = (id, c) => `<radialGradient id="${id}"><stop offset="0" stop-color="${c}" stop-opacity=".42"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
+  const back = `<defs>${Object.entries(TINT).map(([k, v]) => grad('p-' + k, v)).join('')}${Object.entries(STARS).map(([k, s]) => grad('s-' + k, s.c) + cloud('h-' + k, s.c[1])).join('')}${cloud('n1', '#7a2f9e')}${cloud('n2', '#1f5fa8')}${cloud('n3', '#b03a6a')}
+      ${[['x', '1', '0'], ['y', '0', '1']].map(([k, a, b]) => `<linearGradient id="edge-${k}" x2="${a}" y2="${b}"><stop offset="0" stop-color="#070716"/><stop offset=".09" stop-color="#070716" stop-opacity="0"/><stop offset=".91" stop-color="#070716" stop-opacity="0"/><stop offset="1" stop-color="#070716"/></linearGradient>`).join('')}</defs>
+    <ellipse cx="1180" cy="250" rx="620" ry="380" fill="url(#n1)"/><ellipse cx="620" cy="560" rx="620" ry="330" fill="url(#n2)"/><ellipse cx="330" cy="190" rx="430" ry="250" fill="url(#n3)"/>
+    <rect x="-2" y="-2" width="1604" height="764" fill="url(#edge-x)"/><rect x="-2" y="-2" width="1604" height="764" fill="url(#edge-y)"/>${sky}`;
+
+  const at = (s, [o, deg]) => { const [rx, ry] = s.orbits[Math.min(o, s.orbits.length - 1)], a = deg * Math.PI / 180; return [s.x + rx * Math.cos(a), s.y + ry * Math.sin(a)]; };
+
+  function planet(m, s, spot) {
+    const p = place(m), st = status(m), [x, y] = at(s, spot);
+    const r = 12 + 1.6 * Math.log2(1 + (m.machine_info?.ram_total_gb || 8)), n = m.services.length, txt = reading(m);
+    const moons = m.services.map((v, i) => {
+      const a = (-90 + (i - (n - 1) / 2) * 30) * Math.PI / 180;
+      const c = isPlanned(m) ? '#67718c' : svcStatus(v) !== 'up' ? 'var(--down)' : v.public_check?.status === 'down' ? 'var(--warn)' : 'var(--ok)';
+      return `<circle cx="${x + (r + 12) * Math.cos(a)}" cy="${y + (r + 12) * Math.sin(a)}" r="3.6" fill="${c}"><title>${esc(v.name)}</title></circle>`;
+    }).join('');
+    return `<g class="planet ${st}${fleet.selected === hostOf(m) ? ' sel' : ''}" data-host="${esc(hostOf(m))}" tabindex="0" role="button" aria-label="${esc(`${p.name}: ${txt}`)}">
+      <circle cx="${x}" cy="${y}" r="${r + 20}" fill="transparent"/>${moons}
+      <circle cx="${x}" cy="${y}" r="${r}" fill="${st === 'down' ? '#3a0f18' : st === 'planned' ? '#23283a' : `url(#p-${p.show})`}"/><circle class="ring" cx="${x}" cy="${y}" r="${r + 4}"/>
+      <text x="${x}" y="${y + r + 20}">${esc(p.name)}</text><text class="read" x="${x}" y="${y + r + 37}">${esc(txt.length > 26 ? txt.slice(0, 25) + '…' : txt)}</text></g>`;
+  }
+
+  function system(key) {
+    const s = STARS[key], here = machines().filter(m => place(m).site === key), counted = here.filter(m => !isPlanned(m));
+    const lost = counted.length > 0 && counted.every(m => m.host.status !== 'up');
+    const taken = new Set(here.map(m => SPOTS[hostOf(m)]).filter(Boolean).map(String));
+    const free = [70, 110, 250, 290, 145, 325].map(a => [s.orbits.length - 1, a]).filter(f => !taken.has(String(f)));
+    const used = new Set(), spot = m => {
+      let q = SPOTS[hostOf(m)];
+      if (!q || used.has(String(q))) q = free.shift() || [0, 90];
+      used.add(String(q)); return q;
+    };
+    let lane = '';
+    if (key !== 'home') {
+      const h = STARS.home, [rx, ry] = h.orbits[2], a = Math.atan2((s.y - h.y) / ry, (s.x - h.x) / rx);
+      const x1 = h.x + (rx + 14) * Math.cos(a), y1 = h.y + (ry + 14) * Math.sin(a), d = Math.hypot(s.x - x1, s.y - y1);
+      // the lane stops short of the planets, or at the system's own dock
+      const [x2, y2] = s.dock ? [s.x + s.dock[0], s.y + s.dock[1]] : [s.x - (s.x - x1) / d * 150, s.y - (s.y - y1) / d * 75];
+      const ping = Math.min(...counted.filter(m => m.host.status === 'up').map(m => m.host.response_time_ms));
+      const path = `M${x1} ${y1}Q${(x1 + x2) / 2} ${(y1 + y2) / 2 + (s.bend ?? -26)} ${x2} ${y2}`;
+      lane = `<path class="lane ${lost ? 'lost' : ''}" d="${path}"/>` + (lost || !isFinite(ping) ? '' :
+        `<circle class="pulse" r="4" fill="#fff"><animateMotion dur="${(1.2 + ping / 30).toFixed(1)}s" repeatCount="indefinite" path="${path}"/></circle>`);
+      s.note = lost ? 'No contact with this system' : isFinite(ping) ? `${ping} ms from Amsterdam` : '';
+    } else s.note = `${here.length} machines`;
+    const top = s.y - s.orbits.at(-1)[1] - 46;
+    return `${lane}<circle cx="${s.x}" cy="${s.y}" r="${s.r * 4}" fill="url(#h-${key})" ${lost ? 'opacity="0"' : ''}/>
+      ${s.orbits.map(([rx, ry]) => `<ellipse class="orbit" cx="${s.x}" cy="${s.y}" rx="${rx}" ry="${ry}"/>`).join('')}
+      <circle cx="${s.x}" cy="${s.y}" r="${s.r}" fill="${lost ? '#3a0f18' : `url(#s-${key})`}" ${lost ? 'stroke="var(--down)" stroke-width="3"' : ''}/>
+      <text class="site ${lost ? 'lost' : ''}" x="${s.x}" y="${top}" text-anchor="middle">${esc(SITES[key])}</text><text class="ping" x="${s.x}" y="${top + 20}" text-anchor="middle">${esc(s.note)}</text>
+      ${here.map(m => planet(m, s, spot(m))).join('')}`;
+  }
+
+  // Colour key, bottom right.
+  const JOBS = { gpu: 'GPU', plex: 'Plex', photos: 'Photos', storage: 'Storage', services: 'Services', cpu: 'Laptops, TravelBeast' };
+  const ring = (c, dash = '') => `<circle r="7" fill="#1a2036" stroke="${c}" stroke-width="2.5" ${dash}/>`, moon = c => `<circle r="4" fill="${c}"/>`;
+  const STATES = [[ring('var(--warn)'), 'Minor fault'], [ring('var(--down)'), 'Serious fault'], [ring('#93a0bd', 'stroke-dasharray="3 3"'), 'Planned offline'],
+    [moon('var(--ok)'), 'Service up'], [moon('var(--down)'), 'Service down'], [moon('var(--warn)'), 'Public link down']];
+  const keyRow = (x, i, mark, text) => `<g transform="translate(${x} ${610 + i * 23})">${mark}<text class="ping" x="16" y="5">${esc(text)}</text></g>`;
+  const key = '<rect x="1228" y="562" width="362" height="188" rx="10" fill="#070716" fill-opacity=".7" stroke="#6f7fc4" stroke-opacity=".4"/>'
+    + '<text class="key" x="1242" y="588">Planet: its job</text><text class="key" x="1430" y="588">Ring and moons: status</text>'
+    + Object.entries(JOBS).map(([k, t], i) => keyRow(1250, i, `<circle r="8" fill="url(#p-${k})"/>`, t)).join('') + STATES.map(([m, t], i) => keyRow(1440, i, m, t)).join('');
+
+  start({
+    page: 'stellar.html',
+    describe: m => `${SITES[place(m).site] || 'Uncharted'} system`,
+    draw() { $('view').innerHTML = back + key + Object.keys(STARS).map(system).join(''); },
+  });
+}
+</script>
+</body>
+</html>
